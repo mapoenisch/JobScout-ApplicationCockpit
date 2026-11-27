@@ -623,20 +623,22 @@ function cvDokument(zoom = 1) {
 <style>
 @page { size: A4; margin: 25mm 20mm 25mm 25mm; }
 * { box-sizing: border-box; }
+/* Neutrale Farben für die eigenständige A4-Vorschau. */
+:root { --cv-ink: #111111; --cv-ink-muted: #333333; }
 html, body { margin: 0; background: #fff; }
-body { font-family: ${schrift}; color: #111; font-size: 10.5pt; line-height: 1.2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: ${schrift}; color: var(--cv-ink); font-size: 10.5pt; line-height: 1.2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .seite { zoom: ${zoom}; }
 h2 { break-after: avoid; }
 h1 { font-size: 21pt; margin: 0; color: ${d.akzent}; letter-spacing: -.01em; line-height: 1.15; }
-.headline { font-size: 11.5pt; color: #333; margin-top: 3px; }
-.kontakt { font-size: 9pt; color: #333; margin-top: 5px; }
+.headline { font-size: 11.5pt; color: var(--cv-ink-muted); margin-top: 3px; }
+.kontakt { font-size: 9pt; color: var(--cv-ink-muted); margin-top: 5px; }
 h2 { font-size: 10pt; text-transform: uppercase; letter-spacing: .09em; color: ${d.akzent}; margin: 20px 0 9px; padding-bottom: 3px; border-bottom: 1px solid ${d.akzent}55; }
 section { break-inside: auto; }
 .eintrag { display: grid; grid-template-columns: 30% 70%; margin-bottom: 9px; break-inside: avoid; }
-.sp-l { padding-right: 4mm; color: #333; }
+.sp-l { padding-right: 4mm; color: var(--cv-ink-muted); }
 .sp-r { min-width: 0; }
 .titel { font-weight: 700; }
-.unter { color: #333; }
+.unter { color: var(--cv-ink-muted); }
 ul { margin: 3px 0 0; padding-left: 4mm; }
 li { margin: 1px 0; break-inside: avoid; }
 p { margin: 0 0 4px; }

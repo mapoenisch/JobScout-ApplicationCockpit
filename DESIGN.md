@@ -22,6 +22,9 @@ colors:
   accent-soft-dark: "#262352"
   accent-text: "#3c2bd6"
   accent-text-dark: "#b4aaff"
+  action-bg: "#4937cd"
+  action-hover: "#3b2bab"
+  action-text: "#ffffff"
   ok: "#12a26b"
   ok-soft: "#e3f6ee"
   ok-text: "#0b6641"
@@ -42,6 +45,11 @@ colors:
   info-text: "#1657c2"
   info-soft-dark: "#172a4d"
   info-text-dark: "#60a5fa"
+  paper: "#ffffff"
+  paper-text: "#1d2130"
+  paper-muted: "#4a4f63"
+  cv-ink: "#111111"
+  cv-ink-muted: "#333333"
 typography:
   fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif"
   fontMono: "ui-monospace, 'SF Mono', Menlo, monospace"
@@ -55,6 +63,9 @@ typography:
     fontWeight: 700
     lineHeight: 1.25
     letterSpacing: "-0.01em"
+  panel-title:
+    fontSize: "22px"
+    fontWeight: 750
   h3:
     fontSize: "15.5px"
     fontWeight: 700
@@ -74,7 +85,9 @@ typography:
     letterSpacing: "0.08em"
     textTransform: "uppercase"
 rounded:
+  mark: "3px"
   sm: "6px"
+  compact: "8px"
   md: "10px"
   lg: "12px"
   xl: "14px"
@@ -92,8 +105,8 @@ components:
     rounded: "{rounded.xl}"
     padding: "20px"
   button-primary:
-    backgroundColor: "{colors.accent}"
-    textColor: "#ffffff"
+    backgroundColor: "{colors.action-bg}"
+    textColor: "{colors.action-text}"
     rounded: "{rounded.md}"
     padding: "8px 14px"
   button-soft:
@@ -133,9 +146,10 @@ Das Farbsystem basiert auf funktionalen Statusfarben mit separaten soften Hinter
 * **Gedämpft (`--muted`):** `#60657e` (Dark: `#9fa4c4`) – Für sekundäre Metadaten (gehärtet für AA-Kontrast).
 
 ### Akzent & Markenidentität
-* **Akzent (`--accent` / `--accent-2`):** `#5b4bff` und `#8b5cf6` – Präzises Indigo für aktive Zustände, primäre Buttons und Logo.
+* **Akzent (`--accent` / `--accent-2`):** `#5b4bff` und `#8b5cf6` für Fokus, Markierungen und Logo.
 * **Akzent Soft (`--accent-soft`):** `#eeecff` (Dark: `#262352`).
 * **Akzent Text (`--accent-text`):** `#3c2bd6` (Dark: `#b4aaff`) – Verhindert Kontrastverlust auf Soft-Flächen.
+* **Primäre Aktionen:** `--action-bg` und `--action-hover` bilden den kontrastreichen Hintergrund für `--action-text`. Die Werte gelten in beiden Farbschemata.
 
 ### Funktionale Ampel- & Statusfarben
 | Status | Primär (`--*`) | Soft-Hintergrund (`--*-soft`) | Text / Badge (`--*-text`) | Einsatz |
@@ -144,6 +158,10 @@ Das Farbsystem basiert auf funktionalen Statusfarben mit separaten soften Hinter
 | **Warnung / Fällig** | `#d98a00` | `#fff4dc` (Dark: `#3a2d10`) | `#8a5800` (Dark: `#facc15`) | Score 50–69, Follow-up fällig |
 | **Gefahr / Ablehnung** | `#e0445a` | `#fde8eb` (Dark: `#3c1a22`) | `#b91c34` (Dark: `#f87171`) | Absage, Malus, Fehler-Toast |
 | **Information / Laufend** | `#2b7fff` | `#e5efff` (Dark: `#172a4d`) | `#1657c2` (Dark: `#60a5fa`) | Beworben, Unterlagen, Vision OCR |
+
+### Dokumentvorschauen
+
+Dokumente liegen in beiden Farbschemata auf weißem Papier (`--paper`). Die Analyse-Vorschau verwendet `--paper-text` und `--paper-muted`. Die eigenständige A4-HTML-Vorschau des Lebenslaufs behält ihre neutralen Druckfarben `--cv-ink` und `--cv-ink-muted` sowie ihre eigene Punktskala.
 
 ---
 
@@ -154,7 +172,8 @@ Das Farbsystem basiert auf funktionalen Statusfarben mit separaten soften Hinter
 
 ### Hierarchie & Skala
 * **H1 (View-Titel):** 24px, Weight 750, Tracking `-0.01em`.
-* **H2 (Abschnitt / Panel):** 18px / 22px, Weight 700.
+* **H2 (Abschnitt):** 18px, Weight 700.
+* **Paneltitel:** 22px, Weight 750, für den aktiven Schritt in der Stellenanalyse.
 * **H3 / Card-Title:** 15.5px, Weight 700.
 * **Body / Standard:** 14px, Weight 400/500, Line-Height 1.5.
 * **Small / Meta:** 12.5px, Weight 500, Line-Height 1.4.
@@ -184,9 +203,10 @@ Das Farbsystem basiert auf funktionalen Statusfarben mit separaten soften Hinter
   * Light Mode: `0 1px 2px rgba(23,26,44,.04), 0 6px 24px rgba(23,26,44,.06)`.
   * Dark Mode: `0 1px 2px rgba(0,0,0,.3), 0 8px 28px rgba(0,0,0,.25)`.
 * **Modale & Dialoge:**
-  * Dialog: `0 30px 80px rgba(0,0,0,.35)` mit `backdrop-filter: blur(3px)`.
+  * Dialog (`--shadow-dialog`): `0 30px 80px rgba(0,0,0,.35)` mit `backdrop-filter: blur(3px)`.
 * **Fliegende Leisten (`.auswahl-bar`):**
-  * Schwebende Aktionsleiste: `0 12px 30px rgba(0,0,0,.25)`.
+  * Schwebende Aktionsleiste (`--shadow-overlay`): `0 12px 30px rgba(0,0,0,.25)`.
+* **Kleine Elemente:** `--shadow-brand` hebt das Logo ab. `--shadow-thumb` zeichnet den Schalterknopf vom Hintergrund ab.
 * **Keine Farb-Glows:** Keine bunten Außen-Schatten auf dunklem Grund. Schatten bleiben streng monochromatisch und physikalisch glaubwürdig.
 
 ---
@@ -195,7 +215,8 @@ Das Farbsystem basiert auf funktionalen Statusfarben mit separaten soften Hinter
 
 * **Karten & Container (`--radius`):** `14px` für Cards, Hero-Bereiche und Modale.
 * **Buttons & Inputs:** `10px` für reguläre Buttons, Selects und Textareas.
-* **Kompakt-Buttons & Badges:** `8px` für `.btn-sm` und Mini-Buttons.
+* **Kompakte Elemente (`--radius-compact`):** `8px` für kleine Buttons, Eingaben und kompakte Vorschaucontainer.
+* **Statusmarken (`--radius-mark`):** `3px` für die kleinen Farbmarkierungen in Pipeline und Legende.
 * **Chips & Pills:** `99px` für Status-Chips, Zähler-Badges und Tags.
 
 ---
@@ -204,7 +225,7 @@ Das Farbsystem basiert auf funktionalen Statusfarben mit separaten soften Hinter
 
 ### Buttons
 * `.btn`: 13.5px, Weight 600, Padding `8px 14px`, 1px Solid Line.
-* `.btn-primary`: Akzent-Hintergrund, weißer Text.
+* `.btn-primary`: `--action-bg`, bei Hover `--action-hover`, jeweils mit `--action-text`.
 * `.btn-soft`: Zarter Akzent-Hintergrund, `--accent-text`.
 * `.icon-btn.mini`: 28×28px sichtbar, mit `::after`-Hitbox auf 42×42px Touch-Zone erweitert.
 

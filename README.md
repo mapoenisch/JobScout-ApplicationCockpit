@@ -20,10 +20,12 @@ Stellenanzeigen statt Leads.
 
 - [Schnellstart](#schnellstart)
 - [Funktionen im Überblick](#funktionen-im-überblick)
+- [Jobquellen](#jobquellen)
 - [Cockpit – alle Seiten im Detail](#cockpit--alle-seiten-im-detail)
-- [Kommandozeile & Automatisierung](#kommandozeile--automatisierung)
+- [Kommandozeile & Skripte](#kommandozeile--skripte)
 - [Dateien & Datenschutz](#dateien--datenschutz)
 - [Architektur & Tech-Stack](#architektur--tech-stack)
+- [Tests](#tests)
 
 ---
 
@@ -54,8 +56,10 @@ Browser; anderer Port per `JOBSCOUT_PORT`). Das App-Icon liegt in `assets/`.
 ## Funktionen im Überblick
 
 **Stellen finden & bewerten**
-- 4 Datenquellen: Bundesagentur für Arbeit (offizielle Jobsuche-API), Adzuna,
-  Arbeitnow, Himalayas – plus optional LinkedIn über eine Claude-Brücke
+- 4 automatische Quellen: Bundesagentur für Arbeit (offizielle Jobsuche-API),
+  Adzuna, Arbeitnow, Himalayas – plus optional LinkedIn über eine Claude-Brücke
+  (Details unter [Jobquellen](#jobquellen))
+- Suchlauf nur auf Knopfdruck im Cockpit, kein Zeitplan
 - Regelbasiertes Scoring (0–100) mit Titel- und Text-Keywords, Malus,
   Ausschlüssen, Remote-/Lokal-Bonus und Frische-Bonus
 - Verneinungs-Erkennung: „keine Kaltakquise“ wird zum Bonus statt zum Malus
@@ -105,7 +109,30 @@ Browser; anderer Port per `JOBSCOUT_PORT`). Das App-Icon liegt in `assets/`.
 **Weiterentwickeln**
 - Skill-Radar: Marktnachfrage je Skill vs. eigenes Profil, Lücken und Trend
 - Skill-Editor für eigene Skills samt Synonymen
-- Skill-Gap-Analyse mit Kurssuche über Claude
+- Skill-Gap-Analyse mit Kurssuche über Claude; die Empfehlungen
+  (`kurs_empfehlungen_<JAHR-MONAT>.md`) bleiben lokal
+
+---
+
+## Jobquellen
+
+Der Suchlauf fragt je Suchbegriff alle aktiven Quellen ab, entfernt Dubletten und
+bewertet die Treffer. Quellen lassen sich unter *Einstellungen → Suchprofil*
+einzeln abschalten.
+
+| Quelle | Anbindung | Was abgefragt wird | Grenzen |
+|---|---|---|---|
+| **Bundesagentur für Arbeit**, Umkreis | offizielle API, öffentlicher Key | Wunschort + Umkreis, inkl. Hybrid-Stellen | höchstens 3 Seiten à 50 Treffer je Begriff |
+| **Bundesagentur für Arbeit**, Remote | offizielle API, öffentlicher Key | bundesweit, nur 100 % Homeoffice (`homeoffice=prozentual_100`) | hängt von der Angabe des Arbeitgebers ab |
+| **Adzuna** | API, Keys in `.env` | Wunschort + Umkreis, zusätzlich bundesweit mit dem Wort „remote“ im Suchbegriff | „remote“ ist kein echter Filter, Treffer können vor Ort sein; ohne Keys wird Adzuna übersprungen |
+| **Himalayas** | offene API, kein Key | Remote-Stellen, die für Deutschland offen sind | höchstens 2 Seiten à 20 Treffer je Begriff |
+| **Arbeitnow** | offene API, kein Key | aktuelle Stellen ohne Suchbegriff, gefiltert wird erst über das Scoring | keine Keyword-Suche |
+| **LinkedIn** | manuell, nur in einer Claude-Session | Claude holt Treffer über den LinkedIn-MCP-Server, `linkedin_bridge.py` schreibt sie in `linkedin_treffer.json` | läuft nie automatisch; braucht eine gültige LinkedIn-Anmeldung |
+
+Für die besten Treffer lädt der Suchlauf die Beschreibung der BA-Anzeige nach
+(Standard: unter den Top 40) und bewertet neu. Bei vielen Anfragen können
+Adzuna (503) und Himalayas (429) vorübergehend ablehnen; der Lauf geht dann
+weiter, die Warnung steht in `lauf.log`.
 
 ---
 
@@ -181,8 +208,8 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 ![Lebenslauf-Editor](docs/screenshots/04-lebenslauf-editor.png)
 
 - 6 Schritte: Profil · Erfahrung · Bildung · Skills · Extras · Check
-- Live-Vorschau auf A4, Vorlage „Klassisch“ – einspaltig, echter Text,
-  Standard-Überschriften (ATS-sicher)
+- Live-Vorschau auf A4, Vorlage „Klassisch“ – zweispaltig (links Zeitraum,
+  rechts Inhalt), antichronologisch, echter Text, Standard-Überschriften
 - Design: Akzentfarbe, Schrift (Sans/Serif), Überschriften Deutsch/Englisch,
   „Auf eine Seite“ (verkleinert automatisch, bis es passt)
 - Stationen, Bildung, Skill-Gruppen, Zertifikate, Projekte und eigene
@@ -205,6 +232,30 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 - **Passung zur Stelle:** Stellenanzeige einfügen → Schlüsselbegriffe werden
   extrahiert und grün/rot gegen den Lebenslauf geprüft
 - Reihenfolge der Abschnitte frei sortierbar
+
+### CV neu formulieren
+
+Zweite Ebene im Lebenslauf-Editor. Sie braucht Claude Code.
+
+**Drei Einstiege**
+- **CV-Entwurf umformulieren:** vorhandenen Lebenslauf hochladen oder aus dem
+  Editor holen und auf die Stelle zuschneiden
+- **Von Grund auf neu formulieren:** alles in Felder eintragen, gern als lose
+  Stichpunkte
+- **Basis-CV erstellen:** ohne Stelle, mit „Zielrichtung“ statt Stellenanzeige,
+  als Grundlage für spätere Bewerbungen
+
+**Acht Schritte:** Stelle (bzw. Zielrichtung) · Profil · Erfahrung · Bildung ·
+Kenntnisse · Fragen · Kurzprofil · Ergebnis
+
+**Was das Modul unabhängig von Claude erzwingt**
+- Persönliche Daten kommen nur aus dem Profil
+- Als „wörtlich“ markierte Einträge bleiben buchstabengetreu
+- Keine Station geht verloren
+- Nur beantwortete Rückfragen werden zu Fakten
+
+**Ergebnis:** Lebenslauf als PDF, Faktenregister und Prüfbericht, lokal unter
+`formulieren/<id>/`. Entwürfe bleiben gespeichert und lassen sich fortsetzen.
 
 ### Unterlagen
 
@@ -291,10 +342,11 @@ Sechs Reiter:
 - Alle Bausteine auf einer Seite startbar: Job-Scraping, Skill-Radar,
   Bewerbungs-Workflow, Skill-Gap-Analyse, Interview-Prep
 - Live-Status und Log-Ausgabe laufender Aufgaben
+- Alles startet nur auf Klick, nichts läuft nach Zeitplan
 
 ---
 
-## Kommandozeile & Automatisierung
+## Kommandozeile & Skripte
 
 | Befehl | Was passiert |
 |---|---|
@@ -308,14 +360,13 @@ Sechs Reiter:
 - **LinkedIn-Brücke** (`linkedin_bridge.py`): Claude ruft den LinkedIn-MCP-Server
   auf, die Treffer landen in `linkedin_treffer.json` und fließen beim nächsten
   Lauf ein
-- **Zeitgesteuerte Läufe:** Vorlagen für macOS-launchd im Ordner
-  `launchagents-archiv/` (Doku in `cowork_prompts.md`); alternativ per cron:
-
-  ```bash
-  0 8 * * * cd /pfad/zu/JobScout && /usr/bin/python3 job_scout.py >> lauf.log 2>&1
-  ```
+- **Kein Zeitplan:** Der Suchlauf wird manuell im Cockpit gestartet (*Neue
+  Stellen suchen*). Die früheren launchd-Jobs sind seit dem 31.08.2026
+  stillgelegt und liegen nur noch als Archiv in `launchagents-archiv/`
 - **Claude-Skills** zum Bewerbungsprozess liegen in `skills/` (siehe
-  `skills/README.md`)
+  `skills/README.md`). Aktiv im Cockpit sind
+  `lebenslauf-stellenanpassung-cockpitversion` und
+  `cv-from-little-or-nothing-cockpitversion`
 
 ---
 
@@ -329,9 +380,12 @@ Sechs Reiter:
 | `nachweise.json` | Zeugnisse & Nachweise | **nein** |
 | `unterlagen/` | hochgeladene Zertifikate, Zeugnisse, Miniaturen | **nein** |
 | `analyse/` | Stellenanalysen, Lebenslauf-Bibliothek, hochgeladene Anzeigen | **nein** |
+| `formulieren/` | Entwürfe aus „CV neu formulieren“ | **nein** |
+| `kurs_empfehlungen_*.md` | monatliche Kursempfehlungen (persönliche Skill-Lücken) | **nein** |
+| `.env` | Adzuna-API-Keys | **nein** |
 | `bewerbungen/` | Lebensläufe, Anschreiben, Bewerbungsmappen | teilweise |
 | `bewerbungen_tracker.csv` | Bewerbungs-Pipeline | ja |
-| `jobs_ranked.csv`, `jobs_gesehen.db`, Reports | Ergebnisse der Suchläufe | nein |
+| `jobs_ranked.csv`, `jobs_gesehen.db`, `lauf.log`, Reports | Ergebnisse und Protokoll der Suchläufe | nein |
 
 Die Standardwerte für Profil und Scoring stehen am Anfang von `job_scout.py`
 (`PROFIL`, `SCORE_REGELN`) und `skill_radar.py` (`SKILL_KATALOG`,
@@ -353,10 +407,18 @@ jobscout_app.py     HTTP-Server (Standardbibliothek) + API für das Cockpit
 cv_editor.py        Profil, Lebenslauf, PDF-Import/-Export, Datei-Umwandlung (Word/MD/Bild → PDF), Uploads
 unterlagen.py       Zeugnisse & Nachweise, Bewerbungsmappe
 analyse.py          Analyse-Ebene: Stellenanalyse, Lebenslauf-Bibliothek, Vergleich, Anschreiben
+cv_formulieren.py   Ebene „CV neu formulieren“: Rückfragen, Kurzprofil, Faktencheck, Prüfbericht, Basis-CV
+linkedin_bridge.py  Wandelt LinkedIn-Treffer aus einer Claude-Session in linkedin_treffer.json um
 ocr.swift           Texterkennung für Bilder/Scans (macOS Vision)
 start_cockpit.sh    Start der Desktop-App (JobScout.app)
-app/                Frontend: index.html, app.css, app.js, analyse.js, einstellungen.js, lebenslauf.js
+skills/             Claude-Skills, darunter die beiden Cockpit-Versionen samt render_cv.py
+app/                Frontend: index.html, app.css, app.js, analyse.js, einstellungen.js, lebenslauf.js, formulieren.js
+tests/              Tests für BA-Remote-Suche, Job-Coach-Schema und „CV neu formulieren“
 ```
+
+**Produkt und Design:** [PRODUCT.md](PRODUCT.md) beschreibt Zweck und Zielgruppe,
+[DESIGN.md](DESIGN.md) das Design-System (Farben, Typografie, Komponenten,
+Barrierefreiheit).
 
 **Ablaufdiagramm:** Funktion und Arbeitsweise im Detail (12 Spalten, vom
 Start bis zur Bewerbungsmappe) – [PNG](docs/Architektur/JobScout-Ablaufdiagramm.png) ·
@@ -366,3 +428,14 @@ Start bis zur Bewerbungsmappe) – [PNG](docs/Architektur/JobScout-Ablaufdiagram
 **Tech-Stack:** Python 3.9+ (nur Standardbibliothek + `requests` für den
 Scraper) · SQLite · Vanilla JavaScript ohne Build-Schritt · Poppler
 (`pdftotext`, `pdftoppm`, `pdfunite`) · macOS Vision (OCR) · Chrome headless · Claude Code CLI
+
+---
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Die Tests brauchen das Paket `requests`, aber keinen Netzzugriff auf die Jobportale:
+Die Abfragen der BA-Remote-Suche werden simuliert.

@@ -31,10 +31,15 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
 };
 
+const STELLEN_FILTER = { q: "", min: 0, nurNeu: false, remote: false, quelle: "", ohneTracker: false };
+const TOP_STELLEN_FILTER = { ...STELLEN_FILTER, min: 50, nurNeu: true, ohneTracker: true };
+const TOP_STELLEN_ROUTE = "#stellen?filter=top";
+
+const allgemeineStellenFilter = { ...STELLEN_FILTER };
 const state = {
   status: null, jobs: [], jobsStand: null, tracker: [], statuswerte: [],
   auswahl: new Map(), offen: new Set(),
-  filter: { q: "", min: 40, nurNeu: false, remote: false, quelle: "", ohneTracker: true },
+  filter: allgemeineStellenFilter, stellenRoute: "",
   limit: 60, pollTimer: null,
 };
 
@@ -82,16 +87,9 @@ async function ladeAlles() {
   aktualisiereSidebar();
 }
 
-async function ladeTracker() {
-  const t = await api("/api/tracker");
-  state.tracker = t.eintraege;
-  state.status = await api("/api/status");
-  aktualisiereSidebar();
-}
-
 function aktualisiereSidebar() {
   const s = state.status;
-  $("#badge-neu").textContent = s.jobs_neu_top || "";
+  $("#badge-neu").textContent = gefilterteJobs(TOP_STELLEN_FILTER).length || "";
   $("#badge-faellig").textContent = s.faellig.length || "";
   const scout = s.tasks.scout;
   const dot = $("#lauf-dot");
@@ -128,14 +126,30 @@ const VIEWS = {
   automationen: renderAutomationen,
 };
 
-function route() {
+function route(navigation = false) {
   const name = (location.hash || "#dashboard").slice(1).split("?")[0];
-  const view = VIEWS[name] ? name : "dashboard";
+  const view = Object.hasOwn(VIEWS, name) ? name : "dashboard";
   const navView = view === "formulieren" ? "lebenslauf" : view;   // weitere Ebene des Editors
-  $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === navView));
-  $("#sidebar").classList.remove("offen");
+  $$("#nav a").forEach((a) => {
+    const aktiv = a.dataset.view === navView;
+    a.classList.toggle("active", aktiv);
+    if (aktiv) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  $(".topbar").dataset.view = view;
+  if (view === "stellen" && state.stellenRoute !== location.hash) {
+    state.stellenRoute = location.hash;
+    state.filter = location.hash === TOP_STELLEN_ROUTE ? { ...TOP_STELLEN_FILTER } : allgemeineStellenFilter;
+    state.limit = 60;
+  } else if (view !== "stellen") {
+    state.stellenRoute = "";
+  }
   VIEWS[view]();
-  window.scrollTo(0, 0);
+  if (navigation) {
+    setzeMenue(false);
+    $("#view-title").focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
 }
 
 /* ================================================================
@@ -147,8 +161,7 @@ function renderDashboard() {
   const gruss = stunde < 11 ? "Guten Morgen" : stunde < 18 ? "Hallo" : "Guten Abend";
   setHeader(s.vorname ? `${gruss}, ${s.vorname}` : gruss, `Stellen-Stand: ${fmtDatum(s.letzter_lauf)} · ${s.jobs_gesamt} Stellen bewertet`);
 
-  const top = state.jobs.filter((j) => j.neu && !j.im_tracker)
-    .sort((a, b) => b.score - a.score).slice(0, 6);
+  const top = gefilterteJobs(TOP_STELLEN_FILTER);
   const aktiv = state.tracker.filter((r) => !["absage", "angebot"].includes(r.Status));
   const summe = Object.values(s.pipeline).reduce((a, b) => a + b, 0) || 1;
 
@@ -162,11 +175,11 @@ function renderDashboard() {
 
     <div class="card hero">
       <div>
-        <h2>${s.jobs_neu_top} neue Top-Stellen warten auf dich</h2>
+        <h2>${top.length} neue Top-Stellen</h2>
         <p>Wähle Stellen aus – Claude recherchiert die Firma und erstellt Lebenslauf und Anschreiben.</p>
       </div>
       <div class="hero-actions">
-        <a class="btn" href="#stellen">${ICON.brief}Stellen durchsehen</a>
+        <a class="btn" href="${TOP_STELLEN_ROUTE}">${ICON.brief}Neue Top-Stellen ansehen</a>
         <button class="btn btn-ghost-light" data-task="scout">${ICON.refresh}Neu suchen</button>
       </div>
     </div>
@@ -181,10 +194,10 @@ function renderDashboard() {
     <div class="grid grid-2">
       <div class="card">
         <div class="card-head"><h2>Beste neue Stellen</h2><span class="spacer"></span>
-          <a href="#stellen" class="small">Alle ansehen →</a></div>
-        <div class="liste">
-          ${top.length ? top.map(jobZeileKompakt).join("") :
-            `<div class="leer">Keine neuen Stellen. Starte eine neue Suche.</div>`}
+          <a href="#stellen" class="small">Alle Stellen →</a></div>
+        <div class="liste job-vorschau">
+          ${top.length ? top.slice(0, 6).map(jobZeileKompakt).join("") :
+            `<div class="leer">Keine neuen Top-Stellen. Du kannst alle Stellen ansehen oder eine neue Suche starten.</div>`}
         </div>
       </div>
       <div class="grid" style="align-content:start">
@@ -221,15 +234,14 @@ function jobZeileKompakt(j) {
       <div class="zeile-meta"><span>${esc(j.firma)}</span><span>${esc(j.ort)}</span>
         ${j.remote ? '<span class="chip info">Remote</span>' : ""}</div>
     </div>
-    <button class="btn btn-sm btn-soft" data-merken="${j.id}">${state.auswahl.has(j.id) ? "✓ Ausgewählt" : "Auswählen"}</button>
+    <button class="btn btn-sm btn-soft" data-merken="${j.id}" aria-pressed="${state.auswahl.has(j.id)}" aria-label="Auswählen: ${esc(j.titel)}">${auswahlText(state.auswahl.has(j.id))}</button>
   </div>`;
 }
 
 /* ================================================================
    STELLEN
    ================================================================ */
-function gefilterteJobs() {
-  const f = state.filter;
+function gefilterteJobs(f = state.filter) {
   const q = f.q.toLowerCase().trim();
   return state.jobs.filter((j) =>
     j.score >= f.min &&
@@ -243,7 +255,7 @@ function gefilterteJobs() {
 
 function renderStellen() {
   const quellen = [...new Set(state.jobs.map((j) => j.quelle))].filter(Boolean).sort();
-  setHeader("Stellen", `Aus jobs_ranked.csv · Stand ${fmtDatum(state.jobsStand)}`,
+  setHeader("Stellen", `Stand ${fmtDatum(state.jobsStand)}`,
     `<button class="btn" id="stelle-pdf">${ICON.plus}Anzeige hochladen (PDF, Word, MD, Bild)</button>
      <a class="btn" href="/report/jobs" target="_blank">${ICON.ext}HTML-Report</a>
      <button class="btn btn-primary" data-task="scout">${ICON.refresh}Neue Suche starten</button>`);
@@ -251,13 +263,17 @@ function renderStellen() {
   $("#view").innerHTML = `
     <div class="card">
       <div class="filterbar">
-        <input type="search" id="f-q" placeholder="Titel, Firma oder Ort suchen …" value="${esc(f.q)}">
+        <input type="search" id="f-q" aria-label="Titel, Firma oder Ort suchen" placeholder="Titel, Firma oder Ort suchen …" value="${esc(f.q)}">
         <label class="range">Score ≥ <input type="range" id="f-min" min="0" max="100" step="5" value="${f.min}"><b id="f-min-w">${f.min}</b></label>
-        <select id="f-quelle"><option value="">Alle Quellen</option>${quellen.map((q) =>
+        <select id="f-quelle" aria-label="Quelle"><option value="">Alle Quellen</option>${quellen.map((q) =>
           `<option ${q === f.quelle ? "selected" : ""}>${esc(q)}</option>`).join("")}</select>
         <label class="toggle"><input type="checkbox" id="f-neu" ${f.nurNeu ? "checked" : ""}>Nur neue</label>
         <label class="toggle"><input type="checkbox" id="f-remote" ${f.remote ? "checked" : ""}>Remote</label>
         <label class="toggle"><input type="checkbox" id="f-tracker" ${f.ohneTracker ? "checked" : ""}>Firmen im Tracker ausblenden</label>
+      </div>
+      <div class="treffer-info small">
+        <strong id="treffer-zahl" role="status"></strong>
+        <span id="treffer-filter" class="muted"></span>
       </div>
       <div id="job-liste"></div>
     </div>
@@ -277,19 +293,36 @@ function renderStellen() {
 function zeichneJobs() {
   const jobs = gefilterteJobs();
   const sichtbar = jobs.slice(0, state.limit);
+  const f = state.filter;
+  const filter = [
+    f.q.trim() && `Suche „${f.q.trim()}“`, f.min > 0 && `Score ≥ ${f.min}`,
+    f.nurNeu && "Nur neue", f.remote && "Remote", f.quelle,
+    f.ohneTracker && "Firmen im Tracker ausgeblendet",
+  ].filter(Boolean);
+  $("#treffer-zahl").textContent = `${jobs.length} Treffer`;
+  $("#treffer-filter").textContent = filter.join(" · ");
   $("#job-liste").innerHTML = `
-    <div class="muted small" style="margin-bottom:10px">${jobs.length} Treffer</div>
     <div class="liste">${sichtbar.length ? sichtbar.map(jobZeile).join("") :
-      '<div class="leer">Keine Stellen für diese Filter.</div>'}</div>
+      filter.length ? `<div class="leer stellen-leer">Keine Stellen für diese Filter.
+        <button class="btn" id="filter-reset">Filter zurücksetzen</button></div>` :
+        '<div class="leer">Noch keine Stellen vorhanden. Starte eine neue Suche.</div>'}</div>
     ${jobs.length > state.limit ? `<div class="mehr"><button class="btn" id="mehr">Weitere ${Math.min(60, jobs.length - state.limit)} laden</button></div>` : ""}`;
+  $("#filter-reset")?.addEventListener("click", () => {
+    Object.assign(allgemeineStellenFilter, STELLEN_FILTER);
+    history.replaceState(null, "", "#stellen");
+    state.stellenRoute = "";
+    route();
+    $("#f-q").focus();
+  });
   $("#mehr")?.addEventListener("click", () => { state.limit += 60; zeichneJobs(); });
   zeichneAuswahl();
 }
 
 function jobZeile(j) {
   const gewaehlt = state.auswahl.has(j.id);
-  return `<div class="zeile job ${gewaehlt ? "gewaehlt" : ""} ${state.offen.has(j.id) ? "offen" : ""}" data-job="${j.id}">
-    <input type="checkbox" data-merken="${j.id}" ${gewaehlt ? "checked" : ""} aria-label="Stelle auswählen">
+  const offen = state.offen.has(j.id);
+  return `<div class="zeile job ${gewaehlt ? "gewaehlt" : ""}" data-job="${j.id}">
+    <input type="checkbox" data-merken="${j.id}" ${gewaehlt ? "checked" : ""} aria-label="Auswählen: ${esc(j.titel)}">
     <div class="score ${scoreKlasse(j.score)}">${j.score}</div>
     <div class="zeile-main">
       <div class="zeile-titel">${esc(j.titel)}</div>
@@ -301,12 +334,14 @@ function jobZeile(j) {
         <span class="chip">${esc(j.quelle)}</span>
         ${j.datum ? `<span>${fmtDatum(j.datum)}</span>` : ""}
       </div>
-      <ul class="gruende">${j.gruende.map((g) =>
+      <ul class="gruende" id="gruende-${j.id}" ${offen ? "" : "hidden"}>${j.gruende.map((g) =>
         `<li class="${/\(\+/.test(g) ? "plus" : /\(-/.test(g) ? "minus" : ""}">${esc(g)}</li>`).join("")}</ul>
     </div>
-    <button class="btn btn-sm" data-gruende="${j.id}">Warum?</button>
-    <button class="btn btn-sm btn-soft" data-analyse="${j.id}">Analysieren</button>
-    <a class="btn btn-sm" href="${safeUrl(j.link)}" target="_blank" rel="noopener">${ICON.ext}Anzeige</a>
+    <div class="job-aktionen">
+      ${j.gruende.length ? `<button class="btn btn-sm" data-gruende="${j.id}" aria-expanded="${offen}" aria-controls="gruende-${j.id}">Warum?</button>` : ""}
+      <button class="btn btn-sm btn-soft" data-analyse="${j.id}">Analysieren</button>
+      <a class="btn btn-sm" href="${safeUrl(j.link)}" target="_blank" rel="noopener">${ICON.ext}Anzeige</a>
+    </div>
   </div>`;
 }
 
@@ -316,11 +351,20 @@ function zeichneAuswahl() {
   const n = state.auswahl.size;
   bar.innerHTML = n ? `<div class="auswahl-bar">
       <b>${n} Stelle${n > 1 ? "n" : ""} ausgewählt</b>
-      <span class="small" style="opacity:.7">${[...state.auswahl.values()].map((j) => esc(j.firma)).join(" · ")}</span>
-      <button class="btn btn-sm" id="auswahl-leeren" style="background:transparent;color:inherit">Leeren</button>
+      <span class="small auswahl-firmen">${[...state.auswahl.values()].map((j) => esc(j.firma)).join(" · ")}</span>
+      <button class="btn btn-sm" id="auswahl-leeren">Leeren</button>
       <button class="btn btn-primary" id="bewerbung-starten">${ICON.spark}Unterlagen mit Claude erstellen</button>
     </div>` : "";
-  $("#auswahl-leeren")?.addEventListener("click", () => { state.auswahl.clear(); zeichneJobs(); });
+  $("#auswahl-leeren")?.addEventListener("click", () => {
+    const gewaehlt = $('.job.gewaehlt input[data-merken]');
+    state.auswahl.clear();
+    $$(".job.gewaehlt").forEach((job) => {
+      job.classList.remove("gewaehlt");
+      $("input[data-merken]", job).checked = false;
+    });
+    zeichneAuswahl();
+    (gewaehlt || $("#f-q")).focus();
+  });
   $("#bewerbung-starten")?.addEventListener("click", bewerbungStarten);
 }
 
@@ -328,6 +372,10 @@ function toggleAuswahl(id) {
   const j = state.jobs.find((x) => x.id === id);
   if (!j) return;
   if (state.auswahl.has(id)) state.auswahl.delete(id); else state.auswahl.set(id, j);
+}
+
+function auswahlText(gewaehlt) {
+  return gewaehlt ? "✓ Ausgewählt" : "Auswählen";
 }
 
 function bewerbungStarten() {
@@ -408,7 +456,7 @@ function karte(r) {
 
 async function trackerUpdate(daten, meldung) {
   const r = await sicher(() => api("/api/tracker", daten), meldung);
-  if (r) { await ladeTracker(); route(); }
+  if (r) { await ladeAlles(); route(); }
   return r;
 }
 
@@ -700,14 +748,24 @@ document.addEventListener("click", async (e) => {
   const ds = el.dataset;
   if (ds.merken !== undefined) {
     toggleAuswahl(+ds.merken);
-    if ($("#job-liste")) zeichneJobs(); else route();
+    const gewaehlt = state.auswahl.has(+ds.merken);
+    if (el.matches("input")) {
+      el.closest(".job").classList.toggle("gewaehlt", gewaehlt);
+      zeichneAuswahl();
+    } else {
+      el.setAttribute("aria-pressed", gewaehlt);
+      el.textContent = auswahlText(gewaehlt);
+    }
   } else if (ds.analyse !== undefined) {
     const job = state.jobs.find((x) => x.id === +ds.analyse);
     if (job) stelleAnalysieren(job);
   } else if (ds.gruende !== undefined) {
     const id = +ds.gruende;
-    state.offen.has(id) ? state.offen.delete(id) : state.offen.add(id);
-    el.closest(".job").classList.toggle("offen");
+    const offen = !state.offen.has(id);
+    if (offen) state.offen.add(id);
+    else state.offen.delete(id);
+    el.setAttribute("aria-expanded", offen);
+    document.getElementById(el.getAttribute("aria-controls")).hidden = !offen;
   } else if (ds.task) {
     starteTask(ds.task);
   } else if (ds.workflow) {
@@ -726,8 +784,41 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-$("#menu-btn").addEventListener("click", () => $("#sidebar").classList.toggle("offen"));
-window.addEventListener("hashchange", route);
+const sidebar = $("#sidebar");
+const menue = $("#menu-btn");
+
+function setzeMenue(offen) {
+  sidebar.classList.toggle("offen", offen);
+  menue.setAttribute("aria-expanded", offen);
+}
+
+menue.addEventListener("click", () => {
+  const offen = !sidebar.classList.contains("offen");
+  setzeMenue(offen);
+  if (offen) $("#nav a[aria-current]")?.focus();
+});
+sidebar.addEventListener("focusout", (e) => {
+  if (e.relatedTarget && !sidebar.contains(e.relatedTarget)) setzeMenue(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !sidebar.classList.contains("offen")) return;
+  e.preventDefault();
+  setzeMenue(false);
+  menue.focus();
+});
+$("#nav").addEventListener("click", (e) => {
+  if (e.target.closest("a")?.hash === location.hash && sidebar.classList.contains("offen")) {
+    setzeMenue(false);
+    $("#view-title").focus({ preventScroll: true });
+  }
+});
+$("#skip-link").addEventListener("click", (e) => {
+  e.preventDefault();
+  $("#view").focus();
+});
+window.addEventListener("hashchange", () => {
+  if (state.status) route(true);
+});
 
 (async function start() {
   try {

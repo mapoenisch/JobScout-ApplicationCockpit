@@ -2,6 +2,10 @@
 
 # JobScout — Product Context
 
+## Platform
+
+web
+
 ## 1. Zweck & Kernnutzen (Purpose & Value Proposition)
 JobScout ist ein lokales Bewerbungs-Cockpit, das den gesamten Bewerbungsprozess von der Stellensuche bis zur versandfertigen Bewerbungsmappe systematisiert und beschleunigt.
 
@@ -42,7 +46,8 @@ JobScout ist ein lokales Bewerbungs-Cockpit, das den gesamten Bewerbungsprozess 
 ---
 
 ## 4. Leitplanken & Invarianten (Durable Constraints)
-* **100% Lokale Datenhaltung (Datenschutz):** Alle persönlichen Daten (`profil.json`, `lebenslauf.json`, generierte Anschreiben, Mappen, Bewerbungs-Tracker) verbleiben strikt lokal auf dem Rechner und sind git-ignoriert. Keinerlei unkontrollierter Upload in Cloud-Silos.
+* **Lokale Datenhaltung:** JobScout speichert Profil, Lebenslauf und Nachweise lokal. `profil.json`, `lebenslauf.json` und `nachweise.json` sind per `.gitignore` ausgeschlossen. `bewerbungen_tracker.csv` liegt ebenfalls lokal vor und wird im aktuellen Repository von Git verfolgt.
+* **KI-Verarbeitung:** JobScout startet Claude Code lokal und übergibt bei KI-Funktionen Prompts, die je nach Aufgabe auch Angaben aus Bewerbungsunterlagen enthalten können.
 * **Strikte Faktentreue:** Keine Halluzinationen. Es werden nur belegbare Qualifikationen und Erfahrungen verwendet.
 * **Leichtgewichtiger Tech-Stack:**
   * Python Standard-Bibliothek (`http.server`, SQLite) mit minimalen Drittabhängigkeiten (`requests`).
