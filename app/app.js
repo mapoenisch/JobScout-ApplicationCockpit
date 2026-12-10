@@ -246,8 +246,12 @@ async function route(navigation = false) {
     const query = new URLSearchParams(location.hash.split("?")[1] || "");
     if (state.stellenRoute !== location.hash) {
       state.stellenRoute = location.hash;
-      state.filter = location.hash === TOP_STELLEN_ROUTE ? { ...TOP_STELLEN_FILTER } : { ...allgemeineStellenFilter };
-      if (query.get("q")) state.filter.q = query.get("q");
+      // Die allgemeine Liste arbeitet direkt auf allgemeineStellenFilter, damit Suche,
+      // Score und Quelle beim Zurückkehren erhalten bleiben. Top-Stellen und Links mit
+      // ?q= (z. B. aus der Analyse) bekommen eine Kopie und verändern ihn nicht.
+      if (location.hash === TOP_STELLEN_ROUTE) state.filter = { ...TOP_STELLEN_FILTER };
+      else if (query.get("q")) state.filter = { ...allgemeineStellenFilter, q: query.get("q") };
+      else state.filter = allgemeineStellenFilter;
       state.nurAuswahl = query.get("auswahl") === "1";
       state.limit = 60;
     }
@@ -531,7 +535,7 @@ function renderStellen() {
 
 function resetStellenFilter() {
   Object.assign(allgemeineStellenFilter, STELLEN_FILTER);
-  state.filter = { ...STELLEN_FILTER };
+  state.filter = allgemeineStellenFilter;
   state.nurAuswahl = false;
   history.replaceState(null, "", "#stellen");
   state.stellenRoute = "#stellen";
@@ -703,6 +707,12 @@ function followupBeschreibung(r) {
 
 async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung = null } = {}) {
   const vorher = { Status: r.Status, "Beworben am": r["Beworben am"], "Follow-up am": r["Follow-up am"] };
+  // Wechsel nach "follow-up" (Statusauswahl, Drag-and-drop) heißt: heute nachgefasst.
+  // Sonst bliebe die alte Wiedervorlage stehen und würde als Kontaktdatum angezeigt.
+  if (aktion === "update" && zielStatus === "follow-up" && r.Status !== "follow-up") {
+    aktion = "nachgefasst";
+    meldung ??= (eintrag) => `${r.Firma} → follow-up, nachgefasst am ${fmtDatum(eintrag["Follow-up am"] || isoDatum())}`;
+  }
   const payload = aktion === "update" ? { aktion: "update", id: r.id, Status: zielStatus } : { aktion, id: r.id };
   const res = await trackerUpdate(payload);
   if (!res) return null;
