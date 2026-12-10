@@ -47,7 +47,7 @@ function einstGeaendert(pfad) {
     const pill = $(sel);
     if (pill) pill.hidden = !ungespeichert;
   });
-  if (pfad.startsWith("score_regeln")) planeVorschau();
+  if (pfad.startsWith("score_regeln")) planeScoringVorschau();
 }
 
 window.addEventListener("beforeunload", (e) => {
@@ -155,7 +155,7 @@ function zeichneTab() {
   const tabs = { suchprofil: tabSuchprofil, scoring: tabScoring, ausschluesse: tabAusschluesse, skills: tabSkills, bewerbung: tabBewerbung };
   ziel.innerHTML = tabs[EINST.tab]();
   verdrahte(ziel);
-  if (EINST.tab === "scoring") { zeichneVorschau(); if (!EINST.vorschau) planeVorschau(0); }
+  if (EINST.tab === "scoring") { zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
 }
 
 function abschnitt(titel, text, inhalt, effekt = "") {
@@ -467,13 +467,13 @@ function neuesKeyword(box, pfad) {
 }
 
 /* ---------- Live-Vorschau ---------- */
-function planeVorschau(ms = 600) {
+function planeScoringVorschau(ms = 600) {
   clearTimeout(EINST.vorschauTimer);
   EINST.vorschauTimer = setTimeout(holeVorschau, ms);
 }
 
 async function holeVorschau() {
-  if (EINST.vorschauLaeuft) { planeVorschau(300); return; }
+  if (EINST.vorschauLaeuft) { planeScoringVorschau(300); return; }
   EINST.vorschauLaeuft = true;
   const box = $("#vorschau-box");
   if (box) box.style.opacity = ".6";
@@ -483,7 +483,7 @@ async function holeVorschau() {
     toast(e.message, true);
   } finally {
     EINST.vorschauLaeuft = false;
-    zeichneVorschau();
+    zeichneScoringVorschau();
   }
 }
 
@@ -501,7 +501,7 @@ function vorschauZeile(j) {
   </div>`;
 }
 
-function zeichneVorschau() {
+function zeichneScoringVorschau() {
   const box = $("#vorschau-box");
   if (!box) return;
   box.style.opacity = "";
