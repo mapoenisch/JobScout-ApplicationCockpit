@@ -653,6 +653,17 @@ function auswahlText(gewaehlt) {
   return gewaehlt ? "Ausgewählt" : "Auswählen";
 }
 
+/* Leert die Auswahl und aktualisiert die gerade sichtbare Ansicht (Stellen oder Dashboard). */
+function auswahlLeeren() {
+  state.auswahl.clear();
+  if ($("#treffer-zahl")) { zeichneJobs(); return; }
+  $$("[data-merken]", $("#view")).forEach((b) => {
+    b.setAttribute("aria-pressed", "false");
+    b.textContent = auswahlText(false);
+  });
+  aktualisiereDashAuswahl();
+}
+
 function bewerbungStarten() {
   const stellen = [...state.auswahl.values()];
   dialog(`
@@ -668,7 +679,7 @@ function bewerbungStarten() {
     $("#go", d).addEventListener("click", async () => {
       const r = await sicher(() => api("/api/claude/bewerbung", { stellen }),
         "Claude Code wurde im Terminal gestartet");
-      if (r) { d.close(); state.auswahl.clear(); zeichneJobs(); }
+      if (r) { d.close(); auswahlLeeren(); }
     });
   });
 }
@@ -699,7 +710,10 @@ async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung 
   const text = meldung ? meldung(neu) : `${r.Firma} → ${zielStatus}`;
   toast(text, false, {
     label: "Rückgängig",
-    fn: () => trackerUpdate({ aktion: "update", id: r.id, ...vorher }, `${r.Firma}: zurückgesetzt`),
+    fn: () => trackerUpdate({
+      aktion: "update", id: r.id, ...vorher,
+      pruefen: { Firma: r.Firma, Position: r.Position, Link: r.Link, "Erstellt am": r["Erstellt am"] },
+    }, `${r.Firma}: zurückgesetzt`),
   });
   return res;
 }
@@ -761,7 +775,7 @@ function renderPipeline() {
       }).join("")}</div>`}`;
 
   $("#neu-eintrag").addEventListener("click", () => eintragDialog());
-  $("#pipe-nur-faellig")?.addEventListener("click", () => { state.pipelineFilter = "faellig"; renderPipeline(); });
+  $("#pipe-nur-faellig")?.addEventListener("click", () => { state.pipelineFilter = "faellig"; history.replaceState(null, "", "#pipeline?faellig=1"); renderPipeline(); });
   $("#pipe-alle")?.addEventListener("click", () => { state.pipelineFilter = "alle"; history.replaceState(null, "", "#pipeline"); renderPipeline(); });
   $$("[data-pipe-filter]").forEach((b) => b.addEventListener("click", () => {
     state.pipelineFilter = b.dataset.pipeFilter;
@@ -1192,12 +1206,7 @@ document.addEventListener("click", async (e) => {
   } else if (ds.dashUnterlagen !== undefined) {
     bewerbungStarten();
   } else if (ds.dashLeeren !== undefined) {
-    state.auswahl.clear();
-    $$("[data-merken]", $("#view")).forEach((b) => {
-      b.setAttribute("aria-pressed", "false");
-      b.textContent = auswahlText(false);
-    });
-    aktualisiereDashAuswahl();
+    auswahlLeeren();
   } else if (ds.analyse !== undefined) {
     const job = state.jobs.find((x) => x.id === +ds.analyse);
     if (job) {

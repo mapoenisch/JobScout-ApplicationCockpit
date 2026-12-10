@@ -381,6 +381,13 @@ def tracker_aktion(daten: dict) -> dict:
         if not 0 <= idx < len(rows):
             raise ValueError("Eintrag nicht gefunden")
         r = rows[idx]
+        # IDs sind Zeilenpositionen: Nach einem Löschen kann dieselbe ID auf
+        # einen anderen Eintrag zeigen. Wer "pruefen" mitschickt (z. B. das
+        # Rückgängig im Toast), bekommt einen Fehler statt einer Fremdänderung.
+        pruefen = daten.get("pruefen") or {}
+        if any(r.get(feld, "") != str(wert).strip()
+               for feld, wert in pruefen.items() if feld in TRACKER_FELDER):
+            raise ValueError("Eintrag wurde inzwischen geändert oder gelöscht")
         if aktion == "beworben":
             # "Bewerbung bei X ist raus" aus dem Workflow-Hinweis
             r["Status"] = "beworben"
