@@ -247,9 +247,12 @@ async function route(navigation = false) {
     if (state.stellenRoute !== location.hash) {
       state.stellenRoute = location.hash;
       // Die allgemeine Liste arbeitet direkt auf allgemeineStellenFilter, damit Suche,
-      // Score und Quelle beim Zurückkehren erhalten bleiben. Top-Stellen und Links mit
-      // ?q= (z. B. aus der Analyse) bekommen eine Kopie und verändern ihn nicht.
+      // Score und Quelle beim Zurückkehren erhalten bleiben. Top-Stellen, die Auswahl
+      // vom Dashboard und Links mit ?q= (z. B. aus der Analyse) bekommen eine Kopie und
+      // verändern ihn nicht. Die Auswahl startet ohne Filter, damit jedes ausgewählte
+      // Stellenangebot sichtbar ist, auch wenn der allgemeine Filter enger steht.
       if (location.hash === TOP_STELLEN_ROUTE) state.filter = { ...TOP_STELLEN_FILTER };
+      else if (query.get("auswahl") === "1") state.filter = { ...STELLEN_FILTER };
       else if (query.get("q")) state.filter = { ...allgemeineStellenFilter, q: query.get("q") };
       else state.filter = allgemeineStellenFilter;
       state.nurAuswahl = query.get("auswahl") === "1";
