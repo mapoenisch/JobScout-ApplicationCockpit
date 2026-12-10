@@ -111,7 +111,9 @@ def speichere_tracker(rows: list[dict]):
 
 def followup_faellig(r: dict, heute: date | None = None) -> bool:
     """Gleiche Regel wie im Bewerbungs-Workflow: beworben, länger als
-    12 Tage her, noch kein Ergebnis."""
+    12 Tage her, noch kein Ergebnis. Eine gespeicherte Wiedervorlage
+    ("Follow-up am") verschiebt die Fälligkeit: Wer sie unter
+    "Bearbeiten" nach hinten setzt, gilt bis dahin nicht mehr als fällig."""
     heute = heute or date.today()
     if r["Status"] != "beworben" or r["Ergebnis"] or not r["Beworben am"]:
         return False
@@ -119,7 +121,13 @@ def followup_faellig(r: dict, heute: date | None = None) -> bool:
         beworben = date.fromisoformat(r["Beworben am"][:10])
     except ValueError:
         return False
-    return (heute - beworben).days > followup_tage()
+    faellig_ab = beworben + timedelta(days=followup_tage())
+    try:
+        if r.get("Follow-up am"):
+            faellig_ab = date.fromisoformat(r["Follow-up am"][:10])
+    except ValueError:
+        pass
+    return heute > faellig_ab
 
 
 def dokumente_fuer(firma: str) -> list[dict]:
