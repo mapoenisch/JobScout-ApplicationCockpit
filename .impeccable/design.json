@@ -1,0 +1,852 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T21:16:18+00:00",
+  "title": "Design System: JobScout Cockpit",
+  "extensions": {
+    "colorMeta": {
+      "stempeluhr-tanne": {
+        "role": "primary",
+        "displayName": "Stempeluhr-Tanne",
+        "canonical": "#22302b",
+        "cssVariable": "--rail / --action-bg",
+        "oklch": "oklch(29.5% 0.021 171)",
+        "tonalRamp": [
+          "#070d0b",
+          "#1f2724",
+          "#3a4541",
+          "#576560",
+          "#778681",
+          "#9ba9a4",
+          "#c1ccc8",
+          "#e8f1ed"
+        ],
+        "dark": "#1f2b26",
+        "darkAction": {
+          "actionBg": "#d7e4dd",
+          "actionHover": "#c2d6cb",
+          "actionText": "#121715"
+        }
+      },
+      "stempeluhr-tanne-hover": {
+        "role": "primary",
+        "displayName": "Tanne, aufgehellt",
+        "canonical": "#33463f",
+        "cssVariable": "--action-hover",
+        "oklch": "oklch(37.6% 0.027 170)",
+        "tonalRamp": [
+          "#060d0a",
+          "#1d2824",
+          "#374640",
+          "#54665f",
+          "#748780",
+          "#99aaa3",
+          "#bfcdc7",
+          "#e6f1ed"
+        ]
+      },
+      "leiste-flaeche": {
+        "role": "neutral",
+        "displayName": "Leistenfläche",
+        "canonical": "#2f4039",
+        "cssVariable": "--rail-2",
+        "oklch": "oklch(35.4% 0.025 168)",
+        "tonalRamp": [
+          "#060d0a",
+          "#1e2823",
+          "#384540",
+          "#55665f",
+          "#768780",
+          "#9aa9a3",
+          "#c0cdc7",
+          "#e7f1ed"
+        ],
+        "dark": "#2c3b35"
+      },
+      "leiste-linie": {
+        "role": "neutral",
+        "displayName": "Leistenlinie",
+        "canonical": "#34453e",
+        "cssVariable": "--rail-line",
+        "oklch": "oklch(37.3% 0.025 168)",
+        "tonalRamp": [
+          "#070d0a",
+          "#1e2824",
+          "#384540",
+          "#55665f",
+          "#768780",
+          "#9aa9a3",
+          "#c0cdc7",
+          "#e7f1ed"
+        ],
+        "dark": "#33443d"
+      },
+      "leiste-text": {
+        "role": "neutral",
+        "displayName": "Leistentext",
+        "canonical": "#cdd6d1",
+        "cssVariable": "--rail-text",
+        "oklch": "oklch(86.8% 0.012 162)",
+        "tonalRamp": [
+          "#090c0a",
+          "#222624",
+          "#3e4440",
+          "#5c635f",
+          "#7d8480",
+          "#a0a7a3",
+          "#c5cbc7",
+          "#ebf0ed"
+        ]
+      },
+      "leiste-gedaempft": {
+        "role": "neutral",
+        "displayName": "Leiste gedämpft",
+        "canonical": "#93a49c",
+        "cssVariable": "--rail-muted",
+        "oklch": "oklch(70.3% 0.022 166)",
+        "tonalRamp": [
+          "#070d0a",
+          "#1f2723",
+          "#3a4540",
+          "#57655e",
+          "#77867f",
+          "#9ba9a2",
+          "#c1ccc7",
+          "#e8f1ed"
+        ]
+      },
+      "druckrot": {
+        "role": "primary",
+        "displayName": "Druckrot",
+        "canonical": "#b8352a",
+        "cssVariable": "--rule / --bad",
+        "oklch": "oklch(52.5% 0.169 29)",
+        "tonalRamp": [
+          "#240000",
+          "#4d0001",
+          "#791812",
+          "#a83127",
+          "#d05648",
+          "#ec8374",
+          "#ffaea1",
+          "#ffdacf"
+        ],
+        "dark": "#e0806f"
+      },
+      "druckrot-raster": {
+        "role": "primary",
+        "displayName": "Druckrot-Raster",
+        "canonical": "#efd8d4",
+        "cssVariable": "--rule-soft",
+        "oklch": "oklch(90.0% 0.026 29)",
+        "tonalRamp": [
+          "#100908",
+          "#2d2220",
+          "#4c3e3c",
+          "#6e5c59",
+          "#907d7a",
+          "#b2a19e",
+          "#d4c5c3",
+          "#f7ebe9"
+        ],
+        "dark": "#47302b"
+      },
+      "stempelviolett": {
+        "role": "primary",
+        "displayName": "Stempelviolett",
+        "canonical": "#3b3366",
+        "cssVariable": "--ink",
+        "oklch": "oklch(35.6% 0.086 288)",
+        "tonalRamp": [
+          "#0b071c",
+          "#24203e",
+          "#413c64",
+          "#5f598c",
+          "#807bb0",
+          "#a39fcd",
+          "#c7c4ec",
+          "#edebff"
+        ],
+        "dark": "#a6abd6"
+      },
+      "moosgruen": {
+        "role": "secondary",
+        "displayName": "Moosgrün",
+        "canonical": "#2f5d50",
+        "cssVariable": "--accent",
+        "oklch": "oklch(44.1% 0.056 173)",
+        "tonalRamp": [
+          "#010f0a",
+          "#102b23",
+          "#284a40",
+          "#416b5e",
+          "#628d7f",
+          "#8aaea2",
+          "#b3d1c7",
+          "#ddf5ed"
+        ],
+        "dark": "#8fc2b0"
+      },
+      "moosgruen-hauch": {
+        "role": "secondary",
+        "displayName": "Moosgrün-Hauch",
+        "canonical": "#e3ebe7",
+        "cssVariable": "--accent-soft",
+        "oklch": "oklch(93.3% 0.010 165)",
+        "tonalRamp": [
+          "#090c0b",
+          "#222624",
+          "#3e4341",
+          "#5d6360",
+          "#7d8481",
+          "#a1a7a4",
+          "#c5cac8",
+          "#ecefed"
+        ],
+        "dark": "#223530"
+      },
+      "moosgruen-text": {
+        "role": "secondary",
+        "displayName": "Moosgrün-Text",
+        "canonical": "#24483e",
+        "cssVariable": "--accent-text",
+        "oklch": "oklch(37.1% 0.046 174)",
+        "tonalRamp": [
+          "#020e0a",
+          "#152a24",
+          "#2e4840",
+          "#48695f",
+          "#688b80",
+          "#8fada3",
+          "#b7d0c7",
+          "#e0f4ed"
+        ],
+        "dark": "#a9d6c5"
+      },
+      "graphit-grund": {
+        "role": "neutral",
+        "displayName": "Graphit-Grund",
+        "canonical": "#f3f4f1",
+        "cssVariable": "--bg",
+        "oklch": "oklch(96.6% 0.004 122)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#61615f",
+          "#828380",
+          "#a5a5a3",
+          "#c9c9c7",
+          "#eeefed"
+        ],
+        "dark": "#121715"
+      },
+      "karton-weiss": {
+        "role": "neutral",
+        "displayName": "Karton-Weiß",
+        "canonical": "#ffffff",
+        "cssVariable": "--surface / --paper",
+        "oklch": "oklch(100.0% 0.000 90)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ],
+        "dark": "#19201d"
+      },
+      "karton-zweit": {
+        "role": "neutral",
+        "displayName": "Karton-Zweit",
+        "canonical": "#f6f7f4",
+        "cssVariable": "--surface-2",
+        "oklch": "oklch(97.5% 0.004 122)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#61615f",
+          "#828380",
+          "#a5a5a3",
+          "#c9c9c7",
+          "#eeefed"
+        ],
+        "dark": "#1f2824"
+      },
+      "haarlinie": {
+        "role": "neutral",
+        "displayName": "Haarlinie",
+        "canonical": "#dde1dc",
+        "cssVariable": "--line",
+        "oklch": "oklch(90.5% 0.008 139)",
+        "tonalRamp": [
+          "#0a0c0a",
+          "#242623",
+          "#404340",
+          "#5f625e",
+          "#80837f",
+          "#a3a6a2",
+          "#c7cac7",
+          "#edefed"
+        ],
+        "dark": "#2d3732"
+      },
+      "graphit-text": {
+        "role": "neutral",
+        "displayName": "Graphit-Text",
+        "canonical": "#1d2420",
+        "cssVariable": "--text",
+        "oklch": "oklch(25.2% 0.013 160)",
+        "tonalRamp": [
+          "#090c0a",
+          "#222624",
+          "#3e4440",
+          "#5c635f",
+          "#7d8580",
+          "#a0a7a3",
+          "#c5cbc7",
+          "#ebf0ed"
+        ],
+        "dark": "#e6ebe7"
+      },
+      "graphit-gedaempft": {
+        "role": "neutral",
+        "displayName": "Graphit-Gedämpft",
+        "canonical": "#5b6660",
+        "cssVariable": "--muted",
+        "oklch": "oklch(49.9% 0.016 162)",
+        "tonalRamp": [
+          "#080c0a",
+          "#212723",
+          "#3c4440",
+          "#5a645f",
+          "#7b857f",
+          "#9ea8a2",
+          "#c3cbc7",
+          "#eaf0ed"
+        ],
+        "dark": "#9eaaa3"
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "Ok-Grün",
+        "canonical": "#2f7d4f",
+        "cssVariable": "--ok",
+        "oklch": "oklch(52.9% 0.106 154)",
+        "tonalRamp": [
+          "#001103",
+          "#002e15",
+          "#134e2d",
+          "#2a7147",
+          "#4e9468",
+          "#7bb58e",
+          "#a7d7b6",
+          "#d4f9df"
+        ]
+      },
+      "ok-hauch": {
+        "role": "status",
+        "displayName": "Ok-Hauch",
+        "canonical": "#e4f0e8",
+        "cssVariable": "--ok-soft",
+        "oklch": "oklch(94.4% 0.017 157)",
+        "tonalRamp": [
+          "#080c0a",
+          "#212723",
+          "#3d443f",
+          "#5a645e",
+          "#7b857f",
+          "#9fa8a2",
+          "#c4cbc6",
+          "#eaf0ec"
+        ],
+        "dark": "#183226"
+      },
+      "ok-text": {
+        "role": "status",
+        "displayName": "Ok-Text",
+        "canonical": "#1f5e39",
+        "cssVariable": "--ok-text",
+        "oklch": "oklch(43.1% 0.089 154)",
+        "tonalRamp": [
+          "#001004",
+          "#092d18",
+          "#1f4d31",
+          "#376f4c",
+          "#59916c",
+          "#83b291",
+          "#add5b9",
+          "#d9f8e2"
+        ],
+        "dark": "#7fd0a0"
+      },
+      "warn": {
+        "role": "status",
+        "displayName": "Warn-Ocker",
+        "canonical": "#b0730a",
+        "cssVariable": "--warn",
+        "oklch": "oklch(60.5% 0.127 72)",
+        "tonalRamp": [
+          "#1a0500",
+          "#3c1c00",
+          "#613700",
+          "#895300",
+          "#ad7521",
+          "#cc9b5c",
+          "#ebc18f",
+          "#ffe9c1"
+        ]
+      },
+      "warn-hauch": {
+        "role": "status",
+        "displayName": "Warn-Hauch",
+        "canonical": "#f8eedb",
+        "cssVariable": "--warn-soft",
+        "oklch": "oklch(95.2% 0.027 84)",
+        "tonalRamp": [
+          "#0e0b05",
+          "#29241b",
+          "#474135",
+          "#686051",
+          "#8a8171",
+          "#aba496",
+          "#cfc8bd",
+          "#f3eee5"
+        ],
+        "dark": "#382a10"
+      },
+      "warn-text": {
+        "role": "status",
+        "displayName": "Warn-Text",
+        "canonical": "#7d4f00",
+        "cssVariable": "--warn-text",
+        "oklch": "oklch(46.8% 0.101 71)",
+        "tonalRamp": [
+          "#170600",
+          "#381e00",
+          "#5c3a04",
+          "#82571a",
+          "#a5783f",
+          "#c59d6e",
+          "#e4c39c",
+          "#ffeacb"
+        ],
+        "dark": "#eec46a"
+      },
+      "bad-hauch": {
+        "role": "status",
+        "displayName": "Bad-Hauch",
+        "canonical": "#f8e6e3",
+        "cssVariable": "--bad-soft",
+        "oklch": "oklch(93.8% 0.020 29)",
+        "tonalRamp": [
+          "#0f0a09",
+          "#2b2321",
+          "#4a3f3d",
+          "#6c5d5b",
+          "#8d7e7c",
+          "#afa29f",
+          "#d1c6c4",
+          "#f5eceb"
+        ],
+        "dark": "#3d221e"
+      },
+      "bad-text": {
+        "role": "status",
+        "displayName": "Bad-Text",
+        "canonical": "#9a2b22",
+        "cssVariable": "--bad-text",
+        "oklch": "oklch(46.1% 0.148 29)",
+        "tonalRamp": [
+          "#220000",
+          "#490906",
+          "#73221a",
+          "#a13b30",
+          "#c75e51",
+          "#e5887b",
+          "#ffb2a6",
+          "#ffddd3"
+        ],
+        "dark": "#f0a196"
+      },
+      "info": {
+        "role": "status",
+        "displayName": "Info-Blau",
+        "canonical": "#2f5f9e",
+        "cssVariable": "--info",
+        "oklch": "oklch(48.4% 0.114 256)",
+        "tonalRamp": [
+          "#000a22",
+          "#092547",
+          "#1f4270",
+          "#36629c",
+          "#5684c1",
+          "#80a7dd",
+          "#abccf9",
+          "#d7f1ff"
+        ]
+      },
+      "info-hauch": {
+        "role": "status",
+        "displayName": "Info-Hauch",
+        "canonical": "#e5edf6",
+        "cssVariable": "--info-soft",
+        "oklch": "oklch(94.3% 0.015 251)",
+        "tonalRamp": [
+          "#090b0e",
+          "#22252a",
+          "#3e4348",
+          "#5c6269",
+          "#7c838b",
+          "#a0a6ac",
+          "#c5cacf",
+          "#ebeff3"
+        ],
+        "dark": "#182a40"
+      },
+      "info-text": {
+        "role": "status",
+        "displayName": "Info-Text",
+        "canonical": "#234b7f",
+        "cssVariable": "--info-text",
+        "oklch": "oklch(41.2% 0.098 256)",
+        "tonalRamp": [
+          "#000b1f",
+          "#0e2543",
+          "#25436a",
+          "#3d6294",
+          "#5d84b8",
+          "#85a7d5",
+          "#afccf2",
+          "#daf1ff"
+        ],
+        "dark": "#8cb8ef"
+      },
+      "papier-text": {
+        "role": "neutral",
+        "displayName": "Papiertext",
+        "canonical": "#1d2130",
+        "cssVariable": "--paper-text",
+        "oklch": "oklch(25.1% 0.029 273)",
+        "tonalRamp": [
+          "#090b11",
+          "#22252e",
+          "#3e414e",
+          "#5c6171",
+          "#7d8293",
+          "#a0a4b4",
+          "#c5c9d6",
+          "#ebeef8"
+        ]
+      },
+      "papier-gedaempft": {
+        "role": "neutral",
+        "displayName": "Papier gedämpft",
+        "canonical": "#4a4f63",
+        "cssVariable": "--paper-muted",
+        "oklch": "oklch(43.1% 0.034 274)",
+        "tonalRamp": [
+          "#090b12",
+          "#222430",
+          "#3d4150",
+          "#5b6073",
+          "#7c8196",
+          "#a0a4b6",
+          "#c4c8d8",
+          "#ebeefa"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Seitentitel in der Kopfzeile."
+      },
+      "title": {
+        "displayName": "Titel",
+        "purpose": "Kartenüberschriften."
+      },
+      "body": {
+        "displayName": "Fließtext",
+        "purpose": "Standardtext; tabellarische Ziffern global."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Metazeilen, Feldlabels, Zählerbeschriftung."
+      },
+      "daten-kennzahl": {
+        "displayName": "Daten · Kennzahl",
+        "purpose": "Werte der Zählerleiste, Stempelviolett."
+      },
+      "daten-score": {
+        "displayName": "Daten · Score",
+        "purpose": "Score neben einer Stelle."
+      },
+      "daten-stempel": {
+        "displayName": "Daten · Stempel",
+        "purpose": "Eingestempelte Daten in der Stempelkarte."
+      },
+      "daten-raster": {
+        "displayName": "Daten · Raster",
+        "purpose": "Spaltenköpfe in Druckrot, Trefferwörter, Begründungschips."
+      },
+      "untergrenze": {
+        "displayName": "Untergrenze 11,5px",
+        "purpose": "Logs, Effekt- und Delta-Marken; nie kleiner."
+      }
+    },
+    "fonts": [
+      {
+        "family": "Archivo",
+        "weights": "400 600",
+        "src": "/fonts/archivo-latin.woff2, /fonts/archivo-latin-ext.woff2",
+        "purpose": "Oberfläche"
+      },
+      {
+        "family": "Spline Sans Mono",
+        "weights": "400 500",
+        "src": "/fonts/spline-sans-mono-latin.woff2, /fonts/spline-sans-mono-latin-ext.woff2",
+        "purpose": "Nur Daten"
+      }
+    ],
+    "shadows": [
+      {
+        "name": "ruhe",
+        "value": "0 1px 2px rgba(29,36,32,.05)",
+        "dark": "0 1px 2px rgba(0,0,0,.3)",
+        "purpose": "Einzige Schattenstufe in der Fläche."
+      },
+      {
+        "name": "schwebend",
+        "value": "0 8px 24px rgba(20,26,23,.22)",
+        "purpose": "Auswahlleiste und Toasts."
+      },
+      {
+        "name": "dialog",
+        "value": "0 24px 64px rgba(20,26,23,.3)",
+        "purpose": "Modale Dialoge; Schleier rgba(18,23,21,.45)."
+      },
+      {
+        "name": "schalterknopf",
+        "value": "0 1px 3px rgba(0,0,0,.2)",
+        "purpose": "Knopf des Ein/Aus-Schalters."
+      }
+    ],
+    "focus": {
+      "ring": "2px solid var(--accent)",
+      "offset": "2px",
+      "rail": "2px solid #fff",
+      "inputHalo": "0 0 0 3px var(--accent-soft)"
+    },
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.2, .8, .2, 1)",
+        "purpose": "Standard-Easing für Zustandswechsel."
+      },
+      {
+        "name": "zustand",
+        "value": "150ms",
+        "purpose": "Hintergrund-, Rahmen- und Farbwechsel."
+      },
+      {
+        "name": "druecken",
+        "value": "80ms scale(.98)",
+        "purpose": "Knopf beim Drücken."
+      },
+      {
+        "name": "toast-rein",
+        "value": "200ms translateY(8px) → 0, opacity 0 → 1",
+        "purpose": "Toast erscheint."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "prefers-reduced-motion schaltet alle Übergänge ab."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "karte-stapeln",
+        "value": "1150px"
+      },
+      {
+        "name": "stellen-zeile",
+        "value": "1080px"
+      },
+      {
+        "name": "leiste-ausfahrend",
+        "value": "820px"
+      },
+      {
+        "name": "stempelkarte-bloecke",
+        "value": "640px"
+      },
+      {
+        "name": "schmal",
+        "value": "460px"
+      }
+    ],
+    "layout": {
+      "sidebar": "252px",
+      "mainPadding": "28px 32px 64px",
+      "mainMaxWidth": "1600px",
+      "dashboardGrid": "minmax(0,1.5fr) minmax(0,1fr)"
+    }
+  },
+  "components": [
+    {
+      "name": "Standardknopf",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Weißer Knopf mit Haarlinie für alle Nebenaktionen.",
+      "html": "<button class=\"ds-btn\">Neu suchen</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--text,#1d2420) 16%,transparent);background:var(--surface,#fff);color:var(--text,#1d2420);cursor:pointer;transition:transform .08s cubic-bezier(.2,.8,.2,1),background-color .15s cubic-bezier(.2,.8,.2,1),border-color .15s}.ds-btn:hover{border-color:color-mix(in srgb,var(--text,#1d2420) 35%,transparent);background:var(--surface-2,#f6f7f4)}.ds-btn:active{transform:scale(.98)}.ds-btn:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+    },
+    {
+      "name": "Primärknopf",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Stempeluhr-Tanne; höchstens einer pro Kopfzeile.",
+      "html": "<button class=\"ds-btn-primary\">Stellen durchsehen</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--action-bg,#22302b);background:var(--action-bg,#22302b);color:var(--action-text,#fff);cursor:pointer;transition:transform .08s cubic-bezier(.2,.8,.2,1),background-color .15s}.ds-btn-primary:hover{background:var(--action-hover,#33463f);border-color:var(--action-hover,#33463f)}.ds-btn-primary:active{transform:scale(.98)}.ds-btn-primary:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+    },
+    {
+      "name": "Weicher Knopf",
+      "kind": "button",
+      "refersTo": "button-soft",
+      "description": "Moosgrün-Hauch ohne Rahmen für ruhige Zweitaktionen.",
+      "html": "<button class=\"ds-btn-soft\">Neue Stellen suchen</button>",
+      "css": ".ds-btn-soft{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid transparent;background:var(--accent-soft,#e3ebe7);color:var(--accent-text,#24483e);cursor:pointer;transition:background-color .15s}.ds-btn-soft:hover{background:color-mix(in srgb,var(--accent-soft,#e3ebe7) 70%,var(--accent,#2f5d50) 12%)}.ds-btn-soft:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+    },
+    {
+      "name": "Eingabefeld",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Weißes Feld, Fokus mit Moosgrün-Rahmen und Hauch-Ring.",
+      "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Titel, Firma oder Ort suchen …\">",
+      "css": ".ds-input{font:400 14px/1.5 \"Archivo\",system-ui,sans-serif;color:var(--text,#1d2420);background:var(--surface,#fff);border:1px solid color-mix(in srgb,var(--text,#1d2420) 18%,transparent);border-radius:8px;padding:8px 12px;outline:none;caret-color:var(--ink,#3b3366);min-width:260px}.ds-input::placeholder{color:var(--muted,#5b6660)}.ds-input:focus{border-color:var(--accent,#2f5d50);box-shadow:0 0 0 3px var(--accent-soft,#e3ebe7)}.ds-input:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+    },
+    {
+      "name": "Navigationsleiste",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Tannengrüne Leiste, aktiver Eintrag mit Druckrot-Punkt.",
+      "html": "<nav class=\"ds-nav\"><div class=\"ds-nav-label\">Übersicht</div><a class=\"ds-nav-a ds-aktiv\" href=\"#\">Dashboard</a><a class=\"ds-nav-a\" href=\"#\">Mein Profil</a><div class=\"ds-nav-label\">Bewerben</div><a class=\"ds-nav-a\" href=\"#\">Stellen<span class=\"ds-nav-badge\">12</span></a><a class=\"ds-nav-a\" href=\"#\">Pipeline</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:220px;padding:16px;background:var(--rail,#22302b);font:400 14px/1.5 \"Archivo\",system-ui,sans-serif}.ds-nav-label{font-size:12px;color:var(--rail-muted,#93a49c);padding:14px 10px 6px}.ds-nav-a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:8px;color:var(--rail-text,#cdd6d1);text-decoration:none;transition:background-color .15s,color .15s}.ds-nav-a:hover,.ds-nav-a.ds-aktiv{background:var(--rail-2,#2f4039);color:#fff}.ds-nav-a.ds-aktiv::after{content:\"\";width:6px;height:6px;border-radius:50%;background:var(--rule,#b8352a);margin-left:auto}.ds-nav-badge{margin-left:auto;font:500 12px \"Spline Sans Mono\",ui-monospace,monospace;color:#fff}.ds-nav-a:focus-visible{outline:2px solid #fff;outline-offset:2px}"
+    },
+    {
+      "name": "Status-Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "4px-Ecken; Status tauscht Fläche und Text gegen den Hauch-Dreiklang.",
+      "html": "<span class=\"ds-chip\">Arbeitnow</span> <span class=\"ds-chip ds-ok\">beworben</span> <span class=\"ds-chip ds-warn\">fällig</span> <span class=\"ds-chip ds-bad\">Absage</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;padding:1px 8px;border-radius:4px;font:500 12px/1.5 \"Archivo\",system-ui,sans-serif;background:var(--surface-2,#f6f7f4);color:var(--muted,#5b6660);border:1px solid var(--line,#dde1dc)}.ds-chip.ds-ok{background:var(--ok-soft,#e4f0e8);color:var(--ok-text,#1f5e39);border-color:transparent}.ds-chip.ds-warn{background:var(--warn-soft,#f8eedb);color:var(--warn-text,#7d4f00);border-color:transparent}.ds-chip.ds-bad{background:var(--bad-soft,#f8e6e3);color:var(--bad-text,#9a2b22);border-color:transparent}"
+    },
+    {
+      "name": "Karte",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Weiße Fläche, Haarlinie, 12px Ecken, kein Schatten.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-head\"><h2>Beste neue Stellen</h2><a href=\"#\">Alle</a></div><p>Stellen mit Score ab 50, die noch offen sind.</p></div>",
+      "css": ".ds-card{background:var(--surface,#fff);border:1px solid var(--line,#dde1dc);border-radius:12px;padding:20px;font:400 14px/1.5 \"Archivo\",system-ui,sans-serif;color:var(--text,#1d2420);max-width:420px}.ds-card-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}.ds-card-head h2{margin:0;font-size:15px;font-weight:500;flex:1}.ds-card-head a{font-size:12.5px;color:var(--accent,#2f5d50);text-decoration:none}.ds-card-head a:hover{text-decoration:underline;text-underline-offset:3px}.ds-card p{margin:0;color:var(--muted,#5b6660)}"
+    },
+    {
+      "name": "Stempelkarte",
+      "kind": "custom",
+      "refersTo": "stempelkarte-kopf",
+      "description": "Signatur: druckrot gerasterte Tabelle mit Mono-Stempeln, rotem Absage-Stempel und Dauerbalken.",
+      "html": "<table class=\"ds-sk\"><thead><tr><th>Stelle</th><th>Erstellt</th><th>Beworben</th><th>Ergebnis</th><th>Tage offen</th></tr></thead><tbody><tr><td><b>Sales Manager</b><span>Firma A</span></td><td><span class=\"ds-st\">02.11.</span></td><td><span class=\"ds-st\">04.11.</span></td><td><span class=\"ds-st ds-leer\">–</span></td><td><div class=\"ds-dauer\"><i style=\"width:100%\"></i><small>36 Tage</small></div></td></tr><tr><td><b>Account Executive</b><span>Firma B</span></td><td><span class=\"ds-st\">20.11.</span></td><td><span class=\"ds-st\">21.11.</span></td><td><span class=\"ds-rot\">Absage</span></td><td><div class=\"ds-dauer\"><i class=\"ds-zu\" style=\"width:52%\"></i><small>geschlossen</small></div></td></tr></tbody></table>",
+      "css": ".ds-sk{border-collapse:collapse;font:400 13px/1.5 \"Archivo\",system-ui,sans-serif;color:var(--text,#1d2420);background:var(--surface,#fff)}.ds-sk th{font:500 12px \"Spline Sans Mono\",ui-monospace,monospace;color:var(--rule,#b8352a);text-align:left;padding:6px 8px;border-bottom:1.5px solid var(--rule,#b8352a)}.ds-sk td{padding:10px 8px;border-bottom:1px solid var(--rule-soft,#efd8d4)}.ds-sk th+th,.ds-sk td+td{border-left:1px solid var(--rule-soft,#efd8d4)}.ds-sk tr:last-child td{border-bottom:0}.ds-sk td b{display:block;font-weight:500}.ds-sk td span:not([class]){color:var(--muted,#5b6660);font-size:12.5px}.ds-st{font:500 12.5px \"Spline Sans Mono\",ui-monospace,monospace;color:var(--ink,#3b3366);font-variant-numeric:tabular-nums}.ds-st.ds-leer{color:color-mix(in srgb,var(--muted,#5b6660) 55%,transparent)}.ds-rot{display:inline-block;font:500 12px \"Spline Sans Mono\",ui-monospace,monospace;color:var(--rule,#b8352a);border:1.5px solid var(--rule,#b8352a);border-radius:4px;padding:0 6px}.ds-dauer{display:grid;gap:4px;min-width:88px}.ds-dauer i{display:block;height:6px;border-radius:3px;background:var(--ink,#3b3366);opacity:.8}.ds-dauer i.ds-zu{background:var(--line,#dde1dc);opacity:1}.ds-dauer small{font-size:12px;color:var(--muted,#5b6660)}"
+    },
+    {
+      "name": "Zählerleiste",
+      "kind": "custom",
+      "refersTo": "zaehler-feld",
+      "description": "Vier Kennzahlen in einem Rahmen wie der Kopf einer Zeitkarte; keine Icons.",
+      "html": "<div class=\"ds-z\"><div><small>Neue Stellen</small><b>14</b><span>seit dem letzten Lauf</span></div><div><small>Score ≥ 50</small><b>6</b><span>4 davon neu und offen</span></div><div><small>Laufende Bewerbungen</small><b>5</b><span>älteste seit 36 Tagen</span></div><div><small>Interviews</small><b>1</b><span>keins geplant</span></div></div>",
+      "css": ".ds-z{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface,#fff);border:1px solid var(--line,#dde1dc);border-radius:12px;font:400 14px/1.5 \"Archivo\",system-ui,sans-serif}.ds-z>div{padding:16px 20px;border-left:1px solid var(--line,#dde1dc)}.ds-z>div:first-child{border-left:0}.ds-z small{display:block;color:var(--muted,#5b6660);font-size:12.5px}.ds-z b{display:block;font:500 28px/1.15 \"Spline Sans Mono\",ui-monospace,monospace;color:var(--ink,#3b3366);margin:4px 0 2px;font-variant-numeric:tabular-nums}.ds-z span{font-size:12.5px;color:var(--muted,#5b6660)}"
+    },
+    {
+      "name": "Stellenzeile mit Trefferwörtern",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Score nie allein: Mono-Score, Titel, Ort und bis zu drei Trefferwörter.",
+      "html": "<div class=\"ds-top\"><div class=\"ds-wert\">78</div><div><b>Inside Sales Manager (m/w/d)</b><div class=\"ds-ort\">Firma C · Berlin · Remote</div><div class=\"ds-treffer\"><em>CRM</em> · <em>HubSpot</em> · <em>B2B</em></div></div><button class=\"ds-mini\">Auswählen</button></div>",
+      "css": ".ds-top{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;font:400 14px/1.5 \"Archivo\",system-ui,sans-serif;color:var(--text,#1d2420);max-width:460px}.ds-wert{font:500 20px \"Spline Sans Mono\",ui-monospace,monospace;text-align:right}.ds-top b{display:block;font-weight:500}.ds-ort{color:var(--muted,#5b6660);font-size:12.5px}.ds-treffer{font:400 12px \"Spline Sans Mono\",ui-monospace,monospace;color:var(--muted,#5b6660);margin-top:4px}.ds-treffer em{font-style:normal;color:var(--ink,#3b3366)}.ds-mini{font:500 12.5px \"Archivo\",system-ui,sans-serif;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--text,#1d2420) 16%,transparent);background:var(--surface,#fff);color:var(--text,#1d2420);cursor:pointer}.ds-mini:hover{background:var(--surface-2,#f6f7f4)}.ds-mini:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Die Stempelkarte",
+    "overview": "Das Cockpit sieht aus wie die Zeiterfassungskarte aus dem Fach neben der Stechuhr. Jede Bewerbung ist eine Zeile, jeder Schritt (Erstellt, Beworben, Follow-up, Ergebnis) wird als Datum eingestempelt. Eine tannengrüne Leiste hält die Navigation, der Arbeitsbereich ist heller, leicht grünlich-grauer Karton mit weißen Flächen und Haarlinien. Zwei Druckfarben tragen die Bedeutung: Druckrot zeichnet das Raster der Karte und den Absage-Stempel, Stempelviolett steht für alles, was eingestempelt oder gezählt wurde.\n\nDie Dichte ist die eines Werkzeugs für die tägliche Arbeit am Schreibtisch: viele Zeilen, kurze Wege, tabellarische Ziffern, keine Dekoration ohne Aufgabe. Daten stehen in Spline Sans Mono, die Oberfläche spricht in Archivo. Die Fläche bleibt flach. Tiefe gibt es nur dort, wo etwas wirklich über der Karte schwebt (Auswahlleiste, Toast, Dialog).\n\nBewusst abgelehnt ist das violette SaaS-Dashboard: keine Begrüßung, kein Verlaufsbanner, keine Reihe gleicher Icon-Kacheln mit Zahl.",
+    "keyCharacteristics": [
+      "Tannengrüne Stempeluhr-Leiste, heller Karton als Arbeitsfläche",
+      "Druckrot nur für Kartenraster und Absage, Stempelviolett nur für Stempel und Kennzahlen",
+      "Archivo für Oberfläche, Spline Sans Mono ausschließlich für Daten",
+      "Länge eines Balkens = Dauer in Tagen",
+      "Flach; Schatten nur für schwebende Ebenen",
+      "Hell und dunkel über `prefers-color-scheme`, gleiche Rollen in beiden Themes"
+    ],
+    "rules": [
+      {
+        "name": "Die Zwei-Tinten-Regel",
+        "body": "Druckrot ist Raster und Absage, Stempelviolett ist Stempel und Zahl. Keine der beiden Tinten wird für Knöpfe, Flächen oder Dekoration verwendet.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Eine-Aktion-Regel",
+        "body": "Pro Kopfzeile gibt es höchstens einen tannengrünen Primärknopf. Alles andere ist ein weißer Standardknopf mit Haarlinie.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Daten-in-Mono-Regel",
+        "body": "Spline Sans Mono steht nur für Werte: Datum, Score, Anzahl, Dauer, Trefferwort. Überschriften, Labels und Fließtext stehen immer in Archivo.",
+        "section": "typography"
+      },
+      {
+        "name": "Die 11,5-Regel",
+        "body": "Funktionaler UI-Text liegt nie unter 11,5px.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Zwei-Gewichte-Regel",
+        "body": "Die Oberfläche arbeitet mit 400 und 500. 600 ist dem Wortzeichen „JobScout“ in der Leiste vorbehalten. Keine Versalien mit Sperrung als Etikett.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Länge-ist-Dauer-Regel",
+        "body": "Ein Dauerbalken ist proportional zu den offenen Tagen und skaliert auf die längste Zeile derselben Karte. Neben dem Balken steht immer die exakte Zahl.",
+        "section": "layout"
+      },
+      {
+        "name": "Die Flach-in-der-Karte-Regel",
+        "body": "Was zur Karte gehört, liegt flach. Ein Schatten bedeutet: Das hier schwebt über der Arbeit und geht wieder weg.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do Druckrot nur für Kartenraster, Spaltenköpfe, den aktiven Navigationspunkt und Absage-/Fehlerzustände verwenden.",
+      "Do jeden gespeicherten Zeitpunkt als Mono-Stempel in Stempelviolett zeigen und jede Kennzahl ebenfalls in Mono.",
+      "Do einen Score nie allein zeigen: immer mit Trefferwörtern oder Begründungschips daneben.",
+      "Do Dauer als Balkenlänge mit exakter Tageszahl darstellen, skaliert auf die längste Zeile.",
+      "Do Absagen auf der Karte stehen lassen; sie werden rot gestempelt, nicht ausgeblendet.",
+      "Do einen sichtbaren Fokusring für jede Bedienung behalten (2px Moosgrün, 2px Abstand; in der Leiste weiß).",
+      "Do neue Ansichten in reinem HTML, CSS und JavaScript ohne Framework und ohne Build-Schritt bauen und Tokens über die CSS-Variablen in `:root` beziehen.",
+      "Do in Vorschauen nur Angaben aus `profil.json` oder bestätigten Eingaben zeigen und Anschreiben/Lebenslauf nach DIN 5008 bzw. ATS-lesbar setzen; Dokumentvorschauen bleiben weißes Papier.",
+      "Do jede Farbe im hellen und im dunklen Theme über dieselbe Variable führen."
+    ],
+    "donts": [
+      "Don't das violette SaaS-Dashboard zurückholen: keine Begrüßung, kein Verlaufsbanner, keine Reihe gleicher Icon-Kacheln mit Zahl.",
+      "Don't funktionalen Text unter 11,5px setzen.",
+      "Don't Spline Sans Mono für Überschriften, Labels oder Fließtext verwenden.",
+      "Don't Versalien mit Sperrung als Etikett oder Dachzeile über Überschriften setzen.",
+      "Don't Druckrot oder Stempelviolett als Knopf- oder Flächenfarbe einsetzen.",
+      "Don't Schatten auf Elemente geben, die in der Karte liegen; Schatten gehören nur zu Auswahlleiste, Toast und Dialog.",
+      "Don't mehr als einen Primärknopf in eine Kopfzeile stellen.",
+      "Don't React, Vue, Tailwind oder einen Bundler einführen."
+    ]
+  }
+}

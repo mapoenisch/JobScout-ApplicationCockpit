@@ -1,262 +1,347 @@
 ---
-name: "JobScout Cockpit"
-description: "Lokales Bewerbungs-Cockpit mit CRM-Lead-Scoring, faktentreuem CV-Editor und DIN 5008 / PDF-Pipeline"
+name: JobScout Cockpit
+description: "Lokales Bewerbungs-Cockpit im Bild einer Stempelkarte: jede Bewerbung eine Zeile, jeder Schritt ein Zeitstempel"
 colors:
-  bg: "#f5f6fb"
-  bg-dark: "#0f1120"
-  surface: "#ffffff"
-  surface-dark: "#171a2e"
-  surface-2: "#f8f8fd"
-  surface-2-dark: "#1d2038"
-  line: "#e7e8f1"
-  line-dark: "#2a2e4a"
-  text: "#171a2c"
-  text-dark: "#eceefb"
-  muted: "#60657e"
-  muted-dark: "#9fa4c4"
-  accent: "#5b4bff"
-  accent-dark: "#8577ff"
-  accent-2: "#8b5cf6"
-  accent-2-dark: "#a78bfa"
-  accent-soft: "#eeecff"
-  accent-soft-dark: "#262352"
-  accent-text: "#3c2bd6"
-  accent-text-dark: "#b4aaff"
-  action-bg: "#4937cd"
-  action-hover: "#3b2bab"
-  action-text: "#ffffff"
-  ok: "#12a26b"
-  ok-soft: "#e3f6ee"
-  ok-text: "#0b6641"
-  ok-soft-dark: "#12342a"
-  ok-text-dark: "#4ade80"
-  warn: "#d98a00"
-  warn-soft: "#fff4dc"
-  warn-text: "#8a5800"
-  warn-soft-dark: "#3a2d10"
-  warn-text-dark: "#facc15"
-  bad: "#e0445a"
-  bad-soft: "#fde8eb"
-  bad-text: "#b91c34"
-  bad-soft-dark: "#3c1a22"
-  bad-text-dark: "#f87171"
-  info: "#2b7fff"
-  info-soft: "#e5efff"
-  info-text: "#1657c2"
-  info-soft-dark: "#172a4d"
-  info-text-dark: "#60a5fa"
-  paper: "#ffffff"
-  paper-text: "#1d2130"
-  paper-muted: "#4a4f63"
-  cv-ink: "#111111"
-  cv-ink-muted: "#333333"
+  stempeluhr-tanne: "#22302b"
+  stempeluhr-tanne-hover: "#33463f"
+  leiste-flaeche: "#2f4039"
+  leiste-linie: "#34453e"
+  leiste-text: "#cdd6d1"
+  leiste-gedaempft: "#93a49c"
+  druckrot: "#b8352a"
+  druckrot-raster: "#efd8d4"
+  stempelviolett: "#3b3366"
+  moosgruen: "#2f5d50"
+  moosgruen-hauch: "#e3ebe7"
+  moosgruen-text: "#24483e"
+  graphit-grund: "#f3f4f1"
+  karton-weiss: "#ffffff"
+  karton-zweit: "#f6f7f4"
+  haarlinie: "#dde1dc"
+  graphit-text: "#1d2420"
+  graphit-gedaempft: "#5b6660"
+  ok: "#2f7d4f"
+  ok-hauch: "#e4f0e8"
+  ok-text: "#1f5e39"
+  warn: "#b0730a"
+  warn-hauch: "#f8eedb"
+  warn-text: "#7d4f00"
+  bad-hauch: "#f8e6e3"
+  bad-text: "#9a2b22"
+  info: "#2f5f9e"
+  info-hauch: "#e5edf6"
+  info-text: "#234b7f"
+  papier-text: "#1d2130"
+  papier-gedaempft: "#4a4f63"
 typography:
-  fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif"
-  fontMono: "ui-monospace, 'SF Mono', Menlo, monospace"
-  h1:
+  display:
+    fontFamily: "Archivo, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
     fontSize: "24px"
-    fontWeight: 750
-    lineHeight: 1.2
-    letterSpacing: "-0.01em"
-  h2:
-    fontSize: "18px"
-    fontWeight: 700
+    fontWeight: 500
     lineHeight: 1.25
-    letterSpacing: "-0.01em"
-  panel-title:
-    fontSize: "22px"
-    fontWeight: 750
-  h3:
-    fontSize: "15.5px"
-    fontWeight: 700
-    lineHeight: 1.3
+  title:
+    fontFamily: "Archivo, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 500
+    lineHeight: 1.5
   body:
+    fontFamily: "Archivo, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
-  small:
+    fontFeature: "tnum"
+  label:
+    fontFamily: "Archivo, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
     fontSize: "12.5px"
     fontWeight: 400
-    lineHeight: 1.4
-  nav-label:
+    lineHeight: 1.5
+  daten-kennzahl:
+    fontFamily: "Spline Sans Mono, ui-monospace, SF Mono, Menlo, monospace"
+    fontSize: "28px"
+    fontWeight: 500
+    lineHeight: 1.15
+    fontFeature: "tnum"
+  daten-score:
+    fontFamily: "Spline Sans Mono, ui-monospace, SF Mono, Menlo, monospace"
+    fontSize: "20px"
+    fontWeight: 500
+    fontFeature: "tnum"
+  daten-stempel:
+    fontFamily: "Spline Sans Mono, ui-monospace, SF Mono, Menlo, monospace"
+    fontSize: "12.5px"
+    fontWeight: 500
+    fontFeature: "tnum"
+  daten-raster:
+    fontFamily: "Spline Sans Mono, ui-monospace, SF Mono, Menlo, monospace"
+    fontSize: "12px"
+    fontWeight: 500
+    fontFeature: "tnum"
+  untergrenze:
+    fontFamily: "Archivo, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
     fontSize: "11.5px"
-    fontWeight: 650
-    lineHeight: 1.2
-    letterSpacing: "0.08em"
-    textTransform: "uppercase"
+    fontWeight: 400
 rounded:
-  mark: "3px"
-  sm: "6px"
-  compact: "8px"
-  md: "10px"
-  lg: "12px"
-  xl: "14px"
-  full: "99px"
+  marke: "3px"
+  stempel: "4px"
+  kompakt: "8px"
+  zeile: "10px"
+  karte: "12px"
+  pille: "99px"
 spacing:
   xs: "4px"
   sm: "8px"
-  md: "14px"
-  lg: "18px"
-  xl: "24px"
+  md: "12px"
+  lg: "16px"
+  xl: "20px"
+  2xl: "28px"
+  3xl: "32px"
 components:
-  card:
-    backgroundColor: "{colors.surface}"
-    borderColor: "{colors.line}"
-    rounded: "{rounded.xl}"
-    padding: "20px"
+  button:
+    backgroundColor: "{colors.karton-weiss}"
+    textColor: "{colors.graphit-text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.kompakt}"
+    padding: "0 14px"
+    height: "36px"
+  button-hover:
+    backgroundColor: "{colors.karton-zweit}"
   button-primary:
-    backgroundColor: "{colors.action-bg}"
-    textColor: "{colors.action-text}"
-    rounded: "{rounded.md}"
-    padding: "8px 14px"
+    backgroundColor: "{colors.stempeluhr-tanne}"
+    textColor: "{colors.karton-weiss}"
+    rounded: "{rounded.kompakt}"
+    padding: "0 14px"
+    height: "36px"
+  button-primary-hover:
+    backgroundColor: "{colors.stempeluhr-tanne-hover}"
   button-soft:
-    backgroundColor: "{colors.accent-soft}"
-    textColor: "{colors.accent-text}"
-    rounded: "{rounded.md}"
-    padding: "8px 14px"
+    backgroundColor: "{colors.moosgruen-hauch}"
+    textColor: "{colors.moosgruen-text}"
+    rounded: "{rounded.kompakt}"
+    padding: "0 14px"
+    height: "36px"
+  button-sm:
+    rounded: "{rounded.kompakt}"
+    padding: "0 10px"
+    height: "32px"
+  input:
+    backgroundColor: "{colors.karton-weiss}"
+    textColor: "{colors.graphit-text}"
+    rounded: "{rounded.kompakt}"
+    padding: "8px 12px"
+  card:
+    backgroundColor: "{colors.karton-weiss}"
+    rounded: "{rounded.karte}"
+    padding: "20px"
+  zeile:
+    backgroundColor: "{colors.karton-weiss}"
+    rounded: "{rounded.zeile}"
+    padding: "12px"
   chip:
-    backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.muted}"
-    rounded: "{rounded.full}"
-    padding: "2px 9px"
-    fontSize: "11.5px"
+    backgroundColor: "{colors.karton-zweit}"
+    textColor: "{colors.graphit-gedaempft}"
+    rounded: "{rounded.stempel}"
+    padding: "1px 8px"
+  chip-ok:
+    backgroundColor: "{colors.ok-hauch}"
+    textColor: "{colors.ok-text}"
+  chip-warn:
+    backgroundColor: "{colors.warn-hauch}"
+    textColor: "{colors.warn-text}"
+  chip-bad:
+    backgroundColor: "{colors.bad-hauch}"
+    textColor: "{colors.bad-text}"
+  nav-item:
+    textColor: "{colors.leiste-text}"
+    rounded: "{rounded.kompakt}"
+    padding: "0 10px"
+    height: "36px"
+  nav-item-active:
+    backgroundColor: "{colors.leiste-flaeche}"
+    textColor: "{colors.karton-weiss}"
+  stempel:
+    textColor: "{colors.stempelviolett}"
+    typography: "{typography.daten-stempel}"
+  stempel-rot:
+    textColor: "{colors.druckrot}"
+    typography: "{typography.daten-raster}"
+    rounded: "{rounded.stempel}"
+    padding: "0 6px"
+  stempelkarte-kopf:
+    textColor: "{colors.druckrot}"
+    typography: "{typography.daten-raster}"
+    padding: "6px 8px"
+  zaehler-feld:
+    backgroundColor: "{colors.karton-weiss}"
+    textColor: "{colors.stempelviolett}"
+    typography: "{typography.daten-kennzahl}"
+    padding: "16px 20px"
 ---
 
-# Overview
+# Design System: JobScout Cockpit
 
-JobScout Cockpit ist ein persönliches Desktop-Werkzeug für Fach- und Führungskräfte auf macOS. Das Designsystem verfolgt einen klaren, ruhigen und werkzeugzentrierten Ansatz:
+## Overview
 
-1. **Datendichte & Effizienz:** Arbeitsplatz-Oberfläche mit klaren Hierarchien, schnellen Filterwegen und ohne verspielten Ballast.
-2. **Mac-Integration:** Natives System-Feeling mit San Francisco Typography (`SF Pro Text`), dezenten Rahmenlinien, 14px-Radien und ausgewogener Elevation.
-3. **Barrierefreiheit & Lesbarkeit (WCAG AA):** Sämtliche Badges, Status-Chips und Textkontraste halten mindestens 4.5:1 ein. Schriftgrößen unter 11.5px sind ausgeschlossen.
-4. **Verlässlichkeit & Anti-Slop:** Keine unruhigen künstlichen AI-Neon-Glows, keine übertriebenen Gradienten-Banner, keine generischen Clichés.
+**Creative North Star: "Die Stempelkarte"**
 
----
+Das Cockpit sieht aus wie die Zeiterfassungskarte aus dem Fach neben der Stechuhr. Jede Bewerbung ist eine Zeile, jeder Schritt (Erstellt, Beworben, Follow-up, Ergebnis) wird als Datum eingestempelt. Eine tannengrüne Leiste hält die Navigation, der Arbeitsbereich ist heller, leicht grünlich-grauer Karton mit weißen Flächen und Haarlinien. Zwei Druckfarben tragen die Bedeutung: Druckrot zeichnet das Raster der Karte und den Absage-Stempel, Stempelviolett steht für alles, was eingestempelt oder gezählt wurde.
 
-# Colors
+Die Dichte ist die eines Werkzeugs für die tägliche Arbeit am Schreibtisch: viele Zeilen, kurze Wege, tabellarische Ziffern, keine Dekoration ohne Aufgabe. Daten stehen in Spline Sans Mono, die Oberfläche spricht in Archivo. Die Fläche bleibt flach. Tiefe gibt es nur dort, wo etwas wirklich über der Karte schwebt (Auswahlleiste, Toast, Dialog).
 
-Das Farbsystem basiert auf funktionalen Statusfarben mit separaten soften Hintergründen und kontraststarken Textwerten.
+Bewusst abgelehnt ist das violette SaaS-Dashboard: keine Begrüßung, kein Verlaufsbanner, keine Reihe gleicher Icon-Kacheln mit Zahl.
 
-### Primäre Palette & Flächen
-* **Hintergrund (`--bg`):** `#f5f6fb` (Dark: `#0f1120`) – Kühles, neutrales Canvas.
-* **Fläche (`--surface`):** `#ffffff` (Dark: `#171a2e`) – Hauptkarten und Modale.
-* **Fläche 2 (`--surface-2`):** `#f8f8fd` (Dark: `#1d2038`) – Eintragsblöcke, Listenzeilen, Vorschauen.
-* **Trennlinie (`--line`):** `#e7e8f1` (Dark: `#2a2e4a`) – Feine Konturen für saubere Trennung.
-* **Fließtext (`--text`):** `#171a2c` (Dark: `#eceefb`) – Tiefes Nachtblau statt reinem Schwarz.
-* **Gedämpft (`--muted`):** `#60657e` (Dark: `#9fa4c4`) – Für sekundäre Metadaten (gehärtet für AA-Kontrast).
+**Key Characteristics:**
+- Tannengrüne Stempeluhr-Leiste, heller Karton als Arbeitsfläche
+- Druckrot nur für Kartenraster und Absage, Stempelviolett nur für Stempel und Kennzahlen
+- Archivo für Oberfläche, Spline Sans Mono ausschließlich für Daten
+- Länge eines Balkens = Dauer in Tagen
+- Flach; Schatten nur für schwebende Ebenen
+- Hell und dunkel über `prefers-color-scheme`, gleiche Rollen in beiden Themes
 
-### Akzent & Markenidentität
-* **Akzent (`--accent` / `--accent-2`):** `#5b4bff` und `#8b5cf6` für Fokus, Markierungen und Logo.
-* **Akzent Soft (`--accent-soft`):** `#eeecff` (Dark: `#262352`).
-* **Akzent Text (`--accent-text`):** `#3c2bd6` (Dark: `#b4aaff`) – Verhindert Kontrastverlust auf Soft-Flächen.
-* **Primäre Aktionen:** `--action-bg` und `--action-hover` bilden den kontrastreichen Hintergrund für `--action-text`. Die Werte gelten in beiden Farbschemata.
+## Colors
 
-### Funktionale Ampel- & Statusfarben
-| Status | Primär (`--*`) | Soft-Hintergrund (`--*-soft`) | Text / Badge (`--*-text`) | Einsatz |
-|---|---|---|---|---|
-| **Erfolg / Top** | `#12a26b` | `#e3f6ee` (Dark: `#12342a`) | `#0b6641` (Dark: `#4ade80`) | Score ≥ 70, Angebot, angenommen |
-| **Warnung / Fällig** | `#d98a00` | `#fff4dc` (Dark: `#3a2d10`) | `#8a5800` (Dark: `#facc15`) | Score 50–69, Follow-up fällig |
-| **Gefahr / Ablehnung** | `#e0445a` | `#fde8eb` (Dark: `#3c1a22`) | `#b91c34` (Dark: `#f87171`) | Absage, Malus, Fehler-Toast |
-| **Information / Laufend** | `#2b7fff` | `#e5efff` (Dark: `#172a4d`) | `#1657c2` (Dark: `#60a5fa`) | Beworben, Unterlagen, Vision OCR |
+Gedämpftes Graphitgrün als Grund, zwei kräftige Druckfarben mit streng begrenzten Rollen und ein ruhiges Moosgrün für Interaktion.
 
-### Dokumentvorschauen
+### Primary
+- **Stempeluhr-Tanne** (`stempeluhr-tanne`): Navigationsleiste und primäre Aktion. Dieselbe Farbe für beides, damit der Hauptknopf zur Leiste gehört und nicht als eigener Akzent auftritt. Hover hellt auf (`stempeluhr-tanne-hover`).
+- **Druckrot** (`druckrot`): das Raster der Karte. Spaltenköpfe der Stempelkarte, ihre 1,5px-Kopflinie, die Kopflinie der Pipeline-Spalten, der Punkt am aktiven Navigationseintrag und der Absage-Stempel. Die Zellrasterlinien laufen in `druckrot-raster`. Derselbe Ton ist zugleich die Fehlerfarbe (Fehler-Toast, Minus-Gewichte), denn Absage und Fehler sind dieselbe Nachricht.
+- **Stempelviolett** (`stempelviolett`): eingestempelte Zeitpunkte, Kennzahlen der Zählerleiste, Zahlen in Pipeline-Köpfen, Trefferwörter, der Dauerbalken, Textcursor und Markierung.
 
-Dokumente liegen in beiden Farbschemata auf weißem Papier (`--paper`). Die Analyse-Vorschau verwendet `--paper-text` und `--paper-muted`. Die eigenständige A4-HTML-Vorschau des Lebenslaufs behält ihre neutralen Druckfarben `--cv-ink` und `--cv-ink-muted` sowie ihre eigene Punktskala.
+### Secondary
+- **Moosgrün** (`moosgruen`): Links, Fokusring, aktive Tabs, Schalter, Häkchen und ausgewählte Stellen. Der Hauch (`moosgruen-hauch`) füllt weiche Knöpfe, Tags, Segment-An-Zustände und Ablageflächen, `moosgruen-text` beschriftet sie.
 
----
+### Neutral
+- **Graphit-Grund** (`graphit-grund`): Seitenhintergrund des Arbeitsbereichs.
+- **Karton-Weiß** (`karton-weiss`): Karten, Zeilen, Eingaben, Standardknöpfe.
+- **Karton-Zweit** (`karton-zweit`): ruhige Zweitfläche: Kanban-Spalten, Logs, Chips, Hover von Knöpfen.
+- **Haarlinie** (`haarlinie`): jede Trennlinie und jeder Kartenrand, 1px.
+- **Graphit-Text** / **Graphit-Gedämpft**: Fließtext und Metazeilen (Ort, Firma, Legenden, Labels).
+- **Leistentöne** (`leiste-flaeche`, `leiste-linie`, `leiste-text`, `leiste-gedaempft`): nur innerhalb der Navigationsleiste.
+- **Papier** (`papier-text`, `papier-gedaempft`): ausschließlich in Dokumentvorschauen (Anschreiben, Lebenslauf), die unabhängig vom Theme weiß bleiben.
 
-# Typography
+### Status
+Ok, Warn, Bad und Info treten immer als Dreiklang auf: kräftiger Ton für Symbole und Balken, Hauch als Fläche, Text-Ton für Beschriftung auf dem Hauch. Warn markiert fällige Follow-ups (Kartenrand, Dauerbalken, Hinweisleiste).
 
-* **Schriftfamilie:** `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif` – Nativ auf macOS, kein FOUT (Flash of Unstyled Text), kein Lade-Overhead.
-* **Monospace:** `ui-monospace, "SF Mono", Menlo, monospace` – Für Code, DIN-Voransichten und Logs.
+### Dunkles Theme
+Unter `prefers-color-scheme: dark` bleiben alle Rollen gleich, nur die Werte kippen: Grund `#121715`, Fläche `#19201d`, Druckrot hellt auf `#e0806f`, Stempelviolett auf `#a6abd6`, die primäre Aktion wird hell (`#d7e4dd` mit dunkler Schrift). Werte stehen im Sidecar.
 
-### Hierarchie & Skala
-* **H1 (View-Titel):** 24px, Weight 750, Tracking `-0.01em`.
-* **H2 (Abschnitt):** 18px, Weight 700.
-* **Paneltitel:** 22px, Weight 750, für den aktiven Schritt in der Stellenanalyse.
-* **H3 / Card-Title:** 15.5px, Weight 700.
-* **Body / Standard:** 14px, Weight 400/500, Line-Height 1.5.
-* **Small / Meta:** 12.5px, Weight 500, Line-Height 1.4.
-* **Labels / Kategorien:** 11.5px, Weight 650, Tracking `0.08em`, Uppercase (Mindest-Floor 11.5px strikt eingehalten).
+### Named Rules
+**Die Zwei-Tinten-Regel.** Druckrot ist Raster und Absage, Stempelviolett ist Stempel und Zahl. Keine der beiden Tinten wird für Knöpfe, Flächen oder Dekoration verwendet.
 
----
+**Die Eine-Aktion-Regel.** Pro Kopfzeile gibt es höchstens einen tannengrünen Primärknopf. Alles andere ist ein weißer Standardknopf mit Haarlinie.
 
-# Layout
+## Typography
 
-* **Two-Column Shell:** 
-  * Feste linke Sidebar (`252px`) mit Sticky-Navigation.
-  * Flexibler Hauptbereich (`1fr`) mit ergonomischem Padding (`26px 34px 60px`).
-* **Responsiver Drawer (< 820px):**
-  * Sidebar wandert in Off-Canvas-Drawer (`width: 260px; transform: translateX(-100%)`).
-  * Einblendung über Hamburger-Menü (`.menu-btn`).
-* **Splitscreen & Editoren:**
-  * Editor-Ansichten (Lebenslauf, Analyse) nutzen ein 2-Spalten-Grid (`minmax(380px, 1fr) minmax(0, 1.05fr)`).
-  * Vorschau-Spalte ist sticky (`position: sticky; top: 18px`).
-* **Absicherung:**
-  * `min-width: 0` auf allen Grid-Kindern zur Vermeidung von WebKit/Safari-Überlauf-Bugs.
+**Oberfläche:** Archivo (selbst gehostet, variabel 400–600, Fallback `-apple-system, system-ui`)
+**Daten:** Spline Sans Mono (selbst gehostet, 400–500, Fallback `ui-monospace, SF Mono, Menlo`)
 
----
+**Character:** Archivo ist eine sachliche Grotesk mit leicht technischem Schnitt, Spline Sans Mono sieht aus wie ein Stempeldruck. Das Paar trennt Sprache und Werte auf einen Blick.
 
-# Elevation & Depth
+### Hierarchy
+- **Display** (500, 24px, 1.25): Seitentitel in der Kopfzeile, z. B. „Dashboard · 10. Dezember 2026“.
+- **Title** (500, 15px): Kartenüberschriften. Abschnittsköpfe in Einstellungen 13px.
+- **Body** (400, 14px, 1.5): Standardtext, Knöpfe 13,5px/500. Tabellarische Ziffern sind global eingeschaltet.
+- **Label** (400–500, 12,5px): Metazeilen, Feldlabels, kleine Links, Zählerbeschriftung.
+- **Daten-Kennzahl** (Mono 500, 28px, 1.15): die vier Werte der Zählerleiste.
+- **Daten-Score** (Mono 500, 20px): Score neben einer Stelle.
+- **Daten-Stempel** (Mono 500, 12,5px): eingestempelte Daten in der Stempelkarte.
+- **Daten-Raster** (Mono 500, 12px): Spaltenköpfe der Stempelkarte, Trefferwörter, Begründungschips, Kartendaten.
+- **Untergrenze** (11,5px): Logs, Effekt- und Delta-Marken. Kleiner wird funktionaler Text nie.
 
-* **Karten-Schatten (`--shadow`):**
-  * Light Mode: `0 1px 2px rgba(23,26,44,.04), 0 6px 24px rgba(23,26,44,.06)`.
-  * Dark Mode: `0 1px 2px rgba(0,0,0,.3), 0 8px 28px rgba(0,0,0,.25)`.
-* **Modale & Dialoge:**
-  * Dialog (`--shadow-dialog`): `0 30px 80px rgba(0,0,0,.35)` mit `backdrop-filter: blur(3px)`.
-* **Fliegende Leisten (`.auswahl-bar`):**
-  * Schwebende Aktionsleiste (`--shadow-overlay`): `0 12px 30px rgba(0,0,0,.25)`.
-* **Kleine Elemente:** `--shadow-brand` hebt das Logo ab. `--shadow-thumb` zeichnet den Schalterknopf vom Hintergrund ab.
-* **Keine Farb-Glows:** Keine bunten Außen-Schatten auf dunklem Grund. Schatten bleiben streng monochromatisch und physikalisch glaubwürdig.
+### Named Rules
+**Die Daten-in-Mono-Regel.** Spline Sans Mono steht nur für Werte: Datum, Score, Anzahl, Dauer, Trefferwort. Überschriften, Labels und Fließtext stehen immer in Archivo.
 
----
+**Die 11,5-Regel.** Funktionaler UI-Text liegt nie unter 11,5px.
 
-# Shapes
+**Die Zwei-Gewichte-Regel.** Die Oberfläche arbeitet mit 400 und 500. 600 ist dem Wortzeichen „JobScout“ in der Leiste vorbehalten. Keine Versalien mit Sperrung als Etikett.
 
-* **Karten & Container (`--radius`):** `14px` für Cards, Hero-Bereiche und Modale.
-* **Buttons & Inputs:** `10px` für reguläre Buttons, Selects und Textareas.
-* **Kompakte Elemente (`--radius-compact`):** `8px` für kleine Buttons, Eingaben und kompakte Vorschaucontainer.
-* **Statusmarken (`--radius-mark`):** `3px` für die kleinen Farbmarkierungen in Pipeline und Legende.
-* **Chips & Pills:** `99px` für Status-Chips, Zähler-Badges und Tags.
+## Layout
 
----
+Zweispaltige Hülle: feste Leiste (252px, sticky, volle Höhe) und flexibler Hauptbereich (Innenabstand 28px oben, 32px seitlich, 64px unten, maximal 1600px breit). Die Kopfzeile trägt Titel und Stand-Zeile links, Aktionen rechtsbündig.
 
-# Components
+Das Dashboard folgt einer festen Abfolge: optionale Follow-up-Hinweisleiste, Zählerleiste (vier Felder in einem gemeinsamen Rahmen, getrennt durch Haarlinien), dann ein Raster 1,5 : 1 mit der Stempelkarte links und den besten neuen Stellen rechts. Abstände zwischen Kartenblöcken 18–20px, innerhalb von Karten 12–16px, zwischen Knöpfen 8px.
+
+Responsiv: Unter 1150px stapelt sich das Kartenraster (Stempelkarte zuerst) und die Zählerleiste wird 2 × 2. Unter 820px wird die Leiste zum ausfahrbaren Menü, der Hauptbereich bekommt 16px Rand. Unter 640px löst sich die Stempelkarte in Zeilenblöcke auf, jedes Feld trägt dann sein druckrotes Mono-Label selbst.
+
+**Die Länge-ist-Dauer-Regel.** Ein Dauerbalken ist proportional zu den offenen Tagen und skaliert auf die längste Zeile derselben Karte. Neben dem Balken steht immer die exakte Zahl.
+
+## Elevation & Depth
+
+Flach. Tiefe entsteht durch Flächenwechsel (Grund, Karton, Zweitfläche) und 1px-Haarlinien. Karten tragen höchstens einen kaum sichtbaren Ruheschatten. Echte Schatten gibt es nur für Ebenen, die über der Karte schweben.
+
+### Shadow Vocabulary
+- **Ruhe** (`0 1px 2px rgba(29,36,32,.05)`): einzige Schattenstufe für Elemente in der Fläche.
+- **Schwebend** (`0 8px 24px rgba(20,26,23,.22)`): Auswahlleiste und Toasts.
+- **Dialog** (`0 24px 64px rgba(20,26,23,.3)`): modale Dialoge, darunter ein Graphitschleier.
+- **Schalterknopf** (`0 1px 3px rgba(0,0,0,.2)`): nur der Knopf des Ein/Aus-Schalters.
+
+**Die Flach-in-der-Karte-Regel.** Was zur Karte gehört, liegt flach. Ein Schatten bedeutet: Das hier schwebt über der Arbeit und geht wieder weg.
+
+## Shapes
+
+Gemäßigte, technische Rundungen, die von klein nach groß mit der Größe des Elements wachsen: Farbmarken 3px, Stempel und Chips 4px, Knöpfe, Eingaben und Navigationseinträge 8px, Listenzeilen, Kanban-Karten, Toasts und Hinweise 10px, Karten und Dialoge 12px. Voll gerundet (Pille) nur für Tags, Fortschrittsbalken und Schalter, kreisrund nur für Statuspunkte und Avatar.
+
+Stempel sind umrandet, nicht gefüllt: 1,5px Rahmen in der Stempelfarbe, 4px Ecken, Mono-Schrift. Das Kartenraster nutzt 1,5px Kopflinien in Druckrot und 1px Zelllinien in `druckrot-raster`.
+
+## Components
 
 ### Buttons
-* `.btn`: 13.5px, Weight 600, Padding `8px 14px`, 1px Solid Line.
-* `.btn-primary`: `--action-bg`, bei Hover `--action-hover`, jeweils mit `--action-text`.
-* `.btn-soft`: Zarter Akzent-Hintergrund, `--accent-text`.
-* `.icon-btn.mini`: 28×28px sichtbar, mit `::after`-Hitbox auf 42×42px Touch-Zone erweitert.
+Ruhig und eindeutig, mit leichtem Drücken (scale .98).
+- **Shape:** 8px Ecken, Mindesthöhe 36px (klein: 32px).
+- **Standard:** Karton-Weiß, Graphit-Text, Rahmen aus 16 % Textfarbe; Hover dunkelt den Rahmen auf 35 % und füllt Karton-Zweit.
+- **Primär:** Stempeluhr-Tanne mit weißer Schrift, Hover heller. Einmal pro Kopfzeile.
+- **Weich:** Moosgrün-Hauch ohne Rahmen; in der Leiste transparent mit Leistenlinie.
+- **Fokus:** 2px Moosgrün-Umriss mit 2px Abstand; in der Leiste weiß.
 
-### Status-Chips (`.chip`)
-* Kompakt (`11.5px`), voll abgerundet (`99px`), immer semantisch gepaart:
-  * `.chip.neu`: `--accent-soft` + `--accent-text`.
-  * `.chip.ok`: `--ok-soft` + `--ok-text`.
-  * `.chip.warn`: `--warn-soft` + `--warn-text`.
-  * `.chip.bad`: `--bad-soft` + `--bad-text`.
+### Chips
+- **Style:** 4px Ecken, 12px/500, Zweitfläche mit Haarlinie im Neutralzustand.
+- **State:** Ok, Warn, Bad, Info und Neu tauschen Fläche und Text gegen den jeweiligen Hauch und Text-Ton und verlieren den Rahmen.
 
-### Barrierefreier Fokus (`:focus-visible`)
-* Interaktive Elemente erhalten bei Tastaturbedienung eine 2px Accent-Kontur mit 2px Abstand:
-  ```css
-  :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  ```
+### Cards / Containers
+- **Corner Style:** 12px.
+- **Background:** Karton-Weiß auf Graphit-Grund.
+- **Shadow Strategy:** keiner (siehe Elevation & Depth).
+- **Border:** 1px Haarlinie.
+- **Internal Padding:** 20px; Kopf mit Titel links, Link oder Aktion rechts.
 
----
+### Inputs / Fields
+- **Style:** Karton-Weiß, Rahmen aus 18 % Textfarbe, 8px Ecken, 8px × 12px Innenabstand, Cursor in Stempelviolett.
+- **Focus:** Rahmen Moosgrün plus 3px Hauch-Ring; bei Tastaturfokus zusätzlich der 2px-Umriss.
+- **Labels:** 12,5px/500 gedämpft, über dem Feld.
 
-# Do's and Don'ts
+### Navigation
+- **Style:** Tannengrüne Leiste, Gruppen „Übersicht“, „Bewerben“, „Weiterentwickeln“ mit 12px-Gruppentiteln in Normalschreibung.
+- **Einträge:** 36px hoch, 8px Ecken, 16px-Linien-Icons. Hover und aktiv füllen `leiste-flaeche`, aktiv trägt rechts einen 6px-Punkt in Druckrot (oder die Mono-Zahl, wenn ein Zähler gesetzt ist).
+- **Fuß:** Status des letzten Laufs mit Statuspunkt, darunter der Suchknopf.
+- **Mobil:** unter 820px ausfahrend über den Inhalt, ausgelöst durch einen 44px-Menüknopf.
 
-### Do's
-* **Faktentreue wahren:** Alle generierten Texte müssen aus `profil.json` oder bestätigten Angaben stammen.
-* **DIN 5008 & ATS-Konformität:** Vorschauen und Ausgaben für Anschreiben und Lebenslauf millimetergenau formatieren.
-* **System-Schrift nutzen:** Immer den definierten `-apple-system`-Stack verwenden.
-* **Kontrast-Tokens verwenden:** Bei farbigen Texten auf getönten Hintergründen immer die `--*-text`-Varianten einsetzen.
+### Stempelkarte (Signatur)
+Die Tabelle der Bewerbungen. Spaltenköpfe in Mono 12px Druckrot über einer 1,5px Druckrot-Linie, Zellen durch `druckrot-raster` getrennt. Spalten folgen dem Tracker: Stelle, Erstellt, Beworben, Follow-up, Ergebnis, Tage offen. Gesetzte Daten erscheinen als Mono-Stempel in Stempelviolett, leere Felder als blasser Strich. Das Ergebnis ist ein umrandeter Stempel: Absage in Druckrot, Angebot in Ok-Grün, Interview als violetter Stempel. Absagen bleiben sichtbar. Die letzte Spalte trägt den Dauerbalken (6px hoch, Violett mit 80 % Deckkraft; geschlossen in Haarlinie, fällig in Warn, nicht abgeschickt in gedämpftem Grau) mit der exakten Tageszahl. Eine Legende unter der Karte erklärt Stempel, roten Stempel und Balkenlänge.
 
-### Don'ts
-* **Kein AI-Slop:** Keine zufälligen Gradienten-Texte, keine bunten Box-Shadow-Glows, keine überflüssigen Schmuck-Grafiken.
-* **Keine Schriften unter 11.5px:** Niemals funktionale UI-Texte unter den 11.5px-Floor absenken.
-* **Keine Framework-Abhängigkeiten im Frontend:** Kein React, kein Vue, kein Tailwind, kein Webpack einführen – reines Vanilla HTML/CSS/JS beibehalten.
-* **Keine Tastaturfallen:** Fokusringe niemals per `outline: none` ohne visuellen Ersatz abschalten.
+### Zählerleiste
+Vier Felder in einem gemeinsamen 12px-Rahmen, durch senkrechte Haarlinien geteilt wie der Kopf einer Zeitkarte. Je Feld: Label 12,5px gedämpft, Wert in Mono 28px Stempelviolett, darunter eine Vergleichszeile. Keine Icons.
+
+### Stellenzeile mit Trefferwörtern
+Score rechtsbündig in Mono 20px (mittlere Scores gedämpft), daneben Titel, Firma · Ort · Remote und bis zu drei Trefferwörter in Mono, die das Profil getroffen haben. Rechts ein kleiner Auswahlknopf.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** Druckrot nur für Kartenraster, Spaltenköpfe, den aktiven Navigationspunkt und Absage-/Fehlerzustände verwenden.
+- **Do** jeden gespeicherten Zeitpunkt als Mono-Stempel in Stempelviolett zeigen und jede Kennzahl ebenfalls in Mono.
+- **Do** einen Score nie allein zeigen: immer mit Trefferwörtern oder Begründungschips daneben.
+- **Do** Dauer als Balkenlänge mit exakter Tageszahl darstellen, skaliert auf die längste Zeile.
+- **Do** Absagen auf der Karte stehen lassen; sie werden rot gestempelt, nicht ausgeblendet.
+- **Do** einen sichtbaren Fokusring für jede Bedienung behalten (2px Moosgrün, 2px Abstand; in der Leiste weiß).
+- **Do** neue Ansichten in reinem HTML, CSS und JavaScript ohne Framework und ohne Build-Schritt bauen und Tokens über die CSS-Variablen in `:root` beziehen.
+- **Do** in Vorschauen nur Angaben aus `profil.json` oder bestätigten Eingaben zeigen und Anschreiben/Lebenslauf nach DIN 5008 bzw. ATS-lesbar setzen; Dokumentvorschauen bleiben weißes Papier.
+- **Do** jede Farbe im hellen und im dunklen Theme über dieselbe Variable führen.
+
+### Don't:
+- **Don't** das violette SaaS-Dashboard zurückholen: keine Begrüßung, kein Verlaufsbanner, keine Reihe gleicher Icon-Kacheln mit Zahl.
+- **Don't** funktionalen Text unter 11,5px setzen.
+- **Don't** Spline Sans Mono für Überschriften, Labels oder Fließtext verwenden.
+- **Don't** Versalien mit Sperrung als Etikett oder Dachzeile über Überschriften setzen.
+- **Don't** Druckrot oder Stempelviolett als Knopf- oder Flächenfarbe einsetzen.
+- **Don't** Schatten auf Elemente geben, die in der Karte liegen; Schatten gehören nur zu Auswahlleiste, Toast und Dialog.
+- **Don't** mehr als einen Primärknopf in eine Kopfzeile stellen.
+- **Don't** React, Vue, Tailwind oder einen Bundler einführen.

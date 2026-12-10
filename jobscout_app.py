@@ -760,6 +760,8 @@ STATISCH = {
                     "application/javascript; charset=utf-8"),
     "/formulieren.js": (APP_DIR / "formulieren.js",
                         "application/javascript; charset=utf-8"),
+    **{f"/fonts/{p.name}": (p, "font/woff2")
+       for p in sorted((APP_DIR / "fonts").glob("*.woff2"))},
     "/report/jobs": (BASIS / "jobs_report.html", "text/html; charset=utf-8"),
     "/report/skills": (BASIS / "skill_report.html", "text/html; charset=utf-8"),
 }

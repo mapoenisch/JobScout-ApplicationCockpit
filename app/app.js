@@ -7,8 +7,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const STATUS_FARBE = {
-  vorbereitet: "#8b8fa8", beworben: "#2b7fff", "follow-up": "#d98a00",
-  interview: "#8b5cf6", absage: "#e0445a", angebot: "#12a26b",
+  vorbereitet: "#9aa49e", beworben: "#3b3366", "follow-up": "#b0730a",
+  interview: "#2f5f9e", absage: "#b8352a", angebot: "#2f7d4f",
 };
 const STATUS_CHIP = {
   vorbereitet: "", beworben: "info", "follow-up": "warn",
@@ -157,68 +157,100 @@ function route(navigation = false) {
    ================================================================ */
 function renderDashboard() {
   const s = state.status;
-  const stunde = new Date().getHours();
-  const gruss = stunde < 11 ? "Guten Morgen" : stunde < 18 ? "Hallo" : "Guten Abend";
-  setHeader(s.vorname ? `${gruss}, ${s.vorname}` : gruss, `Stellen-Stand: ${fmtDatum(s.letzter_lauf)} · ${s.jobs_gesamt} Stellen bewertet`);
+  const heute = new Date().toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+  setHeader(`Dashboard · ${heute}`, `Stellen-Stand ${fmtDatum(s.letzter_lauf)} · ${s.jobs_gesamt} Stellen bewertet`,
+    `<button class="btn" data-task="scout">${ICON.refresh}Neu suchen</button>
+     <a class="btn btn-primary" href="${TOP_STELLEN_ROUTE}">${ICON.brief}Stellen durchsehen</a>`);
 
   const top = gefilterteJobs(TOP_STELLEN_FILTER);
   const aktiv = state.tracker.filter((r) => !["absage", "angebot"].includes(r.Status));
-  const summe = Object.values(s.pipeline).reduce((a, b) => a + b, 0) || 1;
+  const karte = [...state.tracker].sort((a, b) =>
+    (b["Erstellt am"] || "").localeCompare(a["Erstellt am"] || "")).slice(0, 8);
+  const offenTage = aktiv.map((r) => tageSeit(r["Beworben am"])).filter((t) => t != null);
+  const aeltester = offenTage.length ? Math.max(...offenTage) : null;
+  const laengste = Math.max(1, ...karte.map((r) => tageSeit(r["Beworben am"] || r["Erstellt am"]) ?? 0));
 
   $("#view").innerHTML = `
     ${s.faellig.length ? `
       <div class="hinweis">${ICON.bell}
         <div><b>Follow-up fällig:</b> ${s.faellig.map((r) => esc(r.Firma)).join(", ")}
-        – Bewerbung liegt mehr als ${12} Tage zurück, noch keine Rückmeldung.</div>
+        – Bewerbung liegt mehr als 12 Tage zurück, noch keine Rückmeldung</div>
         <a class="btn btn-sm" href="#pipeline" style="margin-left:auto">Zur Pipeline</a>
       </div>` : ""}
 
-    <div class="card hero">
-      <div>
-        <h2>${top.length} neue Top-Stellen</h2>
-        <p>Wähle Stellen aus – Claude recherchiert die Firma und erstellt Lebenslauf und Anschreiben.</p>
-      </div>
-      <div class="hero-actions">
-        <a class="btn" href="${TOP_STELLEN_ROUTE}">${ICON.brief}Neue Top-Stellen ansehen</a>
-        <button class="btn btn-ghost-light" data-task="scout">${ICON.refresh}Neu suchen</button>
-      </div>
+    <div class="zaehler">
+      <div><small>Neue Stellen</small><b>${s.jobs_neu}</b><span>seit dem letzten Lauf</span></div>
+      <div><small>Score ≥ 50</small><b>${s.jobs_top}</b><span><a href="${TOP_STELLEN_ROUTE}">${top.length} davon neu und offen</a></span></div>
+      <div><small>Laufende Bewerbungen</small><b>${aktiv.length}</b><span>${aeltester != null ? `älteste seit ${aeltester} ${aeltester === 1 ? "Tag" : "Tagen"}` : "noch keine abgeschickt"}</span></div>
+      <div><small>Interviews</small><b>${s.pipeline.interview || 0}</b><span>${s.pipeline.angebot ? `${s.pipeline.angebot} Angebot` : "keins geplant"}</span></div>
     </div>
 
-    <div class="kpis">
-      ${kpi(ICON.brief, "", s.jobs_neu, "Neue Stellen seit letztem Lauf")}
-      ${kpi(ICON.star, "ok", s.jobs_top, "Stellen mit Score ≥ 50")}
-      ${kpi(ICON.pipe, "info", aktiv.length, "Laufende Bewerbungen")}
-      ${kpi(ICON.chat, "warn", s.pipeline.interview || 0, "Interviews")}
-    </div>
-
-    <div class="grid grid-2">
-      <div class="card">
-        <div class="card-head"><h2>Beste neue Stellen</h2><span class="spacer"></span>
-          <a href="#stellen" class="small">Alle Stellen →</a></div>
-        <div class="liste job-vorschau">
-          ${top.length ? top.slice(0, 6).map(jobZeileKompakt).join("") :
-            `<div class="leer">Keine neuen Top-Stellen. Du kannst alle Stellen ansehen oder eine neue Suche starten.</div>`}
+    <div class="grid grid-karte">
+      <div class="grid links" style="align-content:start">
+      <div class="card karte-stempel">
+        <div class="card-head"><h2>Stempelkarte · Bewerbungen</h2><span class="spacer"></span>
+          <a href="#pipeline" class="small">Pipeline öffnen</a></div>
+        ${karte.length ? `<div class="karten-scroll"><table class="stempelkarte">
+          <thead><tr><th scope="col">Stelle</th><th scope="col">Erstellt</th><th scope="col">Beworben</th><th scope="col">Follow-up</th><th scope="col">Ergebnis</th><th scope="col">Tage offen</th></tr></thead>
+          <tbody>${karte.map((r) => stempelZeile(r, laengste)).join("")}</tbody></table></div>
+          <div class="karten-legende"><span><span class="stempel">12.10.</span> gestempelt</span>
+            <span><span class="stempel-rot">Absage</span> bleibt sichtbar</span>
+            <span><i class="legende-balken" aria-hidden="true"></i> Länge = Tage offen</span></div>`
+          : `<div class="leer">Noch keine Bewerbung auf der Karte. Wähle Stellen aus, dann erscheint hier jede Bewerbung mit ihren Zeitpunkten.</div>`}
         </div>
-      </div>
-      <div class="grid" style="align-content:start">
-        <div class="card">
-          <div class="card-head"><h2>Bewerbungs-Pipeline</h2><span class="spacer"></span>
-            <a href="#pipeline" class="small">Öffnen →</a></div>
-          <div class="balken">${state.statuswerte.map((st) =>
-            `<span style="width:${(s.pipeline[st] / summe) * 100}%;background:${STATUS_FARBE[st]}"></span>`).join("")}</div>
-          <div class="legende">${state.statuswerte.map((st) =>
-            `<div><i style="background:${STATUS_FARBE[st]}"></i>${esc(st)}<b>${s.pipeline[st]}</b></div>`).join("")}</div>
-        </div>
-        <div class="card">
+        <div class="card karte-schnell">
           <div class="card-head"><h2>Schnellstart</h2></div>
-          <div class="grid" style="gap:8px">
-            <button class="btn" data-workflow="bewerbung_komplett">${ICON.term}Kompletten Bewerbungs-Workflow starten</button>
+          <div class="schnell">
+            <button class="btn" data-workflow="bewerbung_komplett">${ICON.term}Bewerbungs-Workflow starten</button>
             <a class="btn" href="#interview">${ICON.chat}Interview vorbereiten</a>
             <a class="btn" href="#skills">${ICON.star}Skill-Lücken prüfen</a>
           </div>
         </div>
       </div>
+      <div class="card karte-top">
+          <div class="card-head"><h2>Beste neue Stellen</h2><span class="spacer"></span>
+            <a href="${TOP_STELLEN_ROUTE}" class="small">Alle ${top.length}</a></div>
+          <div class="job-vorschau">
+            ${top.length ? top.slice(0, 6).map(jobZeileKompakt).join("") :
+              `<div class="leer">Keine neuen Stellen mit Score ab 50. Starte eine neue Suche oder sieh dir alle Stellen an.</div>`}
+          </div>
+      </div>
     </div>`;
+}
+
+const kurzDatum = (iso) => {
+  if (!iso) return null;
+  const [y, m, d] = String(iso).split(" ")[0].split("-");
+  return d ? `${d}.${m}.` : esc(iso);
+};
+function stempelFeld(iso) {
+  const k = kurzDatum(iso);
+  return k ? `<span class="stempel">${k}</span>` : `<span class="stempel leer" aria-label="noch offen">—</span>`;
+}
+/* Eine Zeile der Stempelkarte. Der Tracker kennt kein Datum für den Statuswechsel,
+   deshalb tragen Absage, Interview und Angebot keinen eigenen Zeitstempel. */
+function stempelZeile(r, laengste) {
+  const gesendet = r["Beworben am"];
+  const tage = tageSeit(gesendet || r["Erstellt am"]);
+  const zu = ["absage", "angebot"].includes(r.Status);
+  const ergebnis = r.Status === "absage" ? `<span class="stempel-rot">Absage</span>`
+    : r.Status === "angebot" ? `<span class="stempel-gruen">Angebot</span>`
+    : r.Status === "interview" ? `<span class="stempel">Interview</span>`
+    : stempelFeld(null);
+  const art = zu ? "zu" : !gesendet ? "ruht" : r.faellig ? "faellig" : "";
+  const text = tage == null ? "–"
+    : zu ? "geschlossen"
+    : `${tage} ${tage === 1 ? "Tag" : "Tage"}${gesendet ? "" : " · nicht abgeschickt"}`;
+  const dauer = tage == null ? `<small>–</small>`
+    : `<i class="${art}" style="width:${Math.max(4, tage / laengste * 100)}%"></i><small>${text}</small>`;
+  return `<tr>
+    <td class="wer"><b>${esc(r.Position)}</b><span>${esc(r.Firma)}</span></td>
+    <td data-feld="Erstellt">${stempelFeld(r["Erstellt am"])}</td>
+    <td data-feld="Beworben">${stempelFeld(gesendet)}</td>
+    <td data-feld="Follow-up">${stempelFeld(r["Follow-up am"])}</td>
+    <td data-feld="Ergebnis">${ergebnis}</td>
+    <td class="tage" data-feld="Tage offen"><div class="dauer">${dauer}</div></td>
+  </tr>`;
 }
 
 function kpi(icon, klasse, zahl, label) {
@@ -226,15 +258,34 @@ function kpi(icon, klasse, zahl, label) {
     <div><div class="kpi-zahl">${zahl}</div><div class="kpi-label">${esc(label)}</div></div></div>`;
 }
 
+function kurzOrt(ort) {
+  const teile = String(ort || "").split(",").map((t) => t.trim()).filter(Boolean);
+  return teile.length > 3 ? `${teile.slice(0, 2).join(", ")} und ${teile.length - 2} weitere` : teile.join(", ");
+}
+
+const SCHREIBWEISE = {
+  saas: "SaaS", crm: "CRM", b2b: "B2B", b2c: "B2C", ai: "KI", ki: "KI", hubspot: "HubSpot",
+  salesforce: "Salesforce", "office 365": "Office 365", sdr: "SDR", bdr: "BDR", api: "API",
+  dach: "DACH", erp: "ERP", linkedin: "LinkedIn", "sales navigator": "Sales Navigator",
+};
+function schreibweise(w) {
+  return SCHREIBWEISE[w] ?? w.replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
+}
+function trefferWoerter(j) {
+  return (j.gruende || []).map((g) => /^Keyword '([^']+)' \(\+/.exec(g)?.[1])
+    .filter(Boolean).slice(0, 3).map(schreibweise);
+}
+
 function jobZeileKompakt(j) {
-  return `<div class="zeile">
-    <div class="score ${scoreKlasse(j.score)}">${j.score}</div>
-    <div class="zeile-main">
-      <div class="zeile-titel">${esc(j.titel)}</div>
-      <div class="zeile-meta"><span>${esc(j.firma)}</span><span>${esc(j.ort)}</span>
-        ${j.remote ? '<span class="chip info">Remote</span>' : ""}</div>
+  const woerter = trefferWoerter(j);
+  return `<div class="top-stelle">
+    <div class="wert ${scoreKlasse(j.score)}" aria-label="Score ${j.score}">${j.score}</div>
+    <div>
+      <b>${esc(j.titel)}</b>
+      <div class="ort">${[j.firma, kurzOrt(j.ort), j.remote ? "Remote" : ""].filter(Boolean).map(esc).join(" · ")}</div>
+      ${woerter.length ? `<div class="treffer">${woerter.map((w) => `<em>${esc(w)}</em>`).join(" ")}</div>` : ""}
     </div>
-    <button class="btn btn-sm btn-soft" data-merken="${j.id}" aria-pressed="${state.auswahl.has(j.id)}" aria-label="Auswählen: ${esc(j.titel)}">${auswahlText(state.auswahl.has(j.id))}</button>
+    <button class="btn btn-sm" data-merken="${j.id}" aria-pressed="${state.auswahl.has(j.id)}" aria-label="Auswählen: ${esc(j.titel)}">${auswahlText(state.auswahl.has(j.id))}</button>
   </div>`;
 }
 
@@ -328,7 +379,7 @@ function jobZeile(j) {
       <div class="zeile-titel">${esc(j.titel)}</div>
       <div class="zeile-meta">
         <span>${esc(j.firma)}</span><span>${esc(j.ort)}</span>
-        ${j.neu ? '<span class="chip neu">NEU</span>' : ""}
+        ${j.neu ? '<span class="chip neu">neu</span>' : ""}
         ${j.remote ? '<span class="chip info">Remote</span>' : ""}
         ${j.im_tracker ? '<span class="chip warn">schon im Tracker</span>' : ""}
         <span class="chip">${esc(j.quelle)}</span>
@@ -375,7 +426,7 @@ function toggleAuswahl(id) {
 }
 
 function auswahlText(gewaehlt) {
-  return gewaehlt ? "✓ Ausgewählt" : "Auswählen";
+  return gewaehlt ? "Ausgewählt" : "Auswählen";
 }
 
 function bewerbungStarten() {
@@ -411,7 +462,7 @@ function renderPipeline() {
     <div class="kanban">${state.statuswerte.map((st) => {
       const karten = state.tracker.filter((r) => r.Status === st);
       return `<div class="spalte" data-status="${st}">
-        <div class="spalte-kopf"><span class="farbe" style="background:${STATUS_FARBE[st]}"></span>${esc(st)}<span class="zahl">${karten.length}</span></div>
+        <div class="spalte-kopf"><span class="farbe" style="background:${STATUS_FARBE[st]}"></span>${esc(st.charAt(0).toUpperCase() + st.slice(1))}<span class="zahl">${karten.length}</span></div>
         ${karten.map(karte).join("") || '<div class="muted small" style="padding:8px 2px">Leer</div>'}
       </div>`;
     }).join("")}</div>`;
@@ -443,7 +494,7 @@ function karte(r) {
       ${r["Beworben am"] ? `<span>Beworben: ${fmtDatum(r["Beworben am"])} (vor ${tage} T.)</span>` : ""}
       ${r["Follow-up am"] ? `<span>Follow-up: ${fmtDatum(r["Follow-up am"])}</span>` : ""}
       ${r.faellig ? '<span class="chip warn" style="justify-self:start;margin-top:4px">Follow-up fällig</span>' : ""}
-      ${r.Notizen ? `<span style="margin-top:4px">📝 ${esc(r.Notizen)}</span>` : ""}
+      ${r.Notizen ? `<span class="notiz" style="margin-top:4px">${esc(r.Notizen)}</span>` : ""}
     </div>
     <div class="karte-aktionen">
       ${r.Status === "vorbereitet" ? `<button class="btn btn-sm btn-primary" data-raus="${r.id}">${ICON.send}Ist raus</button>` : ""}
