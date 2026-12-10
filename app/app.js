@@ -372,7 +372,7 @@ function aktualisiereDashAuswahl() {
 const kurzDatum = (iso) => {
   if (!iso) return null;
   const [y, m, d] = String(iso).split(" ")[0].split("-");
-  return d ? `${d}.${m}.` : esc(iso);
+  return d ? esc(`${d}.${m}.`) : esc(iso);
 };
 function stempelFeld(iso) {
   const k = kurzDatum(iso);
@@ -644,6 +644,11 @@ function zeichneAuswahl() {
       $("input[data-merken]", job).checked = false;
     });
     aktualisiereSprungKnoepfe();
+    if (state.nurAuswahl) {
+      zeichneJobs();
+      $("#f-q")?.focus();
+      return;
+    }
     zeichneAuswahl();
     (gewaehlt || $("#f-q")).focus();
   });
@@ -1208,7 +1213,8 @@ document.addEventListener("click", async (e) => {
     if (el.matches("input")) {
       el.closest(".job").classList.toggle("gewaehlt", gewaehlt);
       aktualisiereSprungKnoepfe();
-      zeichneAuswahl();
+      // Unter "Nur ausgewählte" ändert die Abwahl auch die Liste und die Trefferzahl.
+      if (state.nurAuswahl) zeichneJobs(); else zeichneAuswahl();
     } else {
       el.setAttribute("aria-pressed", gewaehlt);
       el.textContent = auswahlText(gewaehlt);
