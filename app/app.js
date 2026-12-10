@@ -6,10 +6,6 @@ const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const STATUS_FARBE = {
-  vorbereitet: "#9aa49e", beworben: "#3b3366", "follow-up": "#b0730a",
-  interview: "#2f5f9e", absage: "#b8352a", angebot: "#2f7d4f",
-};
 const STATUS_CHIP = {
   vorbereitet: "", beworben: "info", "follow-up": "warn",
   interview: "neu", absage: "bad", angebot: "ok",
@@ -21,6 +17,7 @@ const ICON = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 2 .3.3 2 .7-2 .7-.3.3-.7 2-.7-2-.3-.3-2-.7 2-.7.3-.3z"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   brief: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>',
@@ -40,8 +37,39 @@ const state = {
   status: null, jobs: [], jobsStand: null, tracker: [], statuswerte: [],
   auswahl: new Map(), offen: new Set(),
   filter: allgemeineStellenFilter, stellenRoute: "",
-  limit: 60, pollTimer: null,
+  stellenFilterMehrOffen: false,
+  pipelineFilter: "alle", pipelineAnsicht: null, pipelineMarkiert: null,
+  limit: 60, pollTimer: null, routeSeq: 0,
+  followupTage: 12, ladeFehler: [],
 };
+
+const VIEW_SCRIPTS = {
+  einstellungen: ["/einstellungen.js"],
+  profil: ["/lebenslauf.js"],
+  lebenslauf: ["/lebenslauf.js"],
+  dokumente: ["/lebenslauf.js"],
+  analyse: ["/lebenslauf.js", "/analyse.js"],
+  formulieren: ["/lebenslauf.js", "/formulieren.js"],
+};
+const _skriptCache = new Map();
+function ladeSkript(src) {
+  if (_skriptCache.has(src)) return _skriptCache.get(src);
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => {
+      _skriptCache.delete(src);
+      reject(new Error(`Modul ${src} konnte nicht geladen werden`));
+    };
+    document.body.append(s);
+  });
+  _skriptCache.set(src, p);
+  return p;
+}
+async function ensureScripts(liste) {
+  for (const src of liste) await ladeSkript(src);
+}
 
 /* ---------- API ---------- */
 async function api(pfad, daten) {
@@ -56,12 +84,27 @@ async function api(pfad, daten) {
   return json;
 }
 
-function toast(text, fehler = false) {
+function toast(text, fehler = false, aktion = null) {
   const el = document.createElement("div");
   el.className = "toast" + (fehler ? " fehler" : "");
-  el.textContent = text;
+  const msg = document.createElement("span");
+  msg.textContent = text;
+  el.append(msg);
+  let timer = null;
+  if (aktion) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm toast-btn";
+    btn.textContent = aktion.label;
+    btn.addEventListener("click", async () => {
+      clearTimeout(timer);
+      el.remove();
+      await aktion.fn();
+    });
+    el.append(btn);
+  }
   $("#toasts").append(el);
-  setTimeout(() => el.remove(), fehler ? 6000 : 3500);
+  timer = setTimeout(() => el.remove(), aktion ? 8000 : fehler ? 6000 : 3500);
 }
 
 async function sicher(fn, erfolg) {
@@ -75,16 +118,53 @@ async function sicher(fn, erfolg) {
   }
 }
 
+function zeichneLadeFehler() {
+  const el = $("#lade-fehler");
+  if (!el) return;
+  if (!state.ladeFehler.length) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = `${ICON.bell}
+    <div><b>Nicht alle Daten geladen:</b> ${state.ladeFehler.map(esc).join(" · ")}</div>
+    <button type="button" class="btn btn-sm" id="neu-laden" style="margin-left:auto">Erneut laden</button>`;
+  $("#neu-laden").addEventListener("click", async () => {
+    await ladeAlles();
+    await route();
+  });
+}
+
 async function ladeAlles() {
-  const [status, jobs, tracker] = await Promise.all([
+  const namen = ["Status", "Stellen", "Tracker"];
+  const antworten = await Promise.allSettled([
     api("/api/status"), api("/api/jobs"), api("/api/tracker"),
   ]);
-  state.status = status;
-  state.jobs = jobs.jobs;
-  state.jobsStand = jobs.stand;
-  state.tracker = tracker.eintraege;
-  state.statuswerte = tracker.statuswerte;
-  aktualisiereSidebar();
+  const fehler = [];
+  const [status, jobs, tracker] = antworten.map((a, i) => {
+    if (a.status === "fulfilled") return a.value;
+    fehler.push(`${namen[i]} (${a.reason?.message || "nicht erreichbar"})`);
+    return null;
+  });
+  if (status) state.status = status;
+  if (jobs) { state.jobs = jobs.jobs; state.jobsStand = jobs.stand; }
+  if (tracker) {
+    state.tracker = tracker.eintraege;
+    state.statuswerte = tracker.statuswerte;
+    state.followupTage = tracker.followup_tage ?? state.followupTage;
+  } else if (status?.followup_tage) {
+    state.followupTage = status.followup_tage;
+  }
+  state.ladeFehler = fehler;
+  if (state.status) {
+    aktualisiereSidebar();
+  } else {
+    $("#lauf-dot").className = "dot bad";
+    $("#lauf-text").textContent = "Status nicht geladen";
+  }
+  zeichneLadeFehler();
+  return fehler;
 }
 
 function aktualisiereSidebar() {
@@ -109,13 +189,24 @@ function tageSeit(iso) {
   if (!iso) return null;
   return Math.floor((Date.now() - new Date(iso + "T00:00:00")) / 864e5);
 }
+function isoDatum(d = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function inTagen(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return isoDatum(d);
+}
 const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? esc(u) : "#";
 function scoreKlasse(n) { return n >= 70 ? "hoch" : n >= 50 ? "mittel" : "niedrig"; }
 function chipStatus(s) { return `<span class="chip ${STATUS_CHIP[s] ?? ""}">${esc(s)}</span>`; }
 
-function setHeader(titel, sub, aktionen = "") {
+function setHeader(titel, sub, aktionen = "", { subHtml = false } = {}) {
   $("#view-title").textContent = titel;
-  $("#view-sub").textContent = sub;
+  const subEl = $("#view-sub");
+  if (subHtml) subEl.innerHTML = sub;
+  else subEl.textContent = sub;
   $("#topbar-actions").innerHTML = aktionen;
 }
 
@@ -126,9 +217,10 @@ const VIEWS = {
   automationen: renderAutomationen,
 };
 
-function route(navigation = false) {
+async function route(navigation = false) {
   const name = (location.hash || "#dashboard").slice(1).split("?")[0];
-  const view = Object.hasOwn(VIEWS, name) ? name : "dashboard";
+  const reqId = ++state.routeSeq;
+  const view = Object.hasOwn(VIEWS, name) || Object.hasOwn(VIEW_SCRIPTS, name) ? name : "dashboard";
   const navView = view === "formulieren" ? "lebenslauf" : view;   // weitere Ebene des Editors
   $$("#nav a").forEach((a) => {
     const aktiv = a.dataset.view === navView;
@@ -137,16 +229,37 @@ function route(navigation = false) {
     else a.removeAttribute("aria-current");
   });
   $(".topbar").dataset.view = view;
-  if (view === "stellen" && state.stellenRoute !== location.hash) {
-    state.stellenRoute = location.hash;
-    state.filter = location.hash === TOP_STELLEN_ROUTE ? { ...TOP_STELLEN_FILTER } : allgemeineStellenFilter;
-    state.limit = 60;
-  } else if (view !== "stellen") {
-    state.stellenRoute = "";
+  const scripts = VIEW_SCRIPTS[view] || [];
+  if (scripts.length) {
+    try {
+      await ensureScripts(scripts);
+    } catch (e) {
+      if (reqId !== state.routeSeq) return;
+      $("#view").innerHTML = `<div class="card leer">${esc(e.message)}<div style="margin-top:12px"><button class="btn" id="modul-retry">Erneut laden</button></div></div>`;
+      $("#modul-retry")?.addEventListener("click", () => route(navigation));
+      return;
+    }
+    if (reqId !== state.routeSeq) return;
   }
-  VIEWS[view]();
+  const routeView = Object.hasOwn(VIEWS, view) ? view : "dashboard";
+  if (routeView === "stellen") {
+    const query = new URLSearchParams(location.hash.split("?")[1] || "");
+    if (state.stellenRoute !== location.hash) {
+      state.stellenRoute = location.hash;
+      state.filter = location.hash === TOP_STELLEN_ROUTE ? { ...TOP_STELLEN_FILTER } : { ...allgemeineStellenFilter };
+      if (query.get("q")) state.filter.q = query.get("q");
+      state.nurAuswahl = query.get("auswahl") === "1";
+      state.limit = 60;
+    }
+  } else {
+    state.stellenRoute = "";
+    state.nurAuswahl = false;
+  }
+  await VIEWS[routeView]();
+  if (reqId !== state.routeSeq) return;
   if (navigation) {
     setzeMenue(false);
+    if (routeView === "pipeline" && state.pipelineMarkiert != null) return;
     $("#view-title").focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -156,26 +269,39 @@ function route(navigation = false) {
    DASHBOARD
    ================================================================ */
 function renderDashboard() {
-  const s = state.status;
+  const s = state.status || {
+    jobs_gesamt: state.jobs.length, jobs_neu: 0, jobs_top: 0,
+    pipeline: {}, faellig: [], letzter_lauf: state.jobsStand,
+    tasks: { scout: { status: "unbekannt" }, radar: { status: "unbekannt" } },
+  };
   const heute = new Date().toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
-  setHeader(`Dashboard · ${heute}`, `Stellen-Stand ${fmtDatum(s.letzter_lauf)} · ${s.jobs_gesamt} Stellen bewertet`,
+  setHeader(`Dashboard · ${heute}`,
+    `<span class="nowrap">Stellen-Stand ${fmtDatum(s.letzter_lauf)}</span> <span aria-hidden="true">·</span> <span class="nowrap">${s.jobs_gesamt} Stellen bewertet</span>`,
     `<button class="btn" data-task="scout">${ICON.refresh}Neu suchen</button>
-     <a class="btn btn-primary" href="${TOP_STELLEN_ROUTE}">${ICON.brief}Stellen durchsehen</a>`);
+     <a class="btn btn-primary" href="${TOP_STELLEN_ROUTE}">${ICON.brief}Stellen durchsehen</a>`,
+    { subHtml: true });
 
   const top = gefilterteJobs(TOP_STELLEN_FILTER);
   const aktiv = state.tracker.filter((r) => !["absage", "angebot"].includes(r.Status));
+  const schmal = window.matchMedia("(max-width: 640px)").matches;
+  const kompakt = window.matchMedia("(max-width: 1150px)").matches;
+  const maxZeilen = schmal ? 3 : kompakt ? 5 : 8;
   const karte = [...state.tracker].sort((a, b) =>
-    (b["Erstellt am"] || "").localeCompare(a["Erstellt am"] || "")).slice(0, 8);
+    (b["Erstellt am"] || "").localeCompare(a["Erstellt am"] || "")).slice(0, maxZeilen);
   const offenTage = aktiv.map((r) => tageSeit(r["Beworben am"])).filter((t) => t != null);
   const aeltester = offenTage.length ? Math.max(...offenTage) : null;
   const laengste = Math.max(1, ...karte.map((r) => tageSeit(r["Beworben am"] || r["Erstellt am"]) ?? 0));
+  const faelligeLinks = s.faellig.map((r) => {
+    const datum = r["Follow-up am"] ? ` (fällig ${fmtDatum(r["Follow-up am"])})` : "";
+    return `<a href="#pipeline?id=${r.id}">${esc(r.Firma)}</a>${datum}`;
+  }).join(", ");
 
   $("#view").innerHTML = `
     ${s.faellig.length ? `
       <div class="hinweis">${ICON.bell}
-        <div><b>Follow-up fällig:</b> ${s.faellig.map((r) => esc(r.Firma)).join(", ")}
-        – Bewerbung liegt mehr als 12 Tage zurück, noch keine Rückmeldung</div>
-        <a class="btn btn-sm" href="#pipeline" style="margin-left:auto">Zur Pipeline</a>
+        <div><b>Follow-up fällig:</b> ${faelligeLinks}
+        – Bewerbung liegt mehr als ${state.followupTage} Tage zurück, noch keine Rückmeldung</div>
+        <a class="btn btn-sm" href="#pipeline?faellig=1" style="margin-left:auto">Fällige öffnen</a>
       </div>` : ""}
 
     <div class="zaehler">
@@ -186,7 +312,6 @@ function renderDashboard() {
     </div>
 
     <div class="grid grid-karte">
-      <div class="grid links" style="align-content:start">
       <div class="card karte-stempel">
         <div class="card-head"><h2>Stempelkarte · Bewerbungen</h2><span class="spacer"></span>
           <a href="#pipeline" class="small">Pipeline öffnen</a></div>
@@ -195,27 +320,46 @@ function renderDashboard() {
           <tbody>${karte.map((r) => stempelZeile(r, laengste)).join("")}</tbody></table></div>
           <div class="karten-legende"><span><span class="stempel">12.10.</span> gestempelt</span>
             <span><span class="stempel-rot">Absage</span> bleibt sichtbar</span>
-            <span><i class="legende-balken" aria-hidden="true"></i> Länge = Tage offen</span></div>`
-          : `<div class="leer">Noch keine Bewerbung auf der Karte. Wähle Stellen aus, dann erscheint hier jede Bewerbung mit ihren Zeitpunkten.</div>`}
-        </div>
-        <div class="card karte-schnell">
-          <div class="card-head"><h2>Schnellstart</h2></div>
-          <div class="schnell">
-            <button class="btn" data-workflow="bewerbung_komplett">${ICON.term}Bewerbungs-Workflow starten</button>
-            <a class="btn" href="#interview">${ICON.chat}Interview vorbereiten</a>
-            <a class="btn" href="#skills">${ICON.star}Skill-Lücken prüfen</a>
-          </div>
-        </div>
+            <span><i class="legende-balken" aria-hidden="true"></i> Länge = Tage offen</span>
+            ${state.tracker.length > karte.length ? `<a href="#pipeline" class="karten-alle">Alle ${state.tracker.length} in der Pipeline →</a>` : ""}</div>`
+          : `<div class="leer">Noch keine Bewerbung erfasst. Wähle unter <a href="${TOP_STELLEN_ROUTE}">Stellen</a> passende Angebote für deine Unterlagen aus oder <a href="#pipeline?neu=1">füge in der Pipeline manuell eine Bewerbung hinzu</a>.</div>`}
       </div>
       <div class="card karte-top">
-          <div class="card-head"><h2>Beste neue Stellen</h2><span class="spacer"></span>
-            <a href="${TOP_STELLEN_ROUTE}" class="small">Alle ${top.length}</a></div>
-          <div class="job-vorschau">
-            ${top.length ? top.slice(0, 6).map(jobZeileKompakt).join("") :
-              `<div class="leer">Keine neuen Stellen mit Score ab 50. Starte eine neue Suche oder sieh dir alle Stellen an.</div>`}
-          </div>
+        <div class="card-head"><h2>Beste neue Stellen</h2><span class="spacer"></span>
+          <a href="${TOP_STELLEN_ROUTE}" class="small">Alle ${top.length}</a></div>
+        <div class="auswahl-vorschau" id="dash-auswahl" ${state.auswahl.size ? "" : "hidden"}>${dashAuswahlHtml()}</div>
+        <div class="job-vorschau">
+          ${top.length ? top.slice(0, 6).map(jobZeileKompakt).join("") :
+            `<div class="leer">Keine neuen Stellen mit Score ab 50. Starte eine neue Suche oder sieh dir alle Stellen an.</div>`}
+        </div>
+      </div>
+      <div class="card karte-schnell">
+        <div class="card-head"><h2>Schnellstart</h2></div>
+        <div class="schnell">
+          <button class="btn" data-workflow="bewerbung_komplett">${ICON.term}Bewerbungs-Workflow starten</button>
+          <a class="btn" href="#interview">${ICON.chat}Interview vorbereiten</a>
+          <a class="btn" href="#skills">${ICON.star}Skill-Lücken prüfen</a>
+        </div>
       </div>
     </div>`;
+}
+
+function dashAuswahlHtml() {
+  const n = state.auswahl.size;
+  if (!n) return "";
+  return `<span><b>${n}</b> Stelle${n > 1 ? "n" : ""} ausgewählt</span>
+    <div class="auswahl-vorschau-akt">
+      <button type="button" class="btn btn-sm btn-primary" data-dash-unterlagen>${ICON.spark}Unterlagen erstellen</button>
+      <a class="btn btn-sm" href="#stellen?auswahl=1">Auswahl öffnen</a>
+      <button type="button" class="btn btn-sm" data-dash-leeren>Leeren</button>
+    </div>`;
+}
+
+function aktualisiereDashAuswahl() {
+  const box = $("#dash-auswahl");
+  if (!box) return;
+  box.hidden = state.auswahl.size === 0;
+  box.innerHTML = dashAuswahlHtml();
 }
 
 const kurzDatum = (iso) => {
@@ -272,8 +416,19 @@ function schreibweise(w) {
   return SCHREIBWEISE[w] ?? w.replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
 }
 function trefferWoerter(j) {
-  return (j.gruende || []).map((g) => /^Keyword '([^']+)' \(\+/.exec(g)?.[1])
-    .filter(Boolean).slice(0, 3).map(schreibweise);
+  const gruende = j.gruende || [];
+  const kws = gruende.map((g) => /^Keyword '([^']+)' \(\+/.exec(g)?.[1])
+    .filter(Boolean).map(schreibweise);
+  const weitere = [];
+  for (const g of gruende) {
+    let m;
+    if ((m = /^Titel-Match '([^']+)' \(\+/.exec(g))) weitere.push(schreibweise(m[1]));
+    else if ((m = /^Verneint '([^']+)' -> Bonus/.exec(g))) weitere.push(`Ohne ${schreibweise(m[1])}`);
+    else if (/^Remote \(\+/.test(g)) weitere.push("Remote");
+    else if ((m = /^Lokal:\s*([^(]+)\s*\(\+/.exec(g))) weitere.push(m[1].trim());
+    else if ((m = /^Neu \(([^,]+),\s*\+/.exec(g))) weitere.push(`Neu (${m[1]})`);
+  }
+  return [...new Set([...kws, ...weitere])].slice(0, 3);
 }
 
 function jobZeileKompakt(j) {
@@ -283,7 +438,8 @@ function jobZeileKompakt(j) {
     <div>
       <b>${esc(j.titel)}</b>
       <div class="ort">${[j.firma, kurzOrt(j.ort), j.remote ? "Remote" : ""].filter(Boolean).map(esc).join(" · ")}</div>
-      ${woerter.length ? `<div class="treffer">${woerter.map((w) => `<em>${esc(w)}</em>`).join(" ")}</div>` : ""}
+      ${woerter.length ? `<div class="treffer">${woerter.map((w) => `<em>${esc(w)}</em>`).join(" ")}</div>`
+        : `<div class="treffer"><button type="button" class="link-btn" data-analyse="${j.id}">Score-Details ansehen</button></div>`}
     </div>
     <button class="btn btn-sm" data-merken="${j.id}" aria-pressed="${state.auswahl.has(j.id)}" aria-label="Auswählen: ${esc(j.titel)}">${auswahlText(state.auswahl.has(j.id))}</button>
   </div>`;
@@ -292,7 +448,7 @@ function jobZeileKompakt(j) {
 /* ================================================================
    STELLEN
    ================================================================ */
-function gefilterteJobs(f = state.filter) {
+function gefilterteJobs(f = state.filter, nurAuswahl = false) {
   const q = f.q.toLowerCase().trim();
   return state.jobs.filter((j) =>
     j.score >= f.min &&
@@ -300,80 +456,127 @@ function gefilterteJobs(f = state.filter) {
     (!f.remote || j.remote) &&
     (!f.quelle || j.quelle === f.quelle) &&
     (!f.ohneTracker || !j.im_tracker) &&
+    (!nurAuswahl || state.auswahl.has(j.id)) &&
     (!q || `${j.titel} ${j.firma} ${j.ort}`.toLowerCase().includes(q))
   ).sort((a, b) => (b.neu - a.neu) || (b.score - a.score));
+}
+
+function istTopPreset(f) {
+  return f.min === TOP_STELLEN_FILTER.min && f.nurNeu === TOP_STELLEN_FILTER.nurNeu &&
+    f.ohneTracker === TOP_STELLEN_FILTER.ohneTracker && !f.remote && !f.quelle && !f.q.trim();
+}
+
+function zaehleExtraFilter(f) {
+  return [f.remote, !!f.quelle, f.ohneTracker, !!state.nurAuswahl].filter(Boolean).length;
 }
 
 function renderStellen() {
   const quellen = [...new Set(state.jobs.map((j) => j.quelle))].filter(Boolean).sort();
   setHeader("Stellen", `Stand ${fmtDatum(state.jobsStand)}`,
-    `<button class="btn" id="stelle-pdf">${ICON.plus}Anzeige hochladen (PDF, Word, MD, Bild)</button>
-     <a class="btn" href="/report/jobs" target="_blank">${ICON.ext}HTML-Report</a>
+    `<button class="btn" id="stelle-pdf">${ICON.plus}Anzeige hochladen</button>
      <button class="btn btn-primary" data-task="scout">${ICON.refresh}Neue Suche starten</button>`);
   const f = state.filter;
+  const extraAnzahl = zaehleExtraFilter(f);
+  const mehrOffen = state.stellenFilterMehrOffen || !!state.nurAuswahl;
   $("#view").innerHTML = `
     <div class="card">
       <div class="filterbar">
         <input type="search" id="f-q" aria-label="Titel, Firma oder Ort suchen" placeholder="Titel, Firma oder Ort suchen …" value="${esc(f.q)}">
         <label class="range">Score ≥ <input type="range" id="f-min" min="0" max="100" step="5" value="${f.min}"><b id="f-min-w">${f.min}</b></label>
+        <label class="toggle"><input type="checkbox" id="f-neu" ${f.nurNeu ? "checked" : ""}>Nur neue</label>
+        <button type="button" class="btn btn-sm" id="filter-mehr-btn" aria-expanded="${mehrOffen}" aria-controls="filter-mehr">Weitere Filter${extraAnzahl ? ` (${extraAnzahl})` : ""}</button>
+      </div>
+      <div class="filterbar-extra" id="filter-mehr" ${mehrOffen ? "" : "hidden"}>
         <select id="f-quelle" aria-label="Quelle"><option value="">Alle Quellen</option>${quellen.map((q) =>
           `<option ${q === f.quelle ? "selected" : ""}>${esc(q)}</option>`).join("")}</select>
-        <label class="toggle"><input type="checkbox" id="f-neu" ${f.nurNeu ? "checked" : ""}>Nur neue</label>
         <label class="toggle"><input type="checkbox" id="f-remote" ${f.remote ? "checked" : ""}>Remote</label>
         <label class="toggle"><input type="checkbox" id="f-tracker" ${f.ohneTracker ? "checked" : ""}>Firmen im Tracker ausblenden</label>
+        ${state.auswahl.size || state.nurAuswahl ? `<label class="toggle"><input type="checkbox" id="f-nur-auswahl" ${state.nurAuswahl ? "checked" : ""}>Nur ausgewählte (${state.auswahl.size})</label>` : ""}
       </div>
       <div class="treffer-info small">
         <strong id="treffer-zahl" role="status"></strong>
         <span id="treffer-filter" class="muted"></span>
+        <button type="button" class="btn btn-sm" id="treffer-reset" hidden>Filter zurücksetzen</button>
+        <a class="small muted report-link" href="/report/jobs" target="_blank" rel="noopener">${ICON.ext}HTML-Report</a>
       </div>
+      <div id="auswahl-bar"></div>
       <div id="job-liste"></div>
-    </div>
-    <div id="auswahl-bar"></div>`;
+    </div>`;
 
-  const neu = () => { state.limit = 60; zeichneJobs(); };
+  const neu = () => {
+    state.limit = 60;
+    const nExtra = zaehleExtraFilter(f);
+    $("#filter-mehr-btn").textContent = `Weitere Filter${nExtra ? ` (${nExtra})` : ""}`;
+    zeichneJobs();
+  };
   $("#f-q").addEventListener("input", (e) => { f.q = e.target.value; neu(); });
   $("#f-min").addEventListener("input", (e) => { f.min = +e.target.value; $("#f-min-w").textContent = f.min; neu(); });
   $("#f-quelle").addEventListener("change", (e) => { f.quelle = e.target.value; neu(); });
   $("#f-neu").addEventListener("change", (e) => { f.nurNeu = e.target.checked; neu(); });
   $("#f-remote").addEventListener("change", (e) => { f.remote = e.target.checked; neu(); });
   $("#f-tracker").addEventListener("change", (e) => { f.ohneTracker = e.target.checked; neu(); });
-  $("#stelle-pdf").addEventListener("click", () => anzeigeDialog("pdf"));
+  $("#f-nur-auswahl")?.addEventListener("change", (e) => { state.nurAuswahl = e.target.checked; neu(); });
+  $("#filter-mehr-btn").addEventListener("click", (e) => {
+    state.stellenFilterMehrOffen = !state.stellenFilterMehrOffen;
+    $("#filter-mehr").hidden = !state.stellenFilterMehrOffen;
+    e.currentTarget.setAttribute("aria-expanded", state.stellenFilterMehrOffen);
+  });
+  $("#treffer-reset").addEventListener("click", resetStellenFilter);
+  $("#stelle-pdf").addEventListener("click", async () => {
+    await ensureScripts(["/lebenslauf.js", "/analyse.js"]);
+    anzeigeDialog("pdf");
+  });
   zeichneJobs();
 }
 
+function resetStellenFilter() {
+  Object.assign(allgemeineStellenFilter, STELLEN_FILTER);
+  state.filter = { ...STELLEN_FILTER };
+  state.nurAuswahl = false;
+  history.replaceState(null, "", "#stellen");
+  state.stellenRoute = "#stellen";
+  state.limit = 60;
+  renderStellen();
+  $("#f-q")?.focus();
+}
+
 function zeichneJobs() {
-  const jobs = gefilterteJobs();
+  const jobs = gefilterteJobs(state.filter, state.nurAuswahl);
   const sichtbar = jobs.slice(0, state.limit);
   const f = state.filter;
   const filter = [
     f.q.trim() && `Suche „${f.q.trim()}“`, f.min > 0 && `Score ≥ ${f.min}`,
     f.nurNeu && "Nur neue", f.remote && "Remote", f.quelle,
     f.ohneTracker && "Firmen im Tracker ausgeblendet",
+    state.nurAuswahl && "Nur ausgewählte",
   ].filter(Boolean);
+  const prefix = istTopPreset(f) && !state.nurAuswahl ? "Vorauswahl „Top-Stellen“: " : filter.length ? "Aktive Filter: " : "";
   $("#treffer-zahl").textContent = `${jobs.length} Treffer`;
-  $("#treffer-filter").textContent = filter.join(" · ");
+  $("#treffer-filter").textContent = filter.length ? `${prefix}${filter.join(" · ")}` : "";
+  $("#treffer-reset").hidden = filter.length === 0;
   $("#job-liste").innerHTML = `
     <div class="liste">${sichtbar.length ? sichtbar.map(jobZeile).join("") :
       filter.length ? `<div class="leer stellen-leer">Keine Stellen für diese Filter.
         <button class="btn" id="filter-reset">Filter zurücksetzen</button></div>` :
         '<div class="leer">Noch keine Stellen vorhanden. Starte eine neue Suche.</div>'}</div>
     ${jobs.length > state.limit ? `<div class="mehr"><button class="btn" id="mehr">Weitere ${Math.min(60, jobs.length - state.limit)} laden</button></div>` : ""}`;
-  $("#filter-reset")?.addEventListener("click", () => {
-    Object.assign(allgemeineStellenFilter, STELLEN_FILTER);
-    history.replaceState(null, "", "#stellen");
-    state.stellenRoute = "";
-    route();
-    $("#f-q").focus();
+  $("#filter-reset")?.addEventListener("click", resetStellenFilter);
+  $("#mehr")?.addEventListener("click", () => {
+    const ersterNeuer = Math.min(state.limit, jobs.length);
+    state.limit += 60;
+    zeichneJobs();
+    $$("#job-liste .job input[data-merken]")[ersterNeuer]?.focus();
   });
-  $("#mehr")?.addEventListener("click", () => { state.limit += 60; zeichneJobs(); });
   zeichneAuswahl();
 }
 
 function jobZeile(j) {
   const gewaehlt = state.auswahl.has(j.id);
   const offen = state.offen.has(j.id);
+  const n = state.auswahl.size;
   return `<div class="zeile job ${gewaehlt ? "gewaehlt" : ""}" data-job="${j.id}">
-    <input type="checkbox" data-merken="${j.id}" ${gewaehlt ? "checked" : ""} aria-label="Auswählen: ${esc(j.titel)}">
+    <label class="check-hit"><input type="checkbox" data-merken="${j.id}" ${gewaehlt ? "checked" : ""} aria-label="Auswählen: ${esc(j.titel)}"></label>
+    ${gewaehlt ? `<button type="button" class="btn btn-sm btn-primary auswahl-sprung" data-zur-auswahl>Zur Auswahlleiste (${n})</button>` : ""}
     <div class="score ${scoreKlasse(j.score)}">${j.score}</div>
     <div class="zeile-main">
       <div class="zeile-titel">${esc(j.titel)}</div>
@@ -396,6 +599,26 @@ function jobZeile(j) {
   </div>`;
 }
 
+function aktualisiereSprungKnoepfe() {
+  const n = state.auswahl.size;
+  $$("#job-liste .job").forEach((row) => {
+    const gewaehlt = row.classList.contains("gewaehlt");
+    let sprung = $(".auswahl-sprung", row);
+    if (gewaehlt) {
+      if (!sprung) {
+        sprung = document.createElement("button");
+        sprung.type = "button";
+        sprung.className = "btn btn-sm btn-primary auswahl-sprung";
+        sprung.dataset.zurAuswahl = "";
+        $(".check-hit", row).after(sprung);
+      }
+      sprung.textContent = `Zur Auswahlleiste (${n})`;
+    } else if (sprung) {
+      sprung.remove();
+    }
+  });
+}
+
 function zeichneAuswahl() {
   const bar = $("#auswahl-bar");
   if (!bar) return;
@@ -413,6 +636,7 @@ function zeichneAuswahl() {
       job.classList.remove("gewaehlt");
       $("input[data-merken]", job).checked = false;
     });
+    aktualisiereSprungKnoepfe();
     zeichneAuswahl();
     (gewaehlt || $("#f-q")).focus();
   });
@@ -450,24 +674,106 @@ function bewerbungStarten() {
 }
 
 /* ================================================================
-   PIPELINE (Kanban)
+   PIPELINE (Kanban & Liste)
    ================================================================ */
+function pipelineStatusLabel(st) {
+  return st.charAt(0).toUpperCase() + st.slice(1);
+}
+
+function followupBeschreibung(r) {
+  const d = r["Follow-up am"];
+  if (r.Status === "follow-up") {
+    if (!d) return "Status: Follow-up (Kontaktdatum noch offen)";
+    return d <= isoDatum() ? `Nachgefasst am: ${fmtDatum(d)}` : `Follow-up geplant: ${fmtDatum(d)}`;
+  }
+  if (!d) return "";
+  return `Wiedervorlage: ${fmtDatum(d)}`;
+}
+
+async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung = null } = {}) {
+  const vorher = { Status: r.Status, "Beworben am": r["Beworben am"], "Follow-up am": r["Follow-up am"] };
+  const payload = aktion === "update" ? { aktion: "update", id: r.id, Status: zielStatus } : { aktion, id: r.id };
+  const res = await trackerUpdate(payload);
+  if (!res) return null;
+  const neu = res.eintrag || {};
+  const text = meldung ? meldung(neu) : `${r.Firma} → ${zielStatus}`;
+  toast(text, false, {
+    label: "Rückgängig",
+    fn: () => trackerUpdate({ aktion: "update", id: r.id, ...vorher }, `${r.Firma}: zurückgesetzt`),
+  });
+  return res;
+}
+
 function renderPipeline() {
-  setHeader("Bewerbungs-Pipeline", `bewerbungen_tracker.csv · ${state.tracker.length} Einträge · Karten per Drag & Drop verschieben`,
+  const statuswerte = state.statuswerte.length ? state.statuswerte
+    : ["vorbereitet", "beworben", "follow-up", "interview", "absage", "angebot"];
+  const query = new URLSearchParams(location.hash.split("?")[1] || "");
+  if (query.get("faellig") === "1") state.pipelineFilter = "faellig";
+  else if (query.get("status") && statuswerte.includes(query.get("status"))) state.pipelineFilter = query.get("status");
+  else if (query.has("id")) state.pipelineFilter = "alle";
+
+  const markiertId = query.has("id") ? +query.get("id") : null;
+  state.pipelineMarkiert = Number.isFinite(markiertId) ? markiertId : null;
+  const oeffneNeu = query.get("neu") === "1";
+
+  setHeader("Bewerbungs-Pipeline",
+    `${state.tracker.length} Einträge · Status direkt an der Karte ändern oder per Drag & Drop verschieben`,
     `<button class="btn btn-primary" id="neu-eintrag">${ICON.plus}Bewerbung hinzufügen</button>`);
+
   const faellig = state.tracker.filter((r) => r.faellig);
+  const ansicht = state.pipelineAnsicht || (window.matchMedia("(max-width: 820px)").matches ? "liste" : "board");
+  const filter = state.pipelineFilter;
+  const gezeigte = filter === "alle" ? state.tracker
+    : filter === "faellig" ? faellig
+    : state.tracker.filter((r) => r.Status === filter);
+  const spalten = statuswerte.includes(filter) ? [filter] : statuswerte;
+
   $("#view").innerHTML = `
     ${faellig.length ? `<div class="hinweis">${ICON.bell}<div><b>Follow-up fällig bei ${faellig.length} Bewerbung${faellig.length > 1 ? "en" : ""}.</b>
-      Hak nach – oder verschiebe die Karte nach „follow-up“.</div></div>` : ""}
-    <div class="kanban">${state.statuswerte.map((st) => {
-      const karten = state.tracker.filter((r) => r.Status === st);
-      return `<div class="spalte" data-status="${st}">
-        <div class="spalte-kopf"><span class="farbe" style="background:${STATUS_FARBE[st]}"></span>${esc(st.charAt(0).toUpperCase() + st.slice(1))}<span class="zahl">${karten.length}</span></div>
-        ${karten.map(karte).join("") || '<div class="muted small" style="padding:8px 2px">Leer</div>'}
-      </div>`;
-    }).join("")}</div>`;
+      Nachfassen und mit „Nachgefasst“ festhalten – oder Wiedervorlage unter „Bearbeiten“ verschieben.</div>
+      ${filter !== "faellig" ? `<button type="button" class="btn btn-sm" id="pipe-nur-faellig" style="margin-left:auto">Nur fällige zeigen</button>`
+        : `<button type="button" class="btn btn-sm" id="pipe-alle" style="margin-left:auto">Alle zeigen</button>`}</div>` : ""}
+    <div class="pipe-toolbar">
+      <div class="pipe-filter" role="group" aria-label="Statusfilter">
+        <button type="button" class="btn btn-sm ${filter === "alle" ? "btn-primary" : ""}" data-pipe-filter="alle">Alle (${state.tracker.length})</button>
+        ${faellig.length ? `<button type="button" class="btn btn-sm ${filter === "faellig" ? "btn-primary" : ""}" data-pipe-filter="faellig">Fällig (${faellig.length})</button>` : ""}
+        ${statuswerte.map((st) => {
+          const cnt = state.tracker.filter((r) => r.Status === st).length;
+          return `<button type="button" class="btn btn-sm ${filter === st ? "btn-primary" : ""}" data-pipe-filter="${st}">${esc(pipelineStatusLabel(st))} (${cnt})</button>`;
+        }).join("")}
+      </div>
+      <div class="segment pipe-ansicht" role="group" aria-label="Darstellung">
+        <button type="button" data-pipe-ansicht="board" class="${ansicht === "board" ? "an" : ""}">Board</button>
+        <button type="button" data-pipe-ansicht="liste" class="${ansicht === "liste" ? "an" : ""}">Liste</button>
+      </div>
+    </div>
+    ${ansicht === "liste" ? `
+      <div class="card">
+        <div class="liste pipe-liste">${gezeigte.length ? gezeigte.map(pipelineZeile).join("")
+          : '<div class="leer">Keine Bewerbungen in diesem Filter.</div>'}</div>
+      </div>` : `
+      <div class="kanban ${spalten.length === 1 ? "kanban-einzel" : ""}">${spalten.map((st) => {
+        const karten = gezeigte.filter((r) => r.Status === st);
+        return `<div class="spalte" data-status="${st}">
+          <div class="spalte-kopf"><span class="farbe"></span>${esc(pipelineStatusLabel(st))}<span class="zahl">${karten.length}</span></div>
+          ${karten.map(karte).join("") || '<div class="muted small" style="padding:8px 2px">Leer</div>'}
+        </div>`;
+      }).join("")}</div>`}`;
 
   $("#neu-eintrag").addEventListener("click", () => eintragDialog());
+  $("#pipe-nur-faellig")?.addEventListener("click", () => { state.pipelineFilter = "faellig"; renderPipeline(); });
+  $("#pipe-alle")?.addEventListener("click", () => { state.pipelineFilter = "alle"; history.replaceState(null, "", "#pipeline"); renderPipeline(); });
+  $$("[data-pipe-filter]").forEach((b) => b.addEventListener("click", () => {
+    state.pipelineFilter = b.dataset.pipeFilter;
+    const hash = state.pipelineFilter === "alle" ? "#pipeline"
+      : state.pipelineFilter === "faellig" ? "#pipeline?faellig=1" : `#pipeline?status=${encodeURIComponent(state.pipelineFilter)}`;
+    history.replaceState(null, "", hash);
+    renderPipeline();
+  }));
+  $$("[data-pipe-ansicht]").forEach((b) => b.addEventListener("click", () => {
+    state.pipelineAnsicht = b.dataset.pipeAnsicht;
+    renderPipeline();
+  }));
   $$(".karte").forEach((k) => {
     k.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", k.dataset.id));
   });
@@ -479,41 +785,93 @@ function renderPipeline() {
       const id = +e.dataTransfer.getData("text/plain");
       const r = state.tracker.find((x) => x.id === id);
       if (!r || r.Status === sp.dataset.status) return;
-      await trackerUpdate({ aktion: "update", id, Status: sp.dataset.status }, `${r.Firma} → ${sp.dataset.status}`);
+      await trackerStatusAendern(r, sp.dataset.status);
     });
   });
+  $$("[data-status-id]").forEach((sel) => sel.addEventListener("change", async (e) => {
+    const r = state.tracker.find((x) => x.id === +sel.dataset.statusId);
+    if (!r || r.Status === e.target.value) return;
+    await trackerStatusAendern(r, e.target.value);
+  }));
+  if (state.pipelineMarkiert != null) {
+    const ziel = $(`[data-id="${state.pipelineMarkiert}"]`);
+    if (ziel) {
+      ziel.classList.add("markiert");
+      ziel.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+  if (oeffneNeu) {
+    history.replaceState(null, "", "#pipeline");
+    eintragDialog();
+  }
+}
+
+function statusAuswahlHtml(r) {
+  const werte = state.statuswerte.length ? state.statuswerte
+    : ["vorbereitet", "beworben", "follow-up", "interview", "absage", "angebot"];
+  return `<select class="status-wahl" data-status-id="${r.id}" aria-label="Status für ${esc(r.Firma)}">
+    ${werte.map((s) => `<option value="${s}" ${s === r.Status ? "selected" : ""}>${esc(pipelineStatusLabel(s))}</option>`).join("")}
+  </select>`;
+}
+
+function karteAktionenHtml(r) {
+  const brauchtKontakt = r.faellig || (r.Status === "follow-up" && (!r["Follow-up am"] || r["Follow-up am"] > isoDatum()));
+  return `${r.Status === "vorbereitet" ? `<button class="btn btn-sm btn-primary" data-raus="${r.id}">${ICON.check}Als beworben markieren</button>` : ""}
+    ${brauchtKontakt ? `<button class="btn btn-sm btn-primary" data-nachgefasst="${r.id}">${ICON.check}Nachgefasst</button>` : ""}
+    ${statusAuswahlHtml(r)}
+    ${r.dokumente.length ? `<button class="btn btn-sm" data-docs="${r.id}" aria-label="Unterlagen (${r.dokumente.length})">${ICON.doc}${r.dokumente.length}</button>` : ""}
+    ${r.Link ? `<a class="btn btn-sm" href="${safeUrl(r.Link)}" target="_blank" rel="noopener" aria-label="Anzeige für ${esc(r.Firma)} öffnen" title="Anzeige">${ICON.ext}</a>` : ""}
+    <button class="btn btn-sm" data-bearbeiten="${r.id}">Bearbeiten</button>`;
 }
 
 function karte(r) {
   const tage = tageSeit(r["Beworben am"]);
-  return `<div class="karte ${r.faellig ? "faellig" : ""}" draggable="true" data-id="${r.id}">
+  const fu = followupBeschreibung(r);
+  const markiert = state.pipelineMarkiert === r.id ? " markiert" : "";
+  return `<div class="karte ${r.faellig ? "faellig" : ""}${markiert}" draggable="true" data-id="${r.id}">
     <div class="karte-firma">${esc(r.Firma)}</div>
     <div class="karte-pos">${esc(r.Position)}</div>
     <div class="karte-daten">
       <span>Erstellt: ${fmtDatum(r["Erstellt am"])}</span>
       ${r["Beworben am"] ? `<span>Beworben: ${fmtDatum(r["Beworben am"])} (vor ${tage} T.)</span>` : ""}
-      ${r["Follow-up am"] ? `<span>Follow-up: ${fmtDatum(r["Follow-up am"])}</span>` : ""}
+      ${fu ? `<span>${fu}</span>` : ""}
       ${r.faellig ? '<span class="chip warn" style="justify-self:start;margin-top:4px">Follow-up fällig</span>' : ""}
       ${r.Notizen ? `<span class="notiz" style="margin-top:4px">${esc(r.Notizen)}</span>` : ""}
     </div>
-    <div class="karte-aktionen">
-      ${r.Status === "vorbereitet" ? `<button class="btn btn-sm btn-primary" data-raus="${r.id}">${ICON.send}Ist raus</button>` : ""}
-      ${r.dokumente.length ? `<button class="btn btn-sm" data-docs="${r.id}">${ICON.doc}${r.dokumente.length}</button>` : ""}
-      ${r.Link ? `<a class="btn btn-sm" href="${safeUrl(r.Link)}" target="_blank" rel="noopener" title="Anzeige">${ICON.ext}</a>` : ""}
-      <button class="btn btn-sm" data-bearbeiten="${r.id}">Bearbeiten</button>
+    <div class="karte-aktionen">${karteAktionenHtml(r)}</div>
+  </div>`;
+}
+
+function pipelineZeile(r) {
+  const tage = tageSeit(r["Beworben am"]);
+  const fu = followupBeschreibung(r);
+  const markiert = state.pipelineMarkiert === r.id ? " markiert" : "";
+  return `<div class="zeile pipe-zeile ${r.faellig ? "faellig" : ""}${markiert}" data-id="${r.id}">
+    <div class="zeile-main">
+      <div class="zeile-titel">${esc(r.Firma)}${r.Position ? ` – ${esc(r.Position)}` : ""}</div>
+      <div class="zeile-meta">
+        ${chipStatus(r.Status)}
+        <span>Erstellt ${fmtDatum(r["Erstellt am"])}</span>
+        ${r["Beworben am"] ? `<span>Beworben ${fmtDatum(r["Beworben am"])} (vor ${tage} T.)</span>` : ""}
+        ${fu ? `<span>${fu}</span>` : ""}
+        ${r.faellig ? '<span class="chip warn">Follow-up fällig</span>' : ""}
+        ${r.Notizen ? `<span>${esc(r.Notizen)}</span>` : ""}
+      </div>
     </div>
+    <div class="karte-aktionen">${karteAktionenHtml(r)}</div>
   </div>`;
 }
 
 async function trackerUpdate(daten, meldung) {
   const r = await sicher(() => api("/api/tracker", daten), meldung);
-  if (r) { await ladeAlles(); route(); }
+  if (r) { await ladeAlles(); await route(); }
   return r;
 }
 
 function eintragDialog(r) {
   const neu = !r;
   r = r || { Firma: "", Position: "", Link: "", Status: "vorbereitet", Notizen: "", Ergebnis: "", "Beworben am": "", "Follow-up am": "" };
+  const fuLabel = r.Status === "follow-up" ? "Follow-up / Kontakt am" : "Wiedervorlage (Follow-up ab)";
   dialog(`
     <form class="dialog-body" id="eintrag-form">
       <h2>${neu ? "Bewerbung hinzufügen" : esc(r.Firma)}</h2>
@@ -526,7 +884,7 @@ function eintragDialog(r) {
         ${neu ? "" : `
         <label class="feld">Ergebnis<input name="Ergebnis" value="${esc(r.Ergebnis)}" placeholder="z. B. Absage per Mail"></label>
         <label class="feld">Beworben am<input name="Beworben am" type="date" value="${esc(r["Beworben am"])}"></label>
-        <label class="feld">Follow-up am<input name="Follow-up am" type="date" value="${esc(r["Follow-up am"])}"></label>`}
+        <label class="feld">${fuLabel}<input name="Follow-up am" type="date" value="${esc(r["Follow-up am"])}"></label>`}
         <label class="feld voll">Notizen<textarea name="Notizen">${esc(r.Notizen)}</textarea></label>
       </div>
     </form>
@@ -650,7 +1008,7 @@ async function renderInterview() {
    SKILL-RADAR
    ================================================================ */
 async function renderSkills() {
-  const s = state.status;
+  const s = state.status || { skill_report: null };
   setHeader("Skill-Radar", s.skill_report ? `Letzte Auswertung: ${fmtDatum(s.skill_report)}` : "Noch keine Auswertung vorhanden",
     `<button class="btn" data-task="radar">${ICON.refresh}Radar neu berechnen</button>
      <button class="btn btn-primary" data-workflow="skill_gap">${ICON.spark}Kurse mit Claude suchen</button>`);
@@ -708,7 +1066,10 @@ function markdown(md) {
    AUTOMATISIERUNGEN
    ================================================================ */
 function renderAutomationen() {
-  const t = state.status.tasks;
+  const t = state.status?.tasks || {
+    scout: { status: "unbekannt", log: "" },
+    radar: { status: "unbekannt", log: "" },
+  };
   setHeader("Automatisierungen", "Alle Bausteine des Bewerbungsprozesses – direkt hier startbar");
   $("#view").innerHTML = `
     <div class="auto-grid">
@@ -731,7 +1092,7 @@ function renderAutomationen() {
         "Startet das Radar, recherchiert passende Kurse für die Top-3-Lücken und schreibt kurs_empfehlungen_[Monat].md.",
         `<button class="btn btn-primary" data-workflow="skill_gap">${ICON.term}Im Terminal starten</button>`)}
       ${autoKarte(ICON.bell, "warn", "Follow-up-Erinnerung", "bewerbungen_tracker.csv",
-        "Bewerbungen ohne Rückmeldung nach 12 Tagen werden im Dashboard und in der Pipeline markiert. „Ist raus“ setzt Datum und Follow-up automatisch.",
+        `Bewerbungen ohne Rückmeldung nach ${state.followupTage} Tagen werden im Dashboard und in der Pipeline markiert. „Als beworben markieren“ setzt Datum und Wiedervorlage automatisch.`,
         `<a class="btn btn-primary" href="#pipeline">${ICON.pipe}Zur Pipeline</a>`)}
     </div>
     <p class="muted small" style="margin-top:18px">Claude-Workflows öffnen sich in einem neuen Terminal-Fenster, damit du Rückfragen beantworten und Tool-Freigaben bestätigen kannst.
@@ -784,17 +1145,34 @@ function beobachteTask(name) {
 }
 
 /* ---------- Dialog ---------- */
+let _dialogRueckkehr = null;
+$("#dialog").addEventListener("close", () => {
+  const ziel = _dialogRueckkehr;
+  _dialogRueckkehr = null;
+  if (ziel?.isConnected) ziel.focus({ preventScroll: true });
+});
+
 function dialog(html, init) {
   const d = $("#dialog");
+  if (!d.open) _dialogRueckkehr = document.activeElement;
+  d.removeAttribute("aria-labelledby");
+  d.removeAttribute("aria-label");
   d.innerHTML = html;
+  const titel = $("h2, h1, h3", d);
+  if (titel) {
+    titel.id ||= "dialog-titel";
+    d.setAttribute("aria-labelledby", titel.id);
+  } else {
+    d.setAttribute("aria-label", "Dialog");
+  }
   $$("[data-schliessen]", d).forEach((b) => b.addEventListener("click", () => d.close()));
   init?.(d);
-  d.showModal();
+  if (!d.open) d.showModal();
 }
 
 /* ---------- Globale Klicks ---------- */
 document.addEventListener("click", async (e) => {
-  const el = e.target.closest("[data-merken],[data-gruende],[data-analyse],[data-task],[data-workflow],[data-oeffnen],[data-finder],[data-raus],[data-bearbeiten],[data-docs]");
+  const el = e.target.closest("[data-merken],[data-gruende],[data-analyse],[data-task],[data-workflow],[data-oeffnen],[data-finder],[data-raus],[data-nachgefasst],[data-bearbeiten],[data-docs],[data-zur-auswahl],[data-dash-unterlagen],[data-dash-leeren]");
   if (!el) return;
   const ds = el.dataset;
   if (ds.merken !== undefined) {
@@ -802,14 +1180,30 @@ document.addEventListener("click", async (e) => {
     const gewaehlt = state.auswahl.has(+ds.merken);
     if (el.matches("input")) {
       el.closest(".job").classList.toggle("gewaehlt", gewaehlt);
+      aktualisiereSprungKnoepfe();
       zeichneAuswahl();
     } else {
       el.setAttribute("aria-pressed", gewaehlt);
       el.textContent = auswahlText(gewaehlt);
+      aktualisiereDashAuswahl();
     }
+  } else if (ds.zurAuswahl !== undefined) {
+    $("#bewerbung-starten")?.focus();
+  } else if (ds.dashUnterlagen !== undefined) {
+    bewerbungStarten();
+  } else if (ds.dashLeeren !== undefined) {
+    state.auswahl.clear();
+    $$("[data-merken]", $("#view")).forEach((b) => {
+      b.setAttribute("aria-pressed", "false");
+      b.textContent = auswahlText(false);
+    });
+    aktualisiereDashAuswahl();
   } else if (ds.analyse !== undefined) {
     const job = state.jobs.find((x) => x.id === +ds.analyse);
-    if (job) stelleAnalysieren(job);
+    if (job) {
+      await ensureScripts(["/lebenslauf.js", "/analyse.js"]);
+      stelleAnalysieren(job);
+    }
   } else if (ds.gruende !== undefined) {
     const id = +ds.gruende;
     const offen = !state.offen.has(id);
@@ -827,7 +1221,20 @@ document.addEventListener("click", async (e) => {
     await sicher(() => api("/api/oeffnen", { pfad: ds.finder, finder: true }));
   } else if (ds.raus) {
     const r = state.tracker.find((x) => x.id === +ds.raus);
-    await trackerUpdate({ aktion: "beworben", id: +ds.raus }, `${r?.Firma}: beworben – Follow-up in 12 Tagen`);
+    if (r) {
+      await trackerStatusAendern(r, "beworben", {
+        aktion: "beworben",
+        meldung: (eintrag) => `${r.Firma}: als beworben markiert – Follow-up am ${fmtDatum(eintrag["Follow-up am"] || inTagen(state.followupTage))}`,
+      });
+    }
+  } else if (ds.nachgefasst) {
+    const r = state.tracker.find((x) => x.id === +ds.nachgefasst);
+    if (r) {
+      await trackerStatusAendern(r, "follow-up", {
+        aktion: "nachgefasst",
+        meldung: (eintrag) => `${r.Firma}: Nachfassen am ${fmtDatum(eintrag["Follow-up am"] || isoDatum())} erfasst`,
+      });
+    }
   } else if (ds.bearbeiten) {
     eintragDialog(state.tracker.find((x) => x.id === +ds.bearbeiten));
   } else if (ds.docs) {
@@ -868,15 +1275,15 @@ $("#skip-link").addEventListener("click", (e) => {
   $("#view").focus();
 });
 window.addEventListener("hashchange", () => {
-  if (state.status) route(true);
+  route(true);
 });
 
 (async function start() {
-  try {
-    await ladeAlles();
-    route();
-    if (state.status.tasks.scout.status === "läuft") beobachteTask("scout");
-  } catch (e) {
-    $("#view").innerHTML = `<div class="card leer">Server nicht erreichbar: ${esc(e.message)}<br>Starte <code>python3 jobscout_app.py</code>.</div>`;
+  await ladeAlles();
+  if (!state.status && !state.jobs.length && !state.tracker.length && state.ladeFehler.length === 3) {
+    $("#view").innerHTML = `<div class="card leer">Server nicht erreichbar.<br>Starte <code>python3 jobscout_app.py</code> und lade neu.</div>`;
+    return;
   }
+  await route();
+  if (state.status?.tasks?.scout?.status === "läuft") beobachteTask("scout");
 })();

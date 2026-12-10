@@ -339,7 +339,11 @@ function zeichneSchritt() {
   const box = $("#cv-schritt");
   if (!box) return;
   const [id, name] = CV_SCHRITTE[CV.schritt];
-  $$("[data-schritt]").forEach((b) => b.classList.toggle("an", +b.dataset.schritt === CV.schritt));
+  $$("[data-schritt]").forEach((b) => {
+    const aktiv = +b.dataset.schritt === CV.schritt;
+    b.classList.toggle("an", aktiv);
+    b.setAttribute("aria-selected", aktiv);
+  });
   const unter = {
     profil: "Kontaktdaten und Kurzprofil. Kontaktdaten kommen aus deinem Profil und werden dort mitgespeichert.",
     erfahrung: "Stationen mit messbaren Ergebnissen – neueste zuerst.",
@@ -973,11 +977,15 @@ async function renderUnterlagen() {
   Object.assign(UNT, { nachweise: unt.nachweise, typen: unt.typen, quellen: unt.quellen });
   $("#view").innerHTML = `
     <div class="tabs tabs-umbruch" role="tablist">${UNT_TABS.map(([id, name, icon]) =>
-      `<button class="tab ${UNT.tab === id ? "active" : ""}" data-unt-tab="${id}" role="tab">${icon}${name}</button>`).join("")}</div>
+      `<button class="tab ${UNT.tab === id ? "active" : ""}" data-unt-tab="${id}" role="tab" aria-selected="${UNT.tab === id}">${icon}${name}</button>`).join("")}</div>
     <div id="unt-inhalt"></div>`;
   $$("[data-unt-tab]").forEach((t) => t.addEventListener("click", () => {
     UNT.tab = t.dataset.untTab;
-    $$("[data-unt-tab]").forEach((x) => x.classList.toggle("active", x === t));
+    $$("[data-unt-tab]").forEach((x) => {
+      const aktiv = x === t;
+      x.classList.toggle("active", aktiv);
+      x.setAttribute("aria-selected", aktiv);
+    });
     zeichneUnterlagen();
   }));
   const box = $("#unt-inhalt");
