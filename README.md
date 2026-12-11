@@ -139,15 +139,20 @@ weiter, die Warnung steht in `lauf.log`.
 ## Cockpit – alle Seiten im Detail
 
 Das Cockpit (`jobscout_app.py`) ist eine lokale Weboberfläche ohne
-Zusatzpakete. Es lauscht nur auf `127.0.0.1` und nimmt schreibende Anfragen
-nur mit dem Header `X-JobScout: 1` an (Schutz gegen fremde Webseiten).
+Zusatzpakete („Stempelkarte“-Design mit lokal eingebundenen Schriften *Archivo*
+und *Spline Sans Mono* – ohne externe Font-Anfragen). Es lauscht nur auf
+`127.0.0.1` und nimmt schreibende Anfragen nur mit dem Header `X-JobScout: 1`
+an (Schutz gegen fremde Webseiten).
 
 ### Dashboard
-- Begrüßung mit Vornamen aus dem Profil, Stand des letzten Suchlaufs
-- Kennzahlen: neue Stellen, Stellen mit Score ≥ 50, laufende Bewerbungen, Interviews
-- Beste neue Stellen mit Direkt-Auswahl
-- Pipeline-Übersicht nach Status
-- Schnellstart: kompletter Bewerbungs-Workflow, Interview vorbereiten,
+- Begrüßung mit Datum, Stand des letzten Suchlaufs und Hinweisbanner bei
+  fälligen Wiedervorlagen
+- Kennzahlen: neue Stellen, Stellen mit Score ≥ 50 (gesamt und neu/offen),
+  laufende Bewerbungen, Interviews
+- **Stempelkarte · Bewerbungen:** tabellarische Übersicht über Erstellt-,
+  Bewerbungs- und Wiedervorlage-Datum sowie offene Tage je Bewerbung
+- **Top-Stellen** mit Direkt-Auswahl und aufklappbaren Score-Details
+- **Schnellstart:** Bewerbungs-Workflow starten, Interview vorbereiten,
   Skill-Lücken prüfen
 - Seitenleiste: „Neue Stellen suchen“ startet `job_scout.py` mit Live-Status
 
@@ -155,14 +160,18 @@ nur mit dem Header `X-JobScout: 1` an (Schutz gegen fremde Webseiten).
 
 ![Stellen](docs/screenshots/02-stellen.png)
 
-- Suche, Mindest-Score (Schieberegler), Filter „nur neue“, „nur Remote“,
-  Quelle und „ohne Tracker-Einträge“
-- Aufklappbare Scoring-Gründe je Stelle
+- Suche, Mindest-Score (Schieberegler), „Nur neue“ sowie „Weitere Filter“
+  (Quelle, Remote, Tracker-Status)
+- Aufklappbare Scoring-Gründe („Warum?“), Direktstart in die **Analyse**
+  („Analysieren“) und `+ Stellenanzeige hochladen`
 - Merkliste: Stellen auswählen und gesammelt an den Bewerbungs-Workflow
   übergeben
 
 ### Analyse
-Die Analyse-Ebene führt eine einzelne Stelle in sechs Schritten zur fertigen Bewerbung – egal ob sie aus der automatischen Suche (Button *Analysieren*), als **hochgeladene Anzeige** (Stellen → *Anzeige hochladen*; PDF, Word, Markdown oder Bild) oder als eingefügter Text kommt.
+
+![Analyse](docs/screenshots/12-analyse.png)
+
+Die Analyse-Ebene führt eine einzelne Stelle in sechs Schritten zur fertigen Bewerbung – egal ob sie aus der automatischen Suche (Button *Analysieren*), als **hochgeladene Anzeige** (PDF, Word, Markdown oder Bild) oder als eingefügter Text kommt.
 
 1. **Stelle** – Anzeige prüfen und bei Bedarf ergänzen.
 2. **Analyse** – Claude extrahiert Rolle, Aufgaben, Anforderungen (muss/kann/persönlich), Konditionen (Gehalt, Remote/Hybrid/Vor Ort, Vertrag, Benefits …) und priorisiert die wichtigsten Fakten gegen deine Wünsche aus dem Profil.
@@ -181,11 +190,15 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 
 ![Pipeline](docs/screenshots/11-pipeline.png)
 
-- Kanban für `bewerbungen_tracker.csv`: vorbereitet → beworben → Follow-up →
-  Interview → Absage/Angebot
-- Karten per Drag & Drop verschieben, bearbeiten, Unterlagen je Firma öffnen
-- „Ist raus“ setzt das Bewerbungsdatum und das Follow-up-Datum
-  (Standard 12 Tage, einstellbar); fällige Follow-ups werden markiert
+- Kanban-Board **und** Listenansicht (`Board` / `Liste`, auf schmalen
+  Bildschirmen automatisch Liste) für `bewerbungen_tracker.csv`: vorbereitet →
+  beworben → nachgefasst → interview → absage/angebot
+- Filter-Leiste (`Alle`, `Fällig`, Statusfilter), Karten per Drag & Drop
+  verschieben oder Status direkt an der Karte umschalten, Unterlagen je Firma
+  öffnen
+- „Als beworben markieren“ setzt Bewerbungsdatum und Wiedervorlage (Standard
+  12 Tage, unter Einstellungen anpassbar); fällige Wiedervorlagen werden
+  hervorgehoben und lassen sich per „Nachgefasst“ festhalten
 
 ### Mein Profil
 
@@ -199,7 +212,7 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 - Sprachen mit Niveau, Stärken, Interessen
 - Kurzprofil (Vorlage für die CV-Zusammenfassung) und „Motivation & Notizen“
   für Anschreiben
-- Vollständigkeits-Anzeige, automatisches Speichern, Import aus PDF
+- Vollständigkeits-Anzeige, automatisches Speichern, Übernahme aus Lebenslauf/PDF
 - **Eine Quelle für alles:** Bewerbungs- und Interview-Workflows lesen
   `profil.json` und `lebenslauf.json` automatisch mit
 
@@ -207,6 +220,7 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 
 ![Lebenslauf-Editor](docs/screenshots/04-lebenslauf-editor.png)
 
+- Zwei Ebenen: **ATS-Editor** und **CV neu formulieren**
 - 6 Schritte: Profil · Erfahrung · Bildung · Skills · Extras · Check
 - Live-Vorschau auf A4, Vorlage „Klassisch“ – zweispaltig (links Zeitraum,
   rechts Inhalt), antichronologisch, echter Text, Standard-Überschriften
@@ -215,11 +229,12 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 - Stationen, Bildung, Skill-Gruppen, Zertifikate, Projekte und eigene
   Abschnitte hinzufügen, löschen, sortieren
 - „Aus Skill-Profil übernehmen“ und „Kurzprofil aus dem Profil übernehmen“
-- **PDF-Import:** PDFs hineinziehen oder aus dem Projektordner wählen;
-  `pdftotext` liest, Claude strukturiert und repariert kaputte Zeichen
-  (z. B. „KommunikaQonsstärke“ → „Kommunikationsstärke“). Wahlweise
-  Lebenslauf ersetzen, Profil ergänzen oder überschreiben
-- **PDF-Export** über Chrome headless nach
+- **CV importieren:** PDFs, Word, Markdown oder Bilder hineinziehen oder aus
+  dem Projektordner wählen; `pdftotext` / Vision OCR liest, Claude strukturiert
+  und repariert kaputte Zeichen (z. B. „KommunikaQonsstärke“ →
+  „Kommunikationsstärke“). Wahlweise Lebenslauf ersetzen, Profil ergänzen oder
+  überschreiben
+- **PDF speichern & öffnen** über Chrome headless nach
   `bewerbungen/Lebenslauf_<Name>[_<Firma>].pdf`; Fallback: Drucken
 
 #### ATS-Check
@@ -234,6 +249,8 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 - Reihenfolge der Abschnitte frei sortierbar
 
 ### CV neu formulieren
+
+![CV neu formulieren](docs/screenshots/13-formulieren.png)
 
 Zweite Ebene im Lebenslauf-Editor. Sie braucht Claude Code.
 
@@ -352,6 +369,7 @@ Sechs Reiter:
 |---|---|
 | `python3 job_scout.py` | Suchlauf über alle aktiven Quellen, Scoring, `jobs_report.html` + `jobs_ranked.csv` |
 | `python3 skill_radar.py` | Skill-Analyse → `skill_report.html` |
+| `python3 ops_summary.py` | rein lesende Kurzfassung des Betriebsstands (Pipeline, Jobs, DB, Kurse) |
 | `./run_job_scout.sh` | Suchlauf mit Logging nach `lauf.log` |
 | `./run_bewerbungs_workflow.sh` | Bewerbungs-Workflow mit Claude Code |
 | `./run_skill_gap_analyse.sh` | Skill-Gap-Analyse + Kurssuche mit Claude Code |
@@ -408,17 +426,18 @@ cv_editor.py        Profil, Lebenslauf, PDF-Import/-Export, Datei-Umwandlung (Wo
 unterlagen.py       Zeugnisse & Nachweise, Bewerbungsmappe
 analyse.py          Analyse-Ebene: Stellenanalyse, Lebenslauf-Bibliothek, Vergleich, Anschreiben
 cv_formulieren.py   Ebene „CV neu formulieren“: Rückfragen, Kurzprofil, Faktencheck, Prüfbericht, Basis-CV
+ops_summary.py      Rein lesende Betriebs-Kurzfassung über Pipeline, Jobs, Archiv und Kurse
 linkedin_bridge.py  Wandelt LinkedIn-Treffer aus einer Claude-Session in linkedin_treffer.json um
 ocr.swift           Texterkennung für Bilder/Scans (macOS Vision)
 start_cockpit.sh    Start der Desktop-App (JobScout.app)
 skills/             Claude-Skills, darunter die beiden Cockpit-Versionen samt render_cv.py
-app/                Frontend: index.html, app.css, app.js, analyse.js, einstellungen.js, lebenslauf.js, formulieren.js
-tests/              Tests für BA-Remote-Suche, Job-Coach-Schema und „CV neu formulieren“
+app/                Frontend: index.html, app.css, app.js, analyse.js, einstellungen.js, lebenslauf.js, formulieren.js, fonts/
+tests/              Tests für BA-Remote-Suche, Job-Coach-Schema, „CV neu formulieren“ und Tracker-Aktionen
 ```
 
 **Produkt und Design:** [PRODUCT.md](PRODUCT.md) beschreibt Zweck und Zielgruppe,
-[DESIGN.md](DESIGN.md) das Design-System (Farben, Typografie, Komponenten,
-Barrierefreiheit).
+[DESIGN.md](DESIGN.md) das Design-System („Stempelkarte“ – Farben, Typografie,
+Komponenten, Barrierefreiheit).
 
 **Ablaufdiagramm:** Funktion und Arbeitsweise im Detail (12 Spalten, vom
 Start bis zur Bewerbungsmappe) – [PNG](docs/Architektur/JobScout-Ablaufdiagramm.png) ·
@@ -426,8 +445,9 @@ Start bis zur Bewerbungsmappe) – [PNG](docs/Architektur/JobScout-Ablaufdiagram
 [Scoring-Engine](docs/Architektur/job_scout_scoring_engine.png)
 
 **Tech-Stack:** Python 3.9+ (nur Standardbibliothek + `requests` für den
-Scraper) · SQLite · Vanilla JavaScript ohne Build-Schritt · Poppler
-(`pdftotext`, `pdftoppm`, `pdfunite`) · macOS Vision (OCR) · Chrome headless · Claude Code CLI
+Scraper) · SQLite · Vanilla JavaScript ohne Build-Schritt · Selbst gehostete
+Schriften (*Archivo*, *Spline Sans Mono*) · Poppler (`pdftotext`, `pdftoppm`,
+`pdfunite`) · macOS Vision (OCR) · Chrome headless · Claude Code CLI
 
 ---
 
@@ -437,5 +457,8 @@ Scraper) · SQLite · Vanilla JavaScript ohne Build-Schritt · Poppler
 python3 -m unittest discover -s tests
 ```
 
-Die Tests brauchen das Paket `requests`, aber keinen Netzzugriff auf die Jobportale:
-Die Abfragen der BA-Remote-Suche werden simuliert.
+Die 38 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
+werden simuliert (inkl. Fallback-Stub, falls `requests` in der aktiven
+Python-Umgebung nicht installiert ist), und der PDF-Export-Test nutzt Google
+Chrome headless (mit automatischem `--no-sandbox`-Fallback in verschachtelten
+Sandbox-Umgebungen; fehlt Chrome, wird er übersprungen).
