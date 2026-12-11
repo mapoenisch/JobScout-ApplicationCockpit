@@ -165,7 +165,6 @@ function abschnitt(titel, text, inhalt, effekt = "") {
     ${inhalt}</div>`;
 }
 const effektGross = '<span class="effekt">Großer Effekt</span>';
-const effektSuche = '<span class="effekt info">Wirkt beim nächsten Suchlauf</span>';
 
 /* ---------- Bausteine ---------- */
 function tagEditor(pfad, platzhalter) {
@@ -212,17 +211,17 @@ function schalter(pfad, titel, text) {
 function tabSuchprofil() {
   const p = EINST.daten.profil;
   return `<div class="einst-spalte" style="max-width:920px">
-    ${abschnitt("Jobrollen & Suchbegriffe", "Für jeden Begriff fragt der Scraper alle aktiven Quellen ab. Mehr Begriffe bedeuten mehr Treffer, aber auch einen längeren Lauf.",
-      tagEditor("profil.suchbegriffe", "Rolle hinzufügen, z. B. Inside Sales – Enter"), effektSuche)}
-    ${abschnitt("Standort", "Vor-Ort- und Hybrid-Stellen werden rund um diesen Ort gesucht.",
+    ${abschnitt("Jobrollen & Suchbegriffe", "Fragt ab dem nächsten Suchlauf alle aktiven Quellen je Begriff ab. Mehr Begriffe erhöhen Trefferzahl und Laufzeit.",
+      tagEditor("profil.suchbegriffe", "Rolle hinzufügen, z. B. Inside Sales – Enter"))}
+    ${abschnitt("Standort", "Gilt ab dem nächsten Suchlauf für Vor-Ort- und Hybrid-Stellen.",
       `<div class="form-grid">
         <label class="feld">Ort<input type="text" data-text="profil.ort" value="${esc(p.ort)}"></label>
         ${zahlFeld("profil.umkreis_km", "Umkreis in km", 0, 200)}
         <label class="feld">Land für Himalayas<input type="text" data-text="profil.himalayas_land" value="${esc(p.himalayas_land)}"></label>
       </div>
-      <div style="margin-top:10px">${schalter("profil.remote_suche", "Bundesweit nach Remote-Stellen suchen", "Zusätzliche Abfrage ohne Ortsbindung")}</div>`, effektSuche)}
-    ${abschnitt("Quellen", "Welche Jobbörsen abgefragt werden.",
-      Object.keys(p.quellen).map((q) => schalter(`profil.quellen.${q}`, QUELLEN_NAMEN[q]?.[0] || q, QUELLEN_NAMEN[q]?.[1] || "")).join(""), effektSuche)}
+      <div style="margin-top:10px">${schalter("profil.remote_suche", "Bundesweit nach Remote-Stellen suchen", "Zusätzliche Abfrage ohne Ortsbindung")}</div>`)}
+    ${abschnitt("Quellen", "Welche Jobbörsen der nächste Suchlauf abfragt.",
+      Object.keys(p.quellen).map((q) => schalter(`profil.quellen.${q}`, QUELLEN_NAMEN[q]?.[0] || q, QUELLEN_NAMEN[q]?.[1] || "")).join(""))}
     ${abschnitt("Feintuning", "",
       `<div class="zahlen">
         ${zahlFeld("profil.ba_details_top_n", "BA-Beschreibungen nachladen für Top", 0, 200, "0 = aus")}

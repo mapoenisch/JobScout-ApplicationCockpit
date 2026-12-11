@@ -41,6 +41,7 @@ const state = {
   stellenFilterMehrOffen: false,
   pipelineFilter: "alle", pipelineAnsicht: null, pipelineMarkiert: null,
   limit: 60, taskPollTimers: {}, routeSeq: 0,
+  dialogSeq: 0, claudeDialogLauf: null, interviewStartLaeuft: false,
   tasks: { scout: { status: "bereit", log: "" }, radar: { status: "bereit", log: "" } },
   followupTage: 12, ladeFehler: [],
 };
@@ -398,7 +399,7 @@ function stempelkarteInhaltHtml() {
       <thead><tr><th scope="col">Stelle</th><th scope="col">Erstellt</th><th scope="col">Beworben</th><th scope="col">Wiedervorlage</th><th scope="col">Ergebnis</th><th scope="col">Tage offen</th></tr></thead>
       <tbody>${karte.map((r) => stempelZeile(r, laengste)).join("")}</tbody></table></div>
       <div class="karten-legende"><span><span class="stempel">12.10.</span> gestempelt</span>
-        <span><span class="stempel-rot">Absage</span> bleibt sichtbar</span>
+        ${karte.some((r) => r.Status === "absage") ? `<span><span class="stempel-rot">Absage</span> bleibt sichtbar</span>` : ""}
         <span><i class="legende-balken" aria-hidden="true"></i> Länge = Tage offen</span>
         ${state.tracker.length > karte.length ? `<a href="#pipeline" class="karten-alle">Alle ${state.tracker.length} in der Pipeline →</a>` : ""}</div>`
       : `<div class="leer">Noch keine Bewerbung erfasst. Wähle unter <a href="${TOP_STELLEN_ROUTE}">Stellen</a> passende Angebote für deine Unterlagen aus oder <a href="#pipeline?neu=1">füge in der Pipeline manuell eine Bewerbung hinzu</a>.</div>`}`;
@@ -854,27 +855,64 @@ function auswahlLeeren() {
   aktualisiereDashAuswahl();
 }
 
-function starteDialogAktion(btn, fehlerBox, fn, erfolg) {
-  let laeuft = false;
+function starteDialogAktion(btn, fehlerBox, fn, erfolg, aktionKey = "claude") {
+  const dlg = btn.closest("dialog");
+  const meineDlg = state.dialogSeq;
   const standardHtml = btn.innerHTML;
+  const spiegelLauf = () => {
+    const aktiv = !!state.claudeDialogLauf;
+    btn.disabled = aktiv;
+    if (aktiv) {
+      btn.setAttribute("aria-busy", "true");
+      btn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet bereits …`;
+      fehlerBox.hidden = false;
+      fehlerBox.className = "hinweis info";
+      fehlerBox.innerHTML = `${ICON.bell}<div>Ein Startvorgang läuft bereits im Hintergrund …</div>`;
+    } else {
+      btn.removeAttribute("aria-busy");
+      btn.innerHTML = standardHtml;
+      if (fehlerBox.className === "hinweis info") {
+        fehlerBox.hidden = true;
+        fehlerBox.className = "hinweis bad";
+        fehlerBox.innerHTML = "";
+      }
+    }
+  };
+  if (state.claudeDialogLauf) {
+    spiegelLauf();
+    state.claudeDialogLauf.warteCb?.push(() => {
+      if (dlg?.isConnected && dlg.open && state.dialogSeq === meineDlg) spiegelLauf();
+    });
+  }
   btn.addEventListener("click", async () => {
-    if (laeuft) return;
-    laeuft = true;
+    if (state.claudeDialogLauf) return;
+    const lauf = { seq: meineDlg, key: aktionKey, warteCb: [] };
+    state.claudeDialogLauf = lauf;
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
     btn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
     fehlerBox.hidden = true;
+    fehlerBox.className = "hinweis bad";
     fehlerBox.innerHTML = "";
     try {
       await fn();
-      erfolg();
+      const selbeInstanz = !!(dlg?.isConnected && dlg.open && state.dialogSeq === meineDlg);
+      erfolg(selbeInstanz);
     } catch (e) {
-      laeuft = false;
-      btn.disabled = false;
-      btn.removeAttribute("aria-busy");
-      btn.innerHTML = `${ICON.refresh}Erneut versuchen`;
-      fehlerBox.hidden = false;
-      fehlerBox.innerHTML = `${ICON.bell}<div><b>Start fehlgeschlagen:</b> ${esc(e.message || "Unbekannter Fehler")}</div>`;
+      const selbeInstanz = !!(dlg?.isConnected && dlg.open && state.dialogSeq === meineDlg);
+      if (selbeInstanz) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        btn.innerHTML = `${ICON.refresh}Erneut versuchen`;
+        fehlerBox.hidden = false;
+        fehlerBox.className = "hinweis bad";
+        fehlerBox.innerHTML = `${ICON.bell}<div><b>Start fehlgeschlagen:</b> ${esc(e.message || "Unbekannter Fehler")}</div>`;
+      } else {
+        toast(`Start fehlgeschlagen: ${e.message || "Unbekannter Fehler"}`, true);
+      }
+    } finally {
+      if (state.claudeDialogLauf === lauf) state.claudeDialogLauf = null;
+      lauf.warteCb.forEach((cb) => cb());
     }
   });
 }
@@ -894,11 +932,13 @@ function bewerbungStarten() {
       <button class="btn btn-primary" id="go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
     starteDialogAktion($("#go", d), $("#dlg-fehler", d),
       () => api("/api/claude/bewerbung", { stellen }),
-      () => {
-        d.close();
-        auswahlLeeren();
+      (selbeInstanz) => {
+        if (selbeInstanz) {
+          d.close();
+          auswahlLeeren();
+        }
         toast("Claude Code wurde im Terminal gestartet – Ergebnisse erscheinen in bewerbungen/ und im Tracker");
-      });
+      }, "bewerbung");
   });
 }
 
@@ -931,10 +971,10 @@ function workflowStarten(name) {
       <button class="btn btn-primary" id="wf-go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
     starteDialogAktion($("#wf-go", d), $("#dlg-fehler", d),
       () => api("/api/claude/workflow", { name }),
-      () => {
-        d.close();
+      (selbeInstanz) => {
+        if (selbeInstanz) d.close();
         toast("Claude Code wurde im Terminal gestartet");
-      });
+      }, `workflow:${name}`);
   });
 }
 
@@ -1045,12 +1085,14 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
   }
   const oeffneNeu = sprung && query.get("neu") === "1";
 
+  const ansicht = state.pipelineAnsicht || (window.matchMedia("(max-width: 820px)").matches ? "liste" : "board");
   setHeader("Bewerbungs-Pipeline",
-    `${state.tracker.length} Einträge · Status direkt an der Karte ändern oder per Drag & Drop verschieben`,
+    ansicht === "board"
+      ? `${state.tracker.length} Einträge · Status direkt an der Karte ändern oder per Drag & Drop verschieben`
+      : `${state.tracker.length} Einträge · Status direkt in der Zeile ändern`,
     `<button class="btn btn-primary" id="neu-eintrag">${ICON.plus}Bewerbung hinzufügen</button>`);
 
   const faellig = state.tracker.filter((r) => r.faellig);
-  const ansicht = state.pipelineAnsicht || (window.matchMedia("(max-width: 820px)").matches ? "liste" : "board");
   const filter = state.pipelineFilter;
   const gezeigte = filter === "alle" ? state.tracker
     : filter === "faellig" ? faellig
@@ -1416,13 +1458,36 @@ async function renderInterview() {
     form.firma.value = r ? r.Firma : "";
     form.position.value = r ? r.Position : "";
   });
-  $("#iv-start").addEventListener("click", async () => {
-    if (!form.reportValidity()) return;
+  const startBtn = $("#iv-start");
+  const startStandardHtml = startBtn.innerHTML;
+  const setzeIvLauf = (aktiv) => {
+    startBtn.disabled = aktiv;
+    if (aktiv) {
+      startBtn.setAttribute("aria-busy", "true");
+      startBtn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
+    } else {
+      startBtn.removeAttribute("aria-busy");
+      startBtn.innerHTML = startStandardHtml;
+    }
+  };
+  if (state.interviewStartLaeuft) setzeIvLauf(true);
+  startBtn.addEventListener("click", async () => {
+    if (state.interviewStartLaeuft || !form.reportValidity()) return;
+    state.interviewStartLaeuft = true;
+    setzeIvLauf(true);
     const daten = Object.fromEntries(new FormData(form));
     const datum = `${fmtDatumText(daten.datum_tag)}${daten.datum_uhr ? `, ${daten.datum_uhr} Uhr` : ""}`;
-    await sicher(() => api("/api/claude/interview", {
-      firma: daten.firma, position: daten.position, datum, name: daten.name,
-    }), "Interview-Prep läuft im Terminal");
+    try {
+      await api("/api/claude/interview", {
+        firma: daten.firma, position: daten.position, datum, name: daten.name,
+      });
+      toast("Interview-Prep läuft im Terminal");
+    } catch (e) {
+      toast(e.message || "Interview-Prep konnte nicht gestartet werden", true);
+    } finally {
+      state.interviewStartLaeuft = false;
+      if (startBtn.isConnected) setzeIvLauf(false);
+    }
   });
 }
 
@@ -1609,6 +1674,7 @@ $("#dialog").addEventListener("close", () => {
 });
 
 function dialog(html, init) {
+  state.dialogSeq++;
   const d = $("#dialog");
   if (!d.open) _dialogRueckkehr = document.activeElement;
   d.removeAttribute("aria-labelledby");
@@ -1696,16 +1762,27 @@ document.addEventListener("click", async (e) => {
 
 const sidebar = $("#sidebar");
 const menue = $("#menu-btn");
+const haupt = $(".main");
 
 function setzeMenue(offen) {
   sidebar.classList.toggle("offen", offen);
   menue.setAttribute("aria-expanded", offen);
+  if (haupt) haupt.inert = !!offen;
 }
 
 menue.addEventListener("click", () => {
   const offen = !sidebar.classList.contains("offen");
   setzeMenue(offen);
-  if (offen) $("#nav a[aria-current]")?.focus();
+  if (offen) {
+    void sidebar.offsetWidth;
+    const ziel = $("#nav a[aria-current]") || $("#nav a");
+    ziel?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (sidebar.classList.contains("offen") && !sidebar.contains(document.activeElement)) {
+        ziel?.focus({ preventScroll: true });
+      }
+    });
+  }
 });
 sidebar.addEventListener("focusout", (e) => {
   if (e.relatedTarget && !sidebar.contains(e.relatedTarget)) setzeMenue(false);

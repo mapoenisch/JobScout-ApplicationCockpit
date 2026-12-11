@@ -9,7 +9,9 @@ const AN = {
   vergleichWahl: new Set(), cvCache: {}, vorschauCv: "", vorschauTab: "cv",
   cvTab: "vorschlaege", busy: "", fehler: "", saveTimer: null, cvZoom: 1,
   mappeQuellen: null, unterlagenWahl: new Set(),
-  flushPromise: null, cvSavePromise: null, briefSavePromise: null, fallRouteSeq: 0,
+  flushPromise: null, stelleSavePromise: null, cvSavePromise: null, briefSavePromise: null,
+  stelleDirty: false, stelleBasis: null, cvDirty: false, briefDirty: false,
+  fallRouteSeq: 0, entwuerfe: new Map(), erzwungenHash: null,
 };
 
 const AN_SCHRITTE = [
@@ -40,13 +42,47 @@ async function anLadeUebersicht() {
   }
 }
 
+const ENTWURF_KEY = (fallId) => `jobscout_an_entwurf_${fallId}`;
+
+function entwurfLaden(fallId) {
+  if (AN.entwuerfe.has(fallId)) return AN.entwuerfe.get(fallId);
+  try {
+    const roh = sessionStorage.getItem(ENTWURF_KEY(fallId));
+    if (!roh) return null;
+    const daten = JSON.parse(roh);
+    if (daten && typeof daten === "object") { AN.entwuerfe.set(fallId, daten); return daten; }
+  } catch {}
+  return null;
+}
+
+function entwurfMerken(fallId, feld, wert) {
+  const aktuell = { ...(entwurfLaden(fallId) || {}), [feld]: wert, zeit: Date.now() };
+  AN.entwuerfe.set(fallId, aktuell);
+  try { sessionStorage.setItem(ENTWURF_KEY(fallId), JSON.stringify(aktuell)); } catch {}
+}
+
+function entwurfLoeschen(fallId, feld = null) {
+  const aktuell = entwurfLaden(fallId);
+  if (!aktuell) return;
+  if (!feld) {
+    AN.entwuerfe.delete(fallId);
+    try { sessionStorage.removeItem(ENTWURF_KEY(fallId)); } catch {}
+    return;
+  }
+  const rest = { ...aktuell };
+  delete rest[feld];
+  if (!rest.stelle && !rest.cv && rest.anschreiben === undefined) {
+    entwurfLoeschen(fallId, null);
+  } else {
+    AN.entwuerfe.set(fallId, rest);
+    try { sessionStorage.setItem(ENTWURF_KEY(fallId), JSON.stringify(rest)); } catch {}
+  }
+}
+
 async function anLadeFall(id) {
   try {
     const d = await api(`/api/analyse/fall?id=${encodeURIComponent(id)}`);
-    AN.fall = d.fall;
-    AN.tracker = d.tracker;
-    AN.cvListe = d.cvs;
-    return { ok: true };
+    return { ok: true, data: d };
   } catch (e) {
     return { ok: false, fehler: e.message || "Analyse konnte nicht geladen werden" };
   }
@@ -63,6 +99,7 @@ async function anFlushSpeichern() {
   clearTimeout(AN.rechtsTimer);
   AN.flushPromise = (async () => {
     let ok = true;
+    if (AN.stelleDirty || AN.stelleSavePromise) ok = (await stelleJetztSpeichern()) && ok;
     if (AN.cvDirty || AN.cvSavePromise) ok = (await cvJetztSpeichern()) && ok;
     if (AN.briefDirty || AN.briefSavePromise) ok = (await briefSpeichern()) && ok;
     return ok;
@@ -81,15 +118,33 @@ function anIstAktiv(fallId, routeSeq = AN.fallRouteSeq) {
     && (location.hash || "").startsWith("#analyse");
 }
 
+function anHatUngespeicherteAenderung() {
+  return !!(AN.fall && (AN.stelleDirty || AN.cvDirty || AN.briefDirty || entwurfLaden(AN.fall.id)));
+}
+
 /* ================================================================
    EINSTIEG / ÜBERSICHT
    ================================================================ */
 async function renderAnalyse(reqId = state.routeSeq) {
-  await anFlushSpeichern();
+  const altFall = AN.fall;
+  const altName = altFall?.titel || altFall?.firma || "Analyse";
+  const flushOk = await anFlushSpeichern();
   if (reqId !== state.routeSeq) return;
   const q = anQuery();
+  if (!flushOk && altFall && altFall.id !== q.fall) {
+    toast(`Speichern fehlgeschlagen – Entwurf für „${altName}“ lokal gesichert`, true, {
+      label: "Öffnen",
+      fn: () => { location.hash = `#analyse?fall=${encodeURIComponent(altFall.id)}`; },
+    });
+  }
   if (q.fall) return renderFall(q.fall, reqId);
+  if (q.tab === "cvs" || q.tab === "analysen") AN.tab = q.tab;
   AN.fall = null;
+  AN.tracker = null;
+  AN.stelleDirty = false;
+  AN.stelleBasis = null;
+  AN.cvDirty = false;
+  AN.briefDirty = false;
   AN.fallRouteSeq = 0;
   setHeader("Analyse", "Stellen verstehen, Lebenslauf anpassen, Anschreiben erstellen",
     `<button class="btn" id="an-text">${ICON.doc}Text einfügen</button>
@@ -121,7 +176,11 @@ function zeichneUebersicht() {
       <button class="tab ${AN.tab === "cvs" ? "active" : ""}" data-antab="cvs">Meine Lebensläufe (${u.cvs.length}/${u.max_cvs})</button>
     </div>
     <div id="an-inhalt"></div>`;
-  $$("[data-antab]").forEach((b) => b.addEventListener("click", () => { AN.tab = b.dataset.antab; zeichneUebersicht(); }));
+  $$("[data-antab]").forEach((b) => b.addEventListener("click", () => {
+    AN.tab = b.dataset.antab;
+    history.replaceState(null, "", `#analyse${AN.tab === "cvs" ? "?tab=cvs" : ""}`);
+    zeichneUebersicht();
+  }));
   $("#an-pdf").addEventListener("click", () => anzeigeDialog("pdf"));
   $("#an-text").addEventListener("click", () => anzeigeDialog("text"));
   AN.tab === "cvs" ? zeichneCvBibliothek() : zeichneFallListe();
@@ -143,6 +202,7 @@ function zeichneFallListe() {
         <span class="chip">${esc(AN_QUELLE[f.quelle] || f.quelle)}</span>
         <span class="chip info">Schritt ${f.schritt + 1}: ${AN_SCHRITTE[f.schritt][1]}</span>
         ${f.score != null ? `<span class="chip ok">CV-Passung ${f.score}</span>` : ""}
+        ${entwurfLaden(f.id) ? `<span class="chip warn">Lokaler Entwurf</span>` : ""}
         <span class="muted small" style="margin-left:auto">${anTage(f.aktualisiert)}</span>
       </div>
     </div>`).join("")}</div>` : `
@@ -326,12 +386,16 @@ async function stelleAnalysieren(job) {
 async function renderFall(id, reqId = state.routeSeq) {
   AN.fallRouteSeq = reqId;
   if (!AN.fall || AN.fall.id !== id) {
-    AN.busy = ""; AN.fehler = ""; AN.vorschauCv = ""; AN.vorschauTab = "cv"; AN.cvDirty = false; AN.briefDirty = false;
+    AN.fall = null;
+    AN.tracker = null;
+    AN.busy = ""; AN.fehler = ""; AN.flushFehler = null; AN.vorschauCv = ""; AN.vorschauTab = "cv";
+    AN.stelleDirty = false; AN.stelleBasis = null; AN.cvDirty = false; AN.briefDirty = false;
     AN.vergleichWahl = new Set(); AN.unterlagenWahl = new Set();
     setHeader("Analyse", "Wird geladen …", `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
     const res = await anLadeFall(id);
-    if (reqId !== state.routeSeq) return;
+    if (reqId !== state.routeSeq || anQuery().fall !== id) return;
     if (!res.ok) {
+      setHeader("Analyse", "Analyse konnte nicht geladen werden", `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
       $("#view").innerHTML = `<div class="card leer" role="alert">
         <b>Analyse konnte nicht geladen werden.</b><br>
         <span class="muted">${esc(res.fehler)}</span>
@@ -340,14 +404,40 @@ async function renderFall(id, reqId = state.routeSeq) {
           <a class="btn" href="#analyse">Alle Analysen</a>
         </div>
       </div>`;
-      $("#an-fall-retry").addEventListener("click", () => renderFall(id));
+      $("#an-fall-retry").addEventListener("click", () => renderFall(id, state.routeSeq));
       return;
     }
+    AN.fall = res.data.fall;
+    AN.tracker = res.data.tracker;
+    AN.cvListe = res.data.cvs;
+    AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
     AN.schritt = Math.min(AN.fall.schritt || 0, 5);
+    AN.vorschauTab = AN.schritt === 4 ? "brief" : "cv";
     AN.vergleichWahl = new Set(AN.fall.vergleich?.cv_ids || []);
+    const entwurf = entwurfLaden(id);
+    if (entwurf) {
+      if (entwurf.stelle) {
+        AN.fall.firma = entwurf.stelle.firma ?? AN.fall.firma;
+        AN.fall.text = entwurf.stelle.text ?? AN.fall.text;
+        AN.stelleDirty = true;
+        AN.schritt = 0;
+      }
+      if (entwurf.cv && AN.fall.cv) {
+        AN.fall.cv = entwurf.cv;
+        AN.cvDirty = true;
+        AN.cvTab = "manuell";
+        AN.schritt = 3;
+      }
+      if (entwurf.anschreiben !== undefined && AN.fall.anschreiben) {
+        AN.fall.anschreiben.text = entwurf.anschreiben;
+        AN.briefDirty = true;
+        AN.schritt = 4;
+        AN.vorschauTab = "brief";
+      }
+    }
   }
   await ladeCv();
-  if (reqId !== state.routeSeq) return;
+  if (reqId !== state.routeSeq || anQuery().fall !== id) return;
   zeichneFall();
 }
 
@@ -361,8 +451,27 @@ function schrittFrei(i) {
   return [true, !!(f.text || f.link), !!f.analyse, !!f.analyse && !!f.cv || !!f.vergleich, !!f.cv, !!f.anschreiben][i];
 }
 
-function zeichneFall() {
+function entwurfBannerHtml(f) {
+  const hat = entwurfLaden(f.id);
+  if (!hat && !AN.flushFehler) return "";
+  const meldung = AN.flushFehler
+    ? "Speichern fehlgeschlagen – dein ungesicherter Entwurf bleibt lokal erhalten."
+    : "Lokaler Entwurf aktiv – noch nicht auf dem Server gespeichert.";
+  return `<div class="hinweis bad" id="an-flush-warnung" role="alert">
+    ${ICON.bell}
+    <div style="flex:1 1 220px"><b>${meldung}</b></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="btn btn-sm btn-primary" id="an-flush-retry">Erneut speichern</button>
+      ${AN.flushFehler?.hash ? `<button type="button" class="btn btn-sm" id="an-flush-trotzdem">Trotzdem wechseln</button>` : ""}
+      <button type="button" class="btn btn-sm" id="an-flush-verwerfen">Verwerfen</button>
+    </div>
+  </div>`;
+}
+
+function zeichneFall({ fokusSchritt = null } = {}) {
   const f = AN.fall;
+  if (!f) return;
+  const seq = AN.fallRouteSeq;
   const p = fallFortschritt();
   setHeader("Analyse", `${f.titel}${f.firma ? " · " + f.firma : ""}`,
     `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
@@ -374,35 +483,73 @@ function zeichneFall() {
           <span class="an-prozent">${p}% erledigt</span>
           <div class="an-bar gross"><i style="width:${p}%"></i></div>
         </div>
-        <div class="card an-schritte">${AN_SCHRITTE.map(([k, l], i) => `
-          <button class="an-schritt ${AN.schritt === i ? "aktiv" : ""} ${schrittFrei(i) ? "" : "gesperrt"}" data-schritt="${i}">${i + 1}. ${l}</button>`).join("")}</div>
+        <nav class="card an-schritte" aria-label="Analyseschritte">${AN_SCHRITTE.map(([k, l], i) => {
+          const aktiv = AN.schritt === i;
+          const frei = schrittFrei(i);
+          return `<button type="button" class="an-schritt ${aktiv ? "aktiv" : ""} ${frei ? "" : "gesperrt"}" data-schritt="${i}"${aktiv ? ' aria-current="step"' : ""}${frei ? "" : ' aria-disabled="true" title="Wird nach den vorherigen Schritten frei"'}>${i + 1}. ${l}</button>`;
+        }).join("")}</nav>
+        ${entwurfBannerHtml(f)}
         <div class="card an-panel" id="an-panel"></div>
       </div>
       <div class="an-rechts" id="an-rechts"></div>
     </div>`;
+  $("#an-flush-retry")?.addEventListener("click", async () => {
+    const ok = await anFlushSpeichern();
+    if (!anIstAktiv(f.id, seq)) return;
+    if (ok) {
+      AN.flushFehler = null;
+      toast("Entwurf gespeichert");
+      zeichneFall();
+    }
+  });
+  $("#an-flush-trotzdem")?.addEventListener("click", () => {
+    const ziel = AN.flushFehler?.hash;
+    AN.flushFehler = null;
+    if (ziel) {
+      AN.fall = null;
+      AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false;
+      location.hash = ziel;
+    }
+  });
+  $("#an-flush-verwerfen")?.addEventListener("click", async () => {
+    clearTimeout(AN.saveTimer);
+    entwurfLoeschen(f.id, null);
+    AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false; AN.flushFehler = null;
+    const res = await anLadeFall(f.id);
+    if (!anIstAktiv(f.id, seq)) return;
+    if (res.ok) {
+      AN.fall = res.data.fall; AN.tracker = res.data.tracker; AN.cvListe = res.data.cvs;
+      AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
+      zeichneFall();
+      toast("Serverstand wiederhergestellt");
+    }
+  });
   $("#an-titel").addEventListener("change", async (e) => {
-    const seq = AN.fallRouteSeq;
     const r = await sicher(() => api("/api/analyse/fall/text", { id: f.id, titel: e.target.value }));
-    if (r && anIstAktiv(f.id, seq) && !AN.cvDirty && !AN.briefDirty) AN.fall = r.fall;
+    if (r && anIstAktiv(f.id, seq) && !AN.stelleDirty && !AN.cvDirty && !AN.briefDirty) AN.fall = r.fall;
   });
   $$("[data-schritt]").forEach((b) => b.addEventListener("click", async () => {
-    const seq = AN.fallRouteSeq;
     const i = +b.dataset.schritt;
     if (!anIstAktiv(f.id, seq)) return;
     if (!schrittFrei(i)) { toast("Dieser Schritt wird nach den vorherigen frei", true); return; }
-    if (!(await anFlushSpeichern())) return;
+    if (!(await anFlushSpeichern())) {
+      if (anIstAktiv(f.id, seq)) zeichneFall();
+      return;
+    }
     if (!anIstAktiv(f.id, seq)) return;
-    gehZu(i);
+    gehZu(i, { fokus: true });
   }));
+  $(".an-schritt.aktiv")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   zeichnePanel();
   zeichneRechts();
+  if (fokusSchritt !== null) $(`[data-schritt="${fokusSchritt}"]`)?.focus({ preventScroll: true });
 }
 
-function gehZu(i) {
-  AN.schritt = i;
-  AN.fehler = "";
-  zeichneFall();
-  window.scrollTo(0, 0);
+function gehZu(i, { fokus = true } = {}) {
+  AN.schritt = i; AN.busy = ""; AN.fehler = "";
+  AN.vorschauTab = i === 4 ? "brief" : "cv";
+  zeichneFall({ fokusSchritt: fokus ? i : null });
+  if (!fokus) window.scrollTo(0, 0);
 }
 
 function zeichnePanel() {
@@ -429,17 +576,28 @@ function panelKopf(titel) {
 
 /* Hilfen für KI-Aufrufe im Panel */
 async function lauf(text, fn, danach) {
+  const fallId = AN.fall?.id;
+  const seq = AN.fallRouteSeq;
   AN.busy = text; AN.fehler = "";
   zeichnePanel();
   try {
     const r = await fn();
-    if (r?.fall) AN.fall = r.fall;
+    if (!anIstAktiv(fallId, seq)) return;
+    if (r?.fall) {
+      AN.fall = r.fall;
+      AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
+      AN.stelleDirty = false;
+      AN.cvDirty = false;
+      AN.briefDirty = false;
+      entwurfLoeschen(fallId, null);
+    }
     AN.busy = "";
     if (danach) danach(r);
   } catch (e) {
+    if (!anIstAktiv(fallId, seq)) return;
     AN.busy = ""; AN.fehler = e.message;
   }
-  zeichneFall();
+  if (anIstAktiv(fallId, seq)) zeichneFall();
 }
 
 const weiterKnopf = (text, id = "an-weiter") => `<div class="an-fuss"><button class="btn btn-primary" id="${id}">${text}</button></div>`;
@@ -450,13 +608,14 @@ function pStelle(f) {
   return `
     <div class="an-meta"><span class="chip">${esc(AN_QUELLE[f.quelle] || f.quelle)}</span>
       ${f.link ? `<a class="chip info" href="${safeUrl(f.link)}" target="_blank" rel="noopener">Original-Anzeige ${ICON.ext}</a>` : ""}
-      ${f.text ? `<span class="chip">${f.text.length.toLocaleString("de-DE")} Zeichen</span>` : ""}</div>
+      ${f.text ? `<span class="chip">${f.text.length.toLocaleString("de-DE")} Zeichen</span>` : ""}
+      <span class="muted small" id="an-stelle-status" role="status">${AN.stelleDirty ? "Ungespeichert …" : ""}</span></div>
     ${textLos ? `<div class="hinweis info">${ICON.bell}<div>Der Anzeigentext konnte nicht automatisch geladen werden (viele Jobportale blockieren das). Claude versucht, die Seite direkt abzurufen – sicherer ist es, den Text hier einzufügen oder die Anzeige als PDF hochzuladen.</div></div>` : ""}
     <div class="an-form-zeile">
-      <label class="feld">Firma<input type="text" id="an-firma" value="${esc(f.firma)}"></label>
+      <label class="feld">Firma<input type="text" id="an-firma" data-fall-id="${esc(f.id)}" value="${esc(f.firma)}"></label>
     </div>
     <label class="feld">Anzeigentext ${textLos ? "(optional einfügen)" : "(bearbeitbar)"}
-      <textarea id="an-text-feld" rows="${textLos ? 8 : 12}" placeholder="Text der Stellenanzeige …">${esc(f.text || "")}</textarea></label>
+      <textarea id="an-text-feld" data-fall-id="${esc(f.id)}" rows="${textLos ? 8 : 12}" placeholder="Text der Stellenanzeige …">${esc(f.text || "")}</textarea></label>
     <div class="an-fuss">
       <button class="btn" id="an-text-speichern">Text speichern</button>
       <button class="btn btn-primary" id="an-weiter">${ICON.spark}${f.analyse ? "Neu analysieren" : "Stelle analysieren"}</button>
@@ -464,24 +623,84 @@ function pStelle(f) {
     </div>`;
 }
 
+async function stelleJetztSpeichern() {
+  if (AN.stelleSavePromise) return AN.stelleSavePromise;
+  if (!AN.stelleDirty || !AN.fall) return true;
+  AN.stelleSavePromise = (async () => {
+    while (AN.stelleDirty && AN.fall) {
+      const fall = AN.fall;
+      const fallId = fall.id;
+      const firmaEl = $("#an-firma")?.dataset.fallId === fallId ? $("#an-firma") : null;
+      const textEl = $("#an-text-feld")?.dataset.fallId === fallId ? $("#an-text-feld") : null;
+      const firma = firmaEl ? firmaEl.value : (fall.firma || "");
+      const t = (textEl ? textEl.value : (fall.text || "")).trim();
+      const daten = { id: fallId, firma };
+      if (t !== (AN.stelleBasis?.text || "") && t) daten.text = t;
+      const statusEl = $("#an-stelle-status");
+      if (statusEl) statusEl.textContent = "Speichert …";
+      AN.stelleDirty = false;
+      const r = await sicher(() => api("/api/analyse/fall/text", daten));
+      if (!r) {
+        entwurfMerken(fallId, "stelle", { firma, text: textEl ? textEl.value : (fall.text || "") });
+        if (AN.fall?.id === fallId) {
+          AN.stelleDirty = true;
+          const curStatus = $("#an-stelle-status");
+          if (curStatus) curStatus.textContent = "Speichern fehlgeschlagen";
+        }
+        return false;
+      }
+      entwurfLoeschen(fallId, "stelle");
+      if (AN.fall?.id === fallId) {
+        AN.stelleBasis = { firma: r.fall.firma || "", text: (r.fall.text || "").trim() };
+        if (!AN.stelleDirty) AN.fall = r.fall;
+        const curStatus = $("#an-stelle-status");
+        if (curStatus) curStatus.textContent = AN.stelleDirty ? "Ungespeichert …" : "Gespeichert";
+      }
+    }
+    return true;
+  })();
+  try {
+    return await AN.stelleSavePromise;
+  } finally {
+    AN.stelleSavePromise = null;
+  }
+}
+
 function vStelle(el, f) {
-  const speichern = async () => {
-    const daten = { id: f.id, firma: $("#an-firma", el).value };
-    const t = $("#an-text-feld", el).value.trim();
-    if (t && t !== (f.text || "")) daten.text = t;
-    const r = await sicher(() => api("/api/analyse/fall/text", daten));
-    if (r) AN.fall = r.fall;
-    return !!r;
+  const seq = AN.fallRouteSeq;
+  const firmaEl = $("#an-firma", el);
+  const textEl = $("#an-text-feld", el);
+  const markDirty = () => {
+    if (!anIstAktiv(f.id, seq)) return;
+    AN.stelleDirty = true;
+    AN.fall.firma = firmaEl.value;
+    AN.fall.text = textEl.value;
+    const statusEl = $("#an-stelle-status", el);
+    if (statusEl) statusEl.textContent = "Ungespeichert …";
   };
+  firmaEl.addEventListener("input", markDirty);
+  textEl.addEventListener("input", markDirty);
   $("#an-text-speichern", el).addEventListener("click", async () => {
-    if (await speichern()) { toast("Gespeichert"); zeichneFall(); }
+    AN.stelleDirty = true;
+    AN.fall.firma = firmaEl.value;
+    AN.fall.text = textEl.value;
+    if (await stelleJetztSpeichern() && anIstAktiv(f.id, seq)) { toast("Gespeichert"); zeichneFall(); }
   });
   $("#an-weiter", el).addEventListener("click", async () => {
-    if (!(await speichern())) return;
+    AN.stelleDirty = true;
+    AN.fall.firma = firmaEl.value;
+    AN.fall.text = textEl.value;
+    if (!(await stelleJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     lauf("Claude analysiert die Stelle … das dauert meist 20–60 Sekunden.",
       () => api("/api/analyse/fall/analysieren", { id: f.id }), () => { AN.schritt = 1; });
   });
-  $("#an-weiter-ohne", el)?.addEventListener("click", () => gehZu(1));
+  $("#an-weiter-ohne", el)?.addEventListener("click", async () => {
+    if (!(await stelleJetztSpeichern())) {
+      if (anIstAktiv(f.id, seq)) zeichneFall();
+      return;
+    }
+    if (anIstAktiv(f.id, seq)) gehZu(1, { fokus: true });
+  });
 }
 
 /* ---------- 2. Analyse ---------- */
@@ -547,7 +766,7 @@ function pVergleich(f) {
   if (!f.analyse) return `<div class="leer">Bitte zuerst die Stelle analysieren.</div>`;
   if (!u.length) {
     return `<div class="hinweis info">${ICON.bell}<div>Deine Bibliothek ist leer. Lade mindestens einen Lebenslauf hoch.</div></div>
-      <div class="an-fuss"><a class="btn btn-primary" href="#analyse" id="an-zur-bib">Lebensläufe verwalten</a></div>`;
+      <div class="an-fuss"><a class="btn btn-primary" href="#analyse?tab=cvs" id="an-zur-bib">Lebensläufe verwalten</a></div>`;
   }
   const max = AN.uebersicht?.max_vergleich || 3;
   const v = f.vergleich;
@@ -714,9 +933,11 @@ async function cvJetztSpeichern() {
       AN.cvDirty = false;
       const r = await sicher(() => api("/api/analyse/fall/cv_speichern", { id: fallId, lebenslauf: payload }));
       if (!r) {
+        entwurfMerken(fallId, "cv", payload);
         if (AN.fall?.id === fallId) AN.cvDirty = true;
         return false;
       }
+      entwurfLoeschen(fallId, "cv");
       if (AN.fall?.id === fallId && !AN.cvDirty) {
         AN.fall.vorschlaege = r.fall.vorschlaege;
       }
@@ -731,35 +952,35 @@ async function cvJetztSpeichern() {
 }
 
 function vLebenslauf(el, f) {
+  const seq = AN.fallRouteSeq;
   $$("[data-nimm]", el).forEach((b) => b.addEventListener("click", () => lauf("Lebenslauf wird übernommen …",
     () => api("/api/analyse/fall/cv_waehlen", { id: f.id, cv_id: b.dataset.nimm }))));
-  $("#an-zum-vergleich", el)?.addEventListener("click", () => gehZu(2));
+  $("#an-zum-vergleich", el)?.addEventListener("click", () => gehZu(2, { fokus: true }));
   $$("[data-cvtab]", el).forEach((b) => b.addEventListener("click", async () => {
-    const seq = AN.fallRouteSeq;
     if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     AN.cvTab = b.dataset.cvtab;
     zeichnePanel();
   }));
   $("#an-weiter", el)?.addEventListener("click", async () => {
-    const seq = AN.fallRouteSeq;
-    if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
-    gehZu(4);
+    if (!anIstAktiv(f.id, seq)) return;
+    if (!(await cvJetztSpeichern())) {
+      if (anIstAktiv(f.id, seq)) zeichneFall();
+      return;
+    }
+    if (anIstAktiv(f.id, seq)) gehZu(4, { fokus: true });
   });
   $("#an-vorschlaege", el)?.addEventListener("click", async () => {
-    const seq = AN.fallRouteSeq;
     if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     if (f.vorschlaege?.some((x) => x.status !== "offen") && !confirm("Neue Vorschläge ersetzen die bisherige Liste (bereits angenommene Änderungen bleiben im Lebenslauf). Fortfahren?")) return;
     lauf("Claude prüft den Lebenslauf gegen die Stelle … ca. 30–90 Sekunden.", () => api("/api/analyse/fall/vorschlaege", { id: f.id }));
   });
   const entscheide = async (id, ent) => {
-    const seq = AN.fallRouteSeq;
     if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     const r = await sicher(() => api("/api/analyse/fall/vorschlag", { id: f.id, vorschlag: id, entscheidung: ent }));
     if (r && anIstAktiv(f.id, seq)) { AN.fall = r.fall; zeichnePanel(); zeichneRechts(); }
   };
   $$("[data-ent]", el).forEach((b) => b.addEventListener("click", () => entscheide(b.dataset.v, b.dataset.ent)));
   $("#an-alle-an", el)?.addEventListener("click", async () => {
-    const seq = AN.fallRouteSeq;
     for (const x of AN.fall.vorschlaege.filter((v) => v.status === "offen")) {
       if (!anIstAktiv(f.id, seq)) return;
       const r = await sicher(() => api("/api/analyse/fall/vorschlag", { id: f.id, vorschlag: x.id, entscheidung: "annehmen" }));
@@ -771,20 +992,24 @@ function vLebenslauf(el, f) {
 
   // Manueller Editor
   const aenderung = () => {
+    if (!anIstAktiv(f.id, seq)) return;
     AN.cvDirty = true;
     clearTimeout(AN.saveTimer);
     AN.saveTimer = setTimeout(cvJetztSpeichern, 900);
     zeichneRechts();
   };
   $$("[data-p]", el).forEach((inp) => inp.addEventListener("input", () => {
+    if (!anIstAktiv(f.id, seq)) return;
     setzePfad(AN.fall.cv, inp.dataset.p, eingabeZuWert(inp));
     aenderung();
   }));
   $$("[data-add]", el).forEach((b) => b.addEventListener("click", () => {
+    if (!anIstAktiv(f.id, seq)) return;
     AN.fall.cv[b.dataset.add].push(JSON.parse(JSON.stringify(EDIT_LEER[b.dataset.add])));
     aenderung(); zeichnePanel();
   }));
   $$("[data-del]", el).forEach((b) => b.addEventListener("click", () => {
+    if (!anIstAktiv(f.id, seq)) return;
     const [sek, i] = b.dataset.del.split(".");
     AN.fall.cv[sek].splice(+i, 1);
     aenderung(); zeichnePanel();
@@ -799,14 +1024,17 @@ function pAnschreiben(f) {
     return `<p>Claude schreibt ein Anschreiben (DIN 5008, Sie-Form, genau eine Seite) auf Basis der Stellenanalyse und deines angepassten Lebenslaufs. Anschließend kannst du den gesamten Text frei ändern.</p>
       <div class="an-fuss"><button class="btn btn-primary" id="an-erzeugen">${ICON.spark}Anschreiben automatisch erstellen</button></div>`;
   }
-  const woerter = a.text.trim().split(/\s+/).length;
+  const woerter = a.text.trim().split(/\s+/).filter(Boolean).length;
   return `
     <div class="an-meta"><span class="chip ${a.bearbeitet ? "info" : "neu"}">${a.bearbeitet ? "manuell bearbeitet" : "automatisch erstellt"}</span>
       <span class="chip" id="an-woerter">${woerter} Wörter</span>
-      <span class="muted small" id="an-brief-status" role="status"></span></div>
+      <span class="muted small" id="an-brief-status" role="status">${AN.briefDirty ? "Ungespeichert …" : ""}</span></div>
     <label class="feld">Gesamter Text des Anschreibens
-      <textarea id="an-brief" rows="20" class="an-brief">${esc(a.text)}</textarea></label>
-    <p class="muted small" style="margin:6px 0 0">Absender, Empfänger und Datum setzt das Cockpit nach DIN 5008 (Ränder 25/20/25 mm, oben 2,0–2,5 cm, Arial 11 pt). Die erste Zeile mit „Betreff:“ wird fett gesetzt. Absätze trennst du mit einer Leerzeile.</p>
+      <textarea id="an-brief" data-fall-id="${esc(f.id)}" rows="20" class="an-brief">${esc(a.text)}</textarea></label>
+    <ul class="an-hinweis-liste muted small">
+      <li>Kopfdaten (Absender, Empfänger, Datum) setzt das Cockpit nach DIN 5008.</li>
+      <li>Die erste Zeile mit „Betreff:“ wird fett gesetzt; Absätze mit Leerzeile trennen.</li>
+    </ul>
     <div class="an-fuss"><button class="btn" id="an-neu-erzeugen">${ICON.refresh}Neu erstellen</button>
       <button class="btn btn-primary" id="an-weiter">Weiter: Abschluss</button></div>`;
 }
@@ -819,13 +1047,14 @@ async function briefSpeichern() {
     while (AN.briefDirty && AN.fall) {
       const fall = AN.fall;
       const fallId = fall.id;
-      const feld = $("#an-brief");
+      const feld = $("#an-brief")?.dataset.fallId === fallId ? $("#an-brief") : null;
       const text = feld ? feld.value : (fall.anschreiben?.text ?? "");
       const statusEl = $("#an-brief-status");
-      if (statusEl) statusEl.textContent = "Speichert …";
+      if (statusEl && AN.fall?.id === fallId) statusEl.textContent = "Speichert …";
       AN.briefDirty = false;
       const r = await sicher(() => api("/api/analyse/fall/anschreiben_speichern", { id: fallId, text }));
       if (!r) {
+        entwurfMerken(fallId, "anschreiben", text);
         if (AN.fall?.id === fallId) {
           AN.briefDirty = true;
           const curStatus = $("#an-brief-status");
@@ -833,6 +1062,7 @@ async function briefSpeichern() {
         }
         return false;
       }
+      entwurfLoeschen(fallId, "anschreiben");
       if (AN.fall?.id === fallId) {
         if (!AN.briefDirty) AN.fall.anschreiben = r.fall.anschreiben;
         const curStatus = $("#an-brief-status");
@@ -849,13 +1079,20 @@ async function briefSpeichern() {
 }
 
 function vAnschreiben(el, f) {
+  const seq = AN.fallRouteSeq;
   $("#an-erzeugen", el)?.addEventListener("click", () => lauf("Claude schreibt das Anschreiben … ca. 20–60 Sekunden.",
     () => api("/api/analyse/fall/anschreiben", { id: f.id }), () => { AN.vorschauTab = "brief"; }));
   $("#an-neu-erzeugen", el)?.addEventListener("click", () => {
-    if (f.anschreiben?.bearbeitet && !confirm("Dein manuell bearbeiteter Text wird überschrieben. Fortfahren?")) return;
-    lauf("Claude schreibt das Anschreiben neu …", () => api("/api/analyse/fall/anschreiben", { id: f.id }));
+    if (!anIstAktiv(f.id, seq)) return;
+    if ((f.anschreiben?.bearbeitet || AN.briefDirty) && !confirm("Dein manuell bearbeiteter Text wird überschrieben. Fortfahren?")) return;
+    clearTimeout(AN.saveTimer);
+    AN.briefDirty = false;
+    entwurfLoeschen(f.id, "anschreiben");
+    lauf("Claude schreibt das Anschreiben neu …", () => api("/api/analyse/fall/anschreiben", { id: f.id }),
+      () => { AN.vorschauTab = "brief"; });
   });
   $("#an-brief", el)?.addEventListener("input", (e) => {
+    if (!anIstAktiv(f.id, seq)) return;
     AN.briefDirty = true;
     AN.fall.anschreiben.text = e.target.value;
     $("#an-woerter", el).textContent = `${e.target.value.trim().split(/\s+/).filter(Boolean).length} Wörter`;
@@ -864,90 +1101,158 @@ function vAnschreiben(el, f) {
     clearTimeout(AN.saveTimer);
     AN.saveTimer = setTimeout(briefSpeichern, 900);
     clearTimeout(AN.rechtsTimer);
-    AN.rechtsTimer = setTimeout(zeichneRechts, 900);
+    AN.rechtsTimer = setTimeout(() => { if (anIstAktiv(f.id, seq)) zeichneRechts(); }, 900);
   });
   $("#an-weiter", el)?.addEventListener("click", async () => {
-    const seq = AN.fallRouteSeq;
-    if (!anIstAktiv(f.id, seq) || !(await briefSpeichern()) || !anIstAktiv(f.id, seq)) return;
-    gehZu(5);
+    if (!anIstAktiv(f.id, seq)) return;
+    if (!(await briefSpeichern())) {
+      if (anIstAktiv(f.id, seq)) zeichneFall();
+      return;
+    }
+    if (anIstAktiv(f.id, seq)) gehZu(5, { fokus: true });
   });
 }
 
 /* ---------- 6. Abschluss ---------- */
+function trackerVorhanden() {
+  const t = AN.tracker;
+  if (!t || !state.tracker?.length) return null;
+  const link = (t.Link || "").trim();
+  const firma = (t.Firma || "").trim().toLowerCase();
+  const pos = (t.Position || "").trim().toLowerCase();
+  return state.tracker.find((r) =>
+    (link && (r.Link || "").trim() === link)
+    || ((r.Firma || "").trim().toLowerCase() === firma && (r.Position || "").trim().toLowerCase() === pos)
+  ) || null;
+}
+
 function pAbschluss(f) {
   if (!f.cv || !f.anschreiben) return `<div class="leer">Lebenslauf und Anschreiben müssen fertig sein.</div>`;
   const ab = f.abschluss || {};
   const q = (AN.mappeQuellen || []).filter((x) => /^unterlagen\//.test(x.pfad));
+  const tr = trackerVorhanden();
   const dl = (pfad) => pfad ? `<a class="btn btn-sm" href="${anUrl(pfad)}">${AN_ICON.dl}Herunterladen</a>
-    <button class="btn btn-sm" data-oeffnen="${esc(pfad)}">Öffnen</button>` : "";
+    <button type="button" class="btn btn-sm" data-oeffnen="${esc(pfad)}">Öffnen</button>` : "";
   return `
     <div class="an-abschluss">
-      <div class="an-ab-karte"><div><b>Lebenslauf</b><div class="muted small">${ab.cv_pdf ? esc(ab.cv_pdf) : "als PDF (ATS-lesbar) speichern"}</div></div>
-        <div class="an-ab-akt">${dl(ab.cv_pdf)}<button class="btn btn-sm btn-soft" id="an-cv-pdf">${ab.cv_pdf ? "Neu erzeugen" : "PDF erzeugen"}</button></div></div>
-      <div class="an-ab-karte"><div><b>Anschreiben</b><div class="muted small">${ab.anschreiben_pdf ? esc(ab.anschreiben_pdf) : "als PDF im Briefformat speichern"}</div></div>
-        <div class="an-ab-akt">${dl(ab.anschreiben_pdf)}<button class="btn btn-sm btn-soft" id="an-br-pdf">${ab.anschreiben_pdf ? "Neu erzeugen" : "PDF erzeugen"}</button></div></div>
-      <div class="an-ab-karte mehrzeilig"><div class="an-ab-zeile"><div><b>Bewerbungsmappe</b><div class="muted small">${ab.mappe ? esc(ab.mappe) : "Deckblatt + Anschreiben + Lebenslauf + gewählte Nachweise in einer PDF"}</div></div>
-        <div class="an-ab-akt">${dl(ab.mappe)}<button class="btn btn-sm btn-primary" id="an-mappe">Mappe bauen</button></div></div>
-        ${q.length ? `<div class="vorschau-titel" style="margin-top:8px">Zertifikate &amp; Nachweise beilegen</div>
-          <div class="imp-liste">${q.map((x) => `<label class="check"><input type="checkbox" data-beilage="${esc(x.pfad)}" ${AN.unterlagenWahl.has(x.pfad) ? "checked" : ""}> ${esc(x.name)}</label>`).join("")}</div>` : ""}</div>
-      <div class="an-ab-karte"><div><b>Tracker</b><div class="muted small">Eintrag „vorbereitet“ in der Pipeline anlegen</div></div>
-        <div class="an-ab-akt"><button class="btn btn-sm" id="an-tracker">${ICON.pipe}Eintragen</button></div></div>
-      <div class="an-ab-karte"><div><b>Stammdaten</b><div class="muted small">Diesen Lebenslauf als Master im Lebenslauf-Editor übernehmen (Sicherung wird angelegt)</div></div>
-        <div class="an-ab-akt"><button class="btn btn-sm" id="an-stamm">Als Stammdaten laden</button></div></div>
+      <div class="an-ab-gruppe">
+        <div class="an-ab-label">Standardexport</div>
+        <div class="an-ab-karte primaer mehrzeilig"><div class="an-ab-zeile"><div><b>Bewerbungsmappe</b><div class="muted small">${ab.mappe ? esc(ab.mappe) : "Deckblatt + Anschreiben + Lebenslauf + gewählte Nachweise in einer PDF"}</div></div>
+          <div class="an-ab-akt">${dl(ab.mappe)}<button type="button" class="btn btn-sm btn-primary" id="an-mappe">${ab.mappe ? "Mappe neu bauen" : "Mappe bauen"}</button></div></div>
+          ${q.length ? `<div class="vorschau-titel" style="margin-top:8px">Zertifikate &amp; Nachweise beilegen</div>
+            <div class="imp-liste">${q.map((x) => `<label class="check"><input type="checkbox" data-beilage="${esc(x.pfad)}" ${AN.unterlagenWahl.has(x.pfad) ? "checked" : ""}> ${esc(x.name)}</label>`).join("")}</div>` : ""}</div>
+      </div>
+
+      <div class="an-ab-gruppe">
+        <div class="an-ab-label">Einzelne PDFs</div>
+        <div class="an-ab-karte"><div><b>Lebenslauf</b><div class="muted small">${ab.cv_pdf ? esc(ab.cv_pdf) : "als PDF (ATS-lesbar) speichern"}</div></div>
+          <div class="an-ab-akt">${dl(ab.cv_pdf)}<button type="button" class="btn btn-sm btn-soft" id="an-cv-pdf">${ab.cv_pdf ? "Neu erzeugen" : "PDF erzeugen"}</button></div></div>
+        <div class="an-ab-karte"><div><b>Anschreiben</b><div class="muted small">${ab.anschreiben_pdf ? esc(ab.anschreiben_pdf) : "als PDF im Briefformat speichern"}</div></div>
+          <div class="an-ab-akt">${dl(ab.anschreiben_pdf)}<button type="button" class="btn btn-sm btn-soft" id="an-br-pdf">${ab.anschreiben_pdf ? "Neu erzeugen" : "PDF erzeugen"}</button></div></div>
+      </div>
+
+      <div class="an-ab-gruppe">
+        <div class="an-ab-label">Nachverfolgung</div>
+        <div class="an-ab-karte"><div><b>Tracker</b><div class="muted small">${tr ? `Bereits als „${esc(pipelineStatusLabel(tr.Status))}“ in der Pipeline erfasst` : "Eintrag „vorbereitet“ in der Pipeline anlegen"}</div></div>
+          <div class="an-ab-akt">${tr
+            ? `<span class="chip ok">Im Tracker</span><a class="btn btn-sm" href="#pipeline?id=${tr.id}">In Pipeline öffnen</a>`
+            : `<button type="button" class="btn btn-sm" id="an-tracker">${ICON.pipe}Eintragen</button>`}</div></div>
+      </div>
+
+      <div class="an-ab-gruppe an-ab-trenn">
+        <div class="an-ab-label">Master-Bibliothek (optional)</div>
+        <div class="an-ab-karte nebensache"><div><b>Stammdaten aktualisieren</b><div class="muted small">Diesen Lebenslauf als Master im Editor übernehmen (Sicherung wird angelegt)</div></div>
+          <div class="an-ab-akt"><button type="button" class="btn btn-sm" id="an-stamm">Als Stammdaten laden</button></div></div>
+      </div>
     </div>`;
 }
 
-async function anPdfs(brauchtCv, brauchtBrief) {
+async function anPdfs(brauchtCv, brauchtBrief, fallId, seq) {
   const f = AN.fall;
+  if (!anIstAktiv(fallId, seq)) return null;
   const name = [CV.profil.persoenlich.vorname, CV.profil.persoenlich.nachname].filter(Boolean).join(" ");
   if (!name) { toast("Bitte zuerst im Profil deinen Namen eintragen", true); return null; }
   if (!CV.chrome) { toast("Für den PDF-Export wird Google Chrome gebraucht", true); return null; }
   const erg = {};
   if (brauchtCv) {
     const r = await sicher(() => api("/api/cv/pdf", { html: cvHtmlFuer(f.cv, AN.cvZoom), name, zusatz: f.firma || f.titel, eine_seite: f.cv.design.eine_seite }));
-    if (!r) return null;
+    if (!r || !anIstAktiv(fallId, seq)) return null;
     erg.cv_pdf = r.pfad;
   }
   if (brauchtBrief) {
-    const r = await sicher(() => api("/api/analyse/fall/anschreiben_pdf", { id: f.id }));
-    if (!r) return null;
+    const r = await sicher(() => api("/api/analyse/fall/anschreiben_pdf", { id: fallId }));
+    if (!r || !anIstAktiv(fallId, seq)) return null;
     erg.anschreiben_pdf = r.pfad;
   }
-  const r = await sicher(() => api("/api/analyse/fall/abschluss", { id: f.id, ...erg }));
-  if (!r) return null;
+  const r = await sicher(() => api("/api/analyse/fall/abschluss", { id: fallId, ...erg }));
+  if (!r || !anIstAktiv(fallId, seq)) return null;
   AN.fall = r.fall;
   return AN.fall.abschluss;
 }
 
 function vAbschluss(el, f) {
+  const seq = AN.fallRouteSeq;
   if (!AN.mappeQuellen) {
-    api("/api/unterlagen").then((u) => { AN.mappeQuellen = u.quellen; if (AN.schritt === 5 && !AN.busy) zeichnePanel(); }).catch(() => { AN.mappeQuellen = []; });
+    api("/api/unterlagen").then((u) => {
+      AN.mappeQuellen = u.quellen;
+      if (anIstAktiv(f.id, seq) && AN.schritt === 5 && !AN.busy) zeichnePanel();
+    }).catch(() => { AN.mappeQuellen = []; });
   }
-  const neu = async (cv, brief) => { if (await anPdfs(cv, brief)) { toast("PDF gespeichert in bewerbungen/"); zeichnePanel(); } };
-  $("#an-cv-pdf", el)?.addEventListener("click", () => neu(true, false));
-  $("#an-br-pdf", el)?.addEventListener("click", () => neu(false, true));
+  const neu = async (cv, brief, btn) => {
+    if (btn) btn.disabled = true;
+    try {
+      const ok = await anPdfs(cv, brief, f.id, seq);
+      if (ok && anIstAktiv(f.id, seq)) { toast("PDF gespeichert in bewerbungen/"); zeichnePanel(); }
+    } finally {
+      if (btn?.isConnected) btn.disabled = false;
+    }
+  };
+  $("#an-cv-pdf", el)?.addEventListener("click", (e) => neu(true, false, e.currentTarget));
+  $("#an-br-pdf", el)?.addEventListener("click", (e) => neu(false, true, e.currentTarget));
   $$("[data-beilage]", el).forEach((cb) => cb.addEventListener("change", () => {
     cb.checked ? AN.unterlagenWahl.add(cb.dataset.beilage) : AN.unterlagenWahl.delete(cb.dataset.beilage);
   }));
   $("#an-mappe", el)?.addEventListener("click", async (e) => {
-    e.target.disabled = true;
-    const ab = await anPdfs(true, true);
-    if (ab) {
-      const teile = [{ art: "datei", pfad: ab.anschreiben_pdf, titel: "Anschreiben" }, { art: "datei", pfad: ab.cv_pdf, titel: "Lebenslauf" },
-        ...[...AN.unterlagenWahl].map((pfad) => ({ art: "datei", pfad }))];
-      const r = await sicher(() => api("/api/mappe", { firma: f.firma, rolle: f.titel, deckblatt: true, teile }));
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const ab = await anPdfs(true, true, f.id, seq);
+      if (ab && anIstAktiv(f.id, seq)) {
+        const teile = [{ art: "datei", pfad: ab.anschreiben_pdf, titel: "Anschreiben" }, { art: "datei", pfad: ab.cv_pdf, titel: "Lebenslauf" },
+          ...[...AN.unterlagenWahl].map((pfad) => ({ art: "datei", pfad }))];
+        const r = await sicher(() => api("/api/mappe", { firma: f.firma, rolle: f.titel, deckblatt: true, teile }));
+        if (r && anIstAktiv(f.id, seq)) {
+          const s = await sicher(() => api("/api/analyse/fall/abschluss", { id: f.id, mappe: r.pfad }));
+          if (s && anIstAktiv(f.id, seq)) AN.fall = s.fall;
+          toast(`Bewerbungsmappe fertig (${r.seiten} Seiten, ${(r.groesse / 1048576).toFixed(1)} MB)`);
+          if (r.warnung) toast(r.warnung, true);
+        }
+      }
+    } finally {
+      if (anIstAktiv(f.id, seq)) zeichnePanel();
+    }
+  });
+  let trackerLaeuft = false;
+  $("#an-tracker", el)?.addEventListener("click", async (e) => {
+    if (trackerLaeuft || trackerVorhanden()) return;
+    const btn = e.currentTarget;
+    trackerLaeuft = true;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    try {
+      const r = await sicher(() => api("/api/tracker", { aktion: "neu", ...AN.tracker }), "Im Tracker eingetragen (vorbereitet)");
       if (r) {
-        const s = await sicher(() => api("/api/analyse/fall/abschluss", { id: f.id, mappe: r.pfad }));
-        if (s) AN.fall = s.fall;
-        toast(`Bewerbungsmappe fertig (${r.seiten} Seiten, ${(r.groesse / 1048576).toFixed(1)} MB)`);
-        if (r.warnung) toast(r.warnung, true);
+        await ladeAlles();
+        aktualisiereSidebar();
+        if (anIstAktiv(f.id, seq)) zeichnePanel();
+      }
+    } finally {
+      trackerLaeuft = false;
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
       }
     }
-    zeichnePanel();
-  });
-  $("#an-tracker", el)?.addEventListener("click", async () => {
-    const r = await sicher(() => api("/api/tracker", { aktion: "neu", ...AN.tracker }), "Im Tracker eingetragen (vorbereitet)");
-    if (r) { await ladeTracker(); aktualisiereSidebar(); }
   });
   $("#an-stamm", el)?.addEventListener("click", async () => {
     if (!confirm("Den Master-Lebenslauf im Editor durch diese angepasste Version ersetzen? Der bisherige wird als lebenslauf.json.bak gesichert.")) return;
@@ -967,7 +1272,7 @@ function cvHtmlFuer(c, zoom = 1) {
 /* Vorschau = das echte PDF (Seitenränder und Umbrüche wie im Export). */
 async function pdfRahmen(rahmen, holen) {
   const nr = (AN.vorschauNr = (AN.vorschauNr || 0) + 1);
-  rahmen.innerHTML = `<div class="muted small" style="padding:24px">Vorschau wird erstellt …</div>`;
+  rahmen.innerHTML = `<div class="small" style="padding:24px;color:var(--paper-muted)">Vorschau wird erstellt …</div>`;
   let r;
   try { r = await holen(); } catch (e) {
     if (nr === AN.vorschauNr && rahmen.isConnected) rahmen.innerHTML = `<div class="hinweis">${ICON.bell}<div>${esc(e.message)}</div></div>`;
@@ -1011,22 +1316,21 @@ async function briefIframe(rahmen, f) {
 
 async function zeichneRechts() {
   const el = $("#an-rechts");
-  if (!el) return;
   const f = AN.fall;
+  if (!el || !f) return;
+  const seq = AN.fallRouteSeq;
   const s = AN.schritt;
   let art = "anzeige";
   if (s === 2) art = AN.vorschauCv ? "cv" : "anzeige";
-  else if (s === 3) art = "cv";
-  else if (s === 4) art = "brief";
-  else if (s === 5) art = AN.vorschauTab === "brief" ? "brief" : "cv";
-  if (art === "cv" && !(s === 2 ? AN.vorschauCv : f.cv)) art = "anzeige";
+  else if (s >= 3) art = AN.vorschauTab === "brief" ? "brief" : "cv";
   if (art === "brief" && !f.anschreiben) art = f.cv ? "cv" : "anzeige";
+  if (art === "cv" && !(s === 2 ? AN.vorschauCv : f.cv)) art = "anzeige";
 
   const titel = { anzeige: ["STELLENANZEIGE", f.titel], cv: ["LEBENSLAUF", s === 2 ? (AN.cvListe?.find((c) => c.id === AN.vorschauCv)?.name || "") : (AN.cvListe?.find((c) => c.id === f.cv_id)?.name || "Arbeitskopie")],
     brief: ["ANSCHREIBEN", f.firma || f.titel] }[art];
   el.innerHTML = `
     <div class="card an-r-kopf"><div class="an-r-titel"><span>${titel[0]}</span><b>${esc(titel[1])}</b></div>
-      ${s >= 3 && f.cv && f.anschreiben ? `<div class="segment"><button data-rt="cv" class="${art === "cv" ? "an" : ""}">Lebenslauf</button><button data-rt="brief" class="${art === "brief" ? "an" : ""}">Anschreiben</button></div>` : ""}</div>
+      ${s >= 3 && f.cv && f.anschreiben ? `<div class="segment"><button type="button" data-rt="cv" class="${art === "cv" ? "an" : ""}">Lebenslauf</button><button type="button" data-rt="brief" class="${art === "brief" ? "an" : ""}">Anschreiben</button></div>` : ""}</div>
     ${art === "anzeige" ? "" : `<div class="card an-r-leiste"><span class="muted small" id="an-seiten"></span></div>`}
     <div class="an-r-papier" id="an-papier"></div>`;
   $$("[data-rt]", el).forEach((b) => b.addEventListener("click", () => { AN.vorschauTab = b.dataset.rt; zeichneRechts(); }));
@@ -1035,7 +1339,11 @@ async function zeichneRechts() {
     papier.innerHTML = `<div class="an-anzeige">${f.text ? esc(f.text) : `<span class="muted">Der Anzeigentext ist noch nicht geladen.${f.link ? " Die Analyse versucht, die Seite direkt abzurufen." : ""}</span>`}</div>`;
   } else if (art === "cv") {
     let c = f.cv;
-    if (s === 2) { const x = await anCvHolen(AN.vorschauCv); c = x?.lebenslauf; }
+    if (s === 2) {
+      const x = await anCvHolen(AN.vorschauCv);
+      if (!anIstAktiv(f.id, seq) || !papier.isConnected) return;
+      c = x?.lebenslauf;
+    }
     if (!c) return;
     const rahmen = document.createElement("div");
     rahmen.className = "an-papier-rahmen";
@@ -1047,6 +1355,30 @@ async function zeichneRechts() {
     papier.append(rahmen);
     briefIframe(rahmen, f);
   }
+}
+
+if (!AN.navGuard) {
+  AN.navGuard = true;
+  document.addEventListener("click", async (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest("a[href^='#']");
+    if (!link || !anHatUngespeicherteAenderung()) return;
+    const zielHash = link.getAttribute("href");
+    if (!zielHash || zielHash === location.hash) return;
+    const aktuellId = AN.fall?.id;
+    const seq = AN.fallRouteSeq;
+    if (aktuellId && zielHash.startsWith(`#analyse?fall=${encodeURIComponent(aktuellId)}`)) return;
+    e.preventDefault();
+    const ok = await anFlushSpeichern();
+    if (!anIstAktiv(aktuellId, seq)) return;
+    if (ok) {
+      location.hash = zielHash;
+    } else {
+      AN.flushFehler = { hash: zielHash };
+      zeichneFall();
+      $("#an-flush-retry")?.focus({ preventScroll: true });
+    }
+  });
 }
 
 VIEWS.analyse = renderAnalyse;
