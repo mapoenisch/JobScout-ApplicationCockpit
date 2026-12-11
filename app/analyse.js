@@ -9,7 +9,7 @@ const AN = {
   vergleichWahl: new Set(), cvCache: {}, vorschauCv: "", vorschauTab: "cv",
   cvTab: "vorschlaege", busy: "", fehler: "", saveTimer: null, cvZoom: 1,
   mappeQuellen: null, unterlagenWahl: new Set(),
-  flushPromise: null, cvSavePromise: null, briefSavePromise: null,
+  flushPromise: null, cvSavePromise: null, briefSavePromise: null, fallRouteSeq: 0,
 };
 
 const AN_SCHRITTE = [
@@ -74,20 +74,30 @@ async function anFlushSpeichern() {
   }
 }
 
+function anIstAktiv(fallId, routeSeq = AN.fallRouteSeq) {
+  return AN.fall?.id === fallId
+    && routeSeq === state.routeSeq
+    && anQuery().fall === fallId
+    && (location.hash || "").startsWith("#analyse");
+}
+
 /* ================================================================
    EINSTIEG / ÜBERSICHT
    ================================================================ */
-async function renderAnalyse() {
+async function renderAnalyse(reqId = state.routeSeq) {
   await anFlushSpeichern();
+  if (reqId !== state.routeSeq) return;
   const q = anQuery();
-  if (q.fall) return renderFall(q.fall);
+  if (q.fall) return renderFall(q.fall, reqId);
   AN.fall = null;
+  AN.fallRouteSeq = 0;
   setHeader("Analyse", "Stellen verstehen, Lebenslauf anpassen, Anschreiben erstellen",
     `<button class="btn" id="an-text">${ICON.doc}Text einfügen</button>
      <button class="btn btn-primary" id="an-pdf">${AN_ICON.upload}Stellenanzeige hochladen</button>`);
   $("#an-pdf").addEventListener("click", () => anzeigeDialog("pdf"));
   $("#an-text").addEventListener("click", () => anzeigeDialog("text"));
   const res = await anLadeUebersicht();
+  if (reqId !== state.routeSeq) return;
   if (!res.ok) {
     $("#view").innerHTML = `<div class="card leer" role="alert">
       <b>Analysen konnten nicht geladen werden.</b><br>
@@ -313,12 +323,14 @@ async function stelleAnalysieren(job) {
 /* ================================================================
    FALL (Analyse-Ebene im Referenz-Layout)
    ================================================================ */
-async function renderFall(id) {
+async function renderFall(id, reqId = state.routeSeq) {
+  AN.fallRouteSeq = reqId;
   if (!AN.fall || AN.fall.id !== id) {
     AN.busy = ""; AN.fehler = ""; AN.vorschauCv = ""; AN.vorschauTab = "cv"; AN.cvDirty = false; AN.briefDirty = false;
     AN.vergleichWahl = new Set(); AN.unterlagenWahl = new Set();
     setHeader("Analyse", "Wird geladen …", `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
     const res = await anLadeFall(id);
+    if (reqId !== state.routeSeq) return;
     if (!res.ok) {
       $("#view").innerHTML = `<div class="card leer" role="alert">
         <b>Analyse konnte nicht geladen werden.</b><br>
@@ -335,6 +347,7 @@ async function renderFall(id) {
     AN.vergleichWahl = new Set(AN.fall.vergleich?.cv_ids || []);
   }
   await ladeCv();
+  if (reqId !== state.routeSeq) return;
   zeichneFall();
 }
 
@@ -368,13 +381,17 @@ function zeichneFall() {
       <div class="an-rechts" id="an-rechts"></div>
     </div>`;
   $("#an-titel").addEventListener("change", async (e) => {
+    const seq = AN.fallRouteSeq;
     const r = await sicher(() => api("/api/analyse/fall/text", { id: f.id, titel: e.target.value }));
-    if (r) AN.fall = r.fall;
+    if (r && anIstAktiv(f.id, seq) && !AN.cvDirty && !AN.briefDirty) AN.fall = r.fall;
   });
   $$("[data-schritt]").forEach((b) => b.addEventListener("click", async () => {
+    const seq = AN.fallRouteSeq;
     const i = +b.dataset.schritt;
+    if (!anIstAktiv(f.id, seq)) return;
     if (!schrittFrei(i)) { toast("Dieser Schritt wird nach den vorherigen frei", true); return; }
     if (!(await anFlushSpeichern())) return;
+    if (!anIstAktiv(f.id, seq)) return;
     gehZu(i);
   }));
   zeichnePanel();
@@ -718,31 +735,38 @@ function vLebenslauf(el, f) {
     () => api("/api/analyse/fall/cv_waehlen", { id: f.id, cv_id: b.dataset.nimm }))));
   $("#an-zum-vergleich", el)?.addEventListener("click", () => gehZu(2));
   $$("[data-cvtab]", el).forEach((b) => b.addEventListener("click", async () => {
-    if (!(await cvJetztSpeichern())) return;
+    const seq = AN.fallRouteSeq;
+    if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     AN.cvTab = b.dataset.cvtab;
     zeichnePanel();
   }));
   $("#an-weiter", el)?.addEventListener("click", async () => {
-    if (await cvJetztSpeichern()) gehZu(4);
+    const seq = AN.fallRouteSeq;
+    if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
+    gehZu(4);
   });
   $("#an-vorschlaege", el)?.addEventListener("click", async () => {
-    if (!(await cvJetztSpeichern())) return;
+    const seq = AN.fallRouteSeq;
+    if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     if (f.vorschlaege?.some((x) => x.status !== "offen") && !confirm("Neue Vorschläge ersetzen die bisherige Liste (bereits angenommene Änderungen bleiben im Lebenslauf). Fortfahren?")) return;
     lauf("Claude prüft den Lebenslauf gegen die Stelle … ca. 30–90 Sekunden.", () => api("/api/analyse/fall/vorschlaege", { id: f.id }));
   });
   const entscheide = async (id, ent) => {
-    if (!(await cvJetztSpeichern())) return;
+    const seq = AN.fallRouteSeq;
+    if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     const r = await sicher(() => api("/api/analyse/fall/vorschlag", { id: f.id, vorschlag: id, entscheidung: ent }));
-    if (r) { AN.fall = r.fall; zeichnePanel(); zeichneRechts(); }
+    if (r && anIstAktiv(f.id, seq)) { AN.fall = r.fall; zeichnePanel(); zeichneRechts(); }
   };
   $$("[data-ent]", el).forEach((b) => b.addEventListener("click", () => entscheide(b.dataset.v, b.dataset.ent)));
   $("#an-alle-an", el)?.addEventListener("click", async () => {
+    const seq = AN.fallRouteSeq;
     for (const x of AN.fall.vorschlaege.filter((v) => v.status === "offen")) {
+      if (!anIstAktiv(f.id, seq)) return;
       const r = await sicher(() => api("/api/analyse/fall/vorschlag", { id: f.id, vorschlag: x.id, entscheidung: "annehmen" }));
-      if (!r) break;
+      if (!r || !anIstAktiv(f.id, seq)) break;
       AN.fall = r.fall;
     }
-    zeichnePanel(); zeichneRechts();
+    if (anIstAktiv(f.id, seq)) { zeichnePanel(); zeichneRechts(); }
   });
 
   // Manueller Editor
@@ -842,7 +866,11 @@ function vAnschreiben(el, f) {
     clearTimeout(AN.rechtsTimer);
     AN.rechtsTimer = setTimeout(zeichneRechts, 900);
   });
-  $("#an-weiter", el)?.addEventListener("click", async () => { if (await briefSpeichern()) gehZu(5); });
+  $("#an-weiter", el)?.addEventListener("click", async () => {
+    const seq = AN.fallRouteSeq;
+    if (!anIstAktiv(f.id, seq) || !(await briefSpeichern()) || !anIstAktiv(f.id, seq)) return;
+    gehZu(5);
+  });
 }
 
 /* ---------- 6. Abschluss ---------- */

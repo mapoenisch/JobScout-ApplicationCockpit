@@ -350,7 +350,7 @@ async function route(navigation = false) {
     state.stellenRoute = "";
     state.nurAuswahl = false;
   }
-  await VIEWS[routeView]();
+  await VIEWS[routeView](reqId);
   if (reqId !== state.routeSeq) return;
   aktualisiereTaskUI("scout");
   aktualisiereTaskUI("radar");
