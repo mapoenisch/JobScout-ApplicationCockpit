@@ -254,10 +254,12 @@ function aktualisiereSidebar() {
   const s = state.status;
   const topAnzahl = gefilterteJobs(TOP_STELLEN_FILTER).length;
   const badgeNeu = $("#badge-neu");
-  badgeNeu.textContent = topAnzahl || "";
-  if (topAnzahl) badgeNeu.title = `${topAnzahl} Top-Stellen (neu, Score ≥ 50, nicht im Tracker)`;
+  badgeNeu.textContent = topAnzahl ? `${topAnzahl} Top` : "";
+  if (topAnzahl) badgeNeu.title = `${topAnzahl} offene Top-Stellen (neu, Score ≥ 50)`;
   else badgeNeu.removeAttribute("title");
-  $("#badge-faellig").textContent = s.faellig.length || "";
+  const faelligAnzahl = s.faellig.length;
+  const badgeFaellig = $("#badge-faellig");
+  badgeFaellig.textContent = faelligAnzahl ? `${faelligAnzahl} fällig` : "";
   aktualisiereTaskUI("scout");
   aktualisiereTaskUI("radar");
 }
@@ -447,28 +449,28 @@ function renderDashboard() {
   $("#view").innerHTML = `
     ${s.faellig.length ? `
       <div class="hinweis">${ICON.bell}
-        <div><b>Follow-up fällig:</b> ${faelligeLinks} – noch keine Rückmeldung</div>
+        <div><b>Wiedervorlage fällig:</b> ${faelligeLinks} – noch keine Rückmeldung</div>
         <a class="btn btn-sm" href="#pipeline?faellig=1" style="margin-left:auto">Fällige öffnen</a>
       </div>` : ""}
 
     <div class="zaehler">
       <div><small>Neue Stellen</small><b>${s.jobs_neu}</b><span>alle neuen seit letztem Lauf</span></div>
-      <div><small>Score ≥ 50 (gesamt)</small><b>${s.jobs_top}</b><span><a href="${TOP_STELLEN_ROUTE}">${top.length} Top-Stellen (neu &amp; offen)</a></span></div>
+      <div><small>Score ≥ 50 (gesamt)</small><b>${s.jobs_top}</b><span>davon ${top.length} neu &amp; noch offen</span></div>
       <div><small>Laufende Bewerbungen</small><b>${aktiv.length}</b><span>${aeltester != null ? `älteste seit ${aeltester} ${aeltester === 1 ? "Tag" : "Tagen"}` : "noch keine abgeschickt"}</span></div>
       <div><small>Interviews</small><b>${s.pipeline.interview || 0}</b><span>${s.pipeline.angebot ? `${s.pipeline.angebot} Angebot` : "keins geplant"}</span></div>
     </div>
 
     <div class="grid grid-karte">
-      <div class="card karte-stempel">${stempelkarteInhaltHtml()}</div>
       <div class="card karte-top">
         <div class="card-head"><h2>Top-Stellen</h2><span class="spacer"></span>
-          <a href="${TOP_STELLEN_ROUTE}" class="small">Alle ${top.length}</a></div>
+          <a href="#stellen" class="small">Alle ${s.jobs_gesamt} Stellen →</a></div>
         <div class="auswahl-vorschau" id="dash-auswahl" ${state.auswahl.size ? "" : "hidden"}>${dashAuswahlHtml()}</div>
         <div class="job-vorschau">
           ${top.length ? top.slice(0, 6).map(jobZeileKompakt).join("") :
             `<div class="leer">Keine neuen Stellen mit Score ab 50. Starte eine neue Suche oder sieh dir alle Stellen an.</div>`}
         </div>
       </div>
+      <div class="card karte-stempel">${stempelkarteInhaltHtml()}</div>
       <div class="card karte-schnell">
         <div class="card-head"><h2>Schnellstart</h2></div>
         <div class="schnell">
@@ -735,13 +737,13 @@ function jobZeile(j) {
       <div class="gruende-wrap" id="gruende-${j.id}" ${offen ? "" : "hidden"}>
         <ul class="gruende">${j.gruende.map((g) =>
           `<li class="${/\(\+/.test(g) ? "plus" : /\(-/.test(g) ? "minus" : ""}">${esc(g)}</li>`).join("")}</ul>
-        <div class="gruende-hinweis muted small">Score 0–100 (ab 50 Top-Stelle) · <a href="#einstellungen">Gewichte anpassen</a></div>
+        <div class="gruende-hinweis muted small">Score 0–100 (ab 50 Top-Stelle) · <a href="#einstellungen?tab=scoring">Gewichte anpassen</a></div>
       </div>
     </div>
     <div class="job-aktionen">
-      ${j.gruende.length ? `<button class="btn btn-sm" data-gruende="${j.id}" aria-expanded="${offen}" aria-controls="gruende-${j.id}">Warum?</button>` : ""}
-      <button class="btn btn-sm btn-soft" data-analyse="${j.id}">Analysieren</button>
-      <a class="btn btn-sm" href="${safeUrl(j.link)}" target="_blank" rel="noopener">${ICON.ext}Anzeige</a>
+      ${j.gruende.length ? `<button class="btn btn-sm" data-gruende="${j.id}" aria-expanded="${offen}" aria-controls="gruende-${j.id}" aria-label="Score-Gründe für ${esc(j.titel)} bei ${esc(j.firma)}">Warum?</button>` : ""}
+      <button class="btn btn-sm btn-soft" data-analyse="${j.id}" aria-label="Stelle analysieren: ${esc(j.titel)} bei ${esc(j.firma)}">Analysieren</button>
+      <a class="btn btn-sm" href="${safeUrl(j.link)}" target="_blank" rel="noopener" aria-label="Original-Anzeige öffnen: ${esc(j.titel)} bei ${esc(j.firma)}">${ICON.ext}Anzeige</a>
     </div>
   </div>`;
 }
@@ -939,8 +941,11 @@ function bewerbungStarten() {
   dialog(`
     <div class="dialog-body">
       <h2>Bewerbungsunterlagen erstellen</h2>
-      <p class="muted" style="margin:0"><b>Verwendete Daten:</b> Die ${stellen.length} ausgewählte${stellen.length > 1 ? "n" : ""} Stelle${stellen.length > 1 ? "n" : ""} (Titel, Firma, Ort, Link), dein gepflegtes Profil (<code>profil.json</code>), dein Lebenslauf (<code>lebenslauf.json</code>), deine Bewerbungs-Einstellungen (<code>einstellungen.json</code>) sowie bestehende Einträge in <code>bewerbungen_tracker.csv</code>.</p>
-      <p class="muted" style="margin:0"><b>Mögliche Änderungen:</b> Claude Code legt pro Firma Word-Dateien in <code>bewerbungen/</code> an und ergänzt <code>bewerbungen_tracker.csv</code>. Bei erfolgreichem Start im Terminal wird diese Auswahl im Cockpit geleert.</p>
+      <p class="muted" style="margin:0"><b>Was passiert:</b> Claude Code erstellt für ${stellen.length > 1 ? `die ${stellen.length} gewählten Stellen` : "die gewählte Stelle"} passende Lebenslauf- und Anschreiben-Entwürfe anhand deines Profils und trägt sie als vorbereitet in die Pipeline ein.</p>
+      <p class="muted" style="margin:0">Nach erfolgreichem Start im Terminal wird deine Stellenauswahl im Cockpit geleert.</p>
+      <details class="muted small"><summary style="cursor:pointer">Verwendete Dateien im Projektordner</summary>
+        <p style="margin:6px 0 0">Liest Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>), Vorgaben (<code>einstellungen.json</code>) und Tracker (<code>bewerbungen_tracker.csv</code>); schreibt Word-Dateien in <code>bewerbungen/</code> und ergänzt den Tracker.</p>
+      </details>
       <div class="liste">${stellen.map((j) => `<div class="zeile"><div class="score ${scoreKlasse(j.score)}">${j.score}</div>
         <div class="zeile-main"><div class="zeile-titel">${esc(j.titel)}</div><div class="zeile-meta">${esc(j.firma)} · ${esc(j.ort)}</div></div></div>`).join("")}</div>
       <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
@@ -963,13 +968,13 @@ function workflowStarten(name) {
   const texte = {
     bewerbung_komplett: {
       titel: "Bewerbungs-Workflow im Terminal starten",
-      uebergabe: "Offene Wiedervorlagen aus <code>bewerbungen_tracker.csv</code>, neue Top-Stellen (ab Score 50 bzw. laut deinen Einstellungen) aus <code>jobs_ranked.csv</code> sowie dein Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>) und Bewerbungs-Einstellungen (<code>einstellungen.json</code>).",
-      ablage: "Lebenslauf und Anschreiben werden in <code>bewerbungen/</code> gespeichert und in <code>bewerbungen_tracker.csv</code> (Pipeline) eingetragen.",
+      was: "Prüft offene Wiedervorlagen sowie neue Top-Stellen, schlägt eine Kurzliste vor und legt für deine Auswahl Anschreiben, Lebensläufe und vorbereitete Pipeline-Einträge an.",
+      dateien: "Liest Tracker (<code>bewerbungen_tracker.csv</code>), Top-Stellen (<code>jobs_ranked.csv</code>), Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>) und Vorgaben (<code>einstellungen.json</code>); speichert in <code>bewerbungen/</code>.",
     },
     skill_gap: {
       titel: "Skill-Gap-Analyse & Kurssuche im Terminal starten",
-      uebergabe: "Alle gesammelten Stellen aus <code>jobs_ranked.csv</code> sowie dein Profil und deine Skill-Einstellungen (<code>einstellungen.json</code>).",
-      ablage: "Die Auswertung aktualisiert das Skill-Radar und schreibt Kursempfehlungen für die Top-3-Lücken als Markdown-Datei (<code>kurs_empfehlungen_JJJJ-MM.md</code>) ins Projektverzeichnis.",
+      was: "Wertet die Marktanforderungen gegen dein Profil aus, aktualisiert das Skill-Radar und sucht passende Kursempfehlungen für deine drei größten Lücken.",
+      dateien: "Liest <code>jobs_ranked.csv</code>, <code>profil.json</code> und <code>einstellungen.json</code>; schreibt das aktuelle Radar sowie <code>kurs_empfehlungen_JJJJ-MM.md</code> ins Projektverzeichnis.",
     },
   };
   const info = texte[name];
@@ -980,8 +985,10 @@ function workflowStarten(name) {
   dialog(`
     <div class="dialog-body">
       <h2>${info.titel}</h2>
-      <p class="muted" style="margin:0"><b>Verwendete Daten:</b> ${info.uebergabe}</p>
-      <p class="muted" style="margin:0"><b>Mögliche Änderungen:</b> ${info.ablage}</p>
+      <p class="muted" style="margin:0"><b>Was passiert:</b> ${info.was}</p>
+      <details class="muted small"><summary style="cursor:pointer">Verwendete Dateien im Projektordner</summary>
+        <p style="margin:6px 0 0">${info.dateien}</p>
+      </details>
       <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
     </div>
     <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
@@ -1015,7 +1022,7 @@ function followupBeschreibung(r) {
   if (r.Status === "follow-up") {
     if (!d) return "Nachgefasst (Kontaktdatum noch offen)";
     if (d === isoDatum()) return `Heute nachgefasst (${kurzDatum(d)})`;
-    return d < isoDatum() ? `Nachgefasst: ${kurzDatum(d)}` : `Follow-up geplant: ${kurzDatum(d)}`;
+    return d < isoDatum() ? `Nachgefasst: ${kurzDatum(d)}` : `Nächster Kontakt geplant: ${kurzDatum(d)}`;
   }
   if (!d) return "";
   return `Wiedervorlage: ${kurzDatum(d)}`;
@@ -1117,22 +1124,25 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
   const spalten = statuswerte.includes(filter) ? [filter] : statuswerte;
   const primaerStatus = statuswerte.filter((st) => PIPE_PRIMAER.includes(st));
   const weitereStatus = statuswerte.filter((st) => !PIPE_PRIMAER.includes(st));
-  const weitereAktiv = weitereStatus.includes(filter);
+  const kompakt = window.matchMedia("(max-width: 640px)").matches;
+  const gezeigteStatusBtns = kompakt ? [] : primaerStatus;
+  const auswahlStatusListe = kompakt ? statuswerte : weitereStatus;
+  const auswahlAktiv = auswahlStatusListe.includes(filter);
 
   $("#view").innerHTML = `
-    ${faellig.length ? `<div class="hinweis">${ICON.bell}<div><b>Follow-up fällig bei ${faellig.length} Bewerbung${faellig.length > 1 ? "en" : ""}.</b>
+    ${faellig.length ? `<div class="hinweis">${ICON.bell}<div><b>Wiedervorlage fällig bei ${faellig.length} Bewerbung${faellig.length > 1 ? "en" : ""}.</b>
       Nachfassen und mit „Nachgefasst“ festhalten – oder Wiedervorlage unter „Bearbeiten“ verschieben.</div></div>` : ""}
     <div class="pipe-toolbar">
       <div class="pipe-filter" role="group" aria-label="Statusfilter">
         <button type="button" class="btn btn-sm ${filter === "alle" ? "btn-primary" : ""}" data-pipe-filter="alle" aria-pressed="${filter === "alle"}">Alle (${state.tracker.length})</button>
         ${faellig.length ? `<button type="button" class="btn btn-sm ${filter === "faellig" ? "btn-primary" : ""}" data-pipe-filter="faellig" aria-pressed="${filter === "faellig"}">Fällig (${faellig.length})</button>` : ""}
-        ${primaerStatus.map((st) => {
+        ${gezeigteStatusBtns.map((st) => {
           const cnt = state.tracker.filter((r) => r.Status === st).length;
           return `<button type="button" class="btn btn-sm ${filter === st ? "btn-primary" : ""}" data-pipe-filter="${st}" aria-pressed="${filter === st}">${esc(pipelineStatusLabel(st))} (${cnt})</button>`;
         }).join("")}
-        ${weitereStatus.length ? `<select id="pipe-weitere-status" class="pipe-weitere${weitereAktiv ? " aktiv" : ""}" aria-label="Weitere Status">
-          <option value="">Weitere Status …</option>
-          ${weitereStatus.map((st) => {
+        ${auswahlStatusListe.length ? `<select id="pipe-weitere-status" class="pipe-weitere${auswahlAktiv ? " aktiv" : ""}" aria-label="${kompakt ? "Nach Status filtern" : "Weitere Status"}">
+          <option value="">${kompakt ? "Status …" : "Weitere Status …"}</option>
+          ${auswahlStatusListe.map((st) => {
             const cnt = state.tracker.filter((r) => r.Status === st).length;
             return `<option value="${st}" ${filter === st ? "selected" : ""}>${esc(pipelineStatusLabel(st))} (${cnt})</option>`;
           }).join("")}
@@ -1241,7 +1251,7 @@ function karte(r) {
   const fu = followupBeschreibung(r);
   const istMarkiert = state.pipelineMarkiert === r.id;
   const markiert = istMarkiert ? " markiert" : "";
-  const labelAttr = istMarkiert ? ` tabindex="-1" role="region" aria-label="Bewerbung: ${esc(r.Firma)}${r.Position ? ` – ${esc(r.Position)}` : ""}${r.faellig ? " (Follow-up fällig)" : ""}"` : "";
+  const labelAttr = istMarkiert ? ` tabindex="-1" role="region" aria-label="Bewerbung: ${esc(r.Firma)}${r.Position ? ` – ${esc(r.Position)}` : ""}${r.faellig ? " (Wiedervorlage fällig)" : ""}"` : "";
   return `<div class="karte ${r.faellig ? "faellig" : ""}${markiert}" draggable="true" data-id="${r.id}"${labelAttr}>
     <div class="karte-firma">${esc(r.Firma)}</div>
     <div class="karte-pos">${esc(r.Position)}</div>
@@ -1249,7 +1259,7 @@ function karte(r) {
       <span title="Erstellt am ${fmtDatum(r["Erstellt am"])}">Erstellt: ${kurzDatum(r["Erstellt am"]) || "–"}</span>
       ${r["Beworben am"] ? `<span title="Beworben am ${fmtDatum(r["Beworben am"])}">Beworben: ${kurzDatum(r["Beworben am"])} (${tage} T.)</span>` : ""}
       ${fu ? `<span>${fu}</span>` : ""}
-      ${r.faellig ? '<span class="chip warn" style="justify-self:start;margin-top:4px">Follow-up fällig</span>' : ""}
+      ${r.faellig ? '<span class="chip warn" style="justify-self:start;margin-top:4px">Wiedervorlage fällig</span>' : ""}
       ${r.Notizen ? `<span class="notiz" style="margin-top:4px">${esc(r.Notizen)}</span>` : ""}
     </div>
     <div class="karte-aktionen">${karteAktionenHtml(r)}</div>
@@ -1261,7 +1271,7 @@ function pipelineZeile(r) {
   const fu = followupBeschreibung(r);
   const istMarkiert = state.pipelineMarkiert === r.id;
   const markiert = istMarkiert ? " markiert" : "";
-  const labelAttr = istMarkiert ? ` tabindex="-1" role="region" aria-label="Bewerbung: ${esc(r.Firma)}${r.Position ? ` – ${esc(r.Position)}` : ""}${r.faellig ? " (Follow-up fällig)" : ""}"` : "";
+  const labelAttr = istMarkiert ? ` tabindex="-1" role="region" aria-label="Bewerbung: ${esc(r.Firma)}${r.Position ? ` – ${esc(r.Position)}` : ""}${r.faellig ? " (Wiedervorlage fällig)" : ""}"` : "";
   return `<div class="zeile pipe-zeile ${r.faellig ? "faellig" : ""}${markiert}" data-id="${r.id}"${labelAttr}>
     <div class="zeile-main">
       <div class="zeile-titel"><span>${esc(r.Firma)}</span>${r.Position ? `<span class="pipe-titel-sep"> – </span><span class="pipe-titel-pos">${esc(r.Position)}</span>` : ""}</div>
@@ -1270,7 +1280,7 @@ function pipelineZeile(r) {
         <span>Erstellt ${fmtDatum(r["Erstellt am"])}</span>
         ${r["Beworben am"] ? `<span>Beworben ${fmtDatum(r["Beworben am"])} (vor ${tage} T.)</span>` : ""}
         ${fu ? `<span>${fu}</span>` : ""}
-        ${r.faellig ? '<span class="chip warn">Follow-up fällig</span>' : ""}
+        ${r.faellig ? '<span class="chip warn">Wiedervorlage fällig</span>' : ""}
         ${r.Notizen ? `<span>${esc(r.Notizen)}</span>` : ""}
       </div>
     </div>
@@ -1835,10 +1845,14 @@ window.addEventListener("hashchange", () => {
 for (const mq of ["(max-width: 640px)", "(max-width: 1150px)"]) {
   window.matchMedia(mq).addEventListener("change", () => {
     const karte = $(".karte-stempel");
-    if (!karte) return;
-    const aktivHref = document.activeElement?.closest(".karte-stempel a")?.getAttribute("href");
-    karte.innerHTML = stempelkarteInhaltHtml();
-    if (aktivHref) $(`.karte-stempel a[href="${aktivHref}"]`)?.focus({ preventScroll: true });
+    if (karte) {
+      const aktivHref = document.activeElement?.closest(".karte-stempel a")?.getAttribute("href");
+      karte.innerHTML = stempelkarteInhaltHtml();
+      if (aktivHref) $(`.karte-stempel a[href="${aktivHref}"]`)?.focus({ preventScroll: true });
+    }
+    if (mq === "(max-width: 640px)" && $(".pipe-toolbar")) {
+      renderPipeline({ fokus: false, sprung: false });
+    }
   });
 }
 window.matchMedia("(max-width: 820px)").addEventListener("change", (e) => {

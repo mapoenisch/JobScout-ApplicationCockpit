@@ -313,7 +313,7 @@ Ruhig und eindeutig, mit leichtem Drücken (scale .98).
 
 ### Navigation
 - **Style:** Tannengrüne Leiste, Gruppen „Übersicht“, „Bewerben“, „Weiterentwickeln“ mit 12px-Gruppentiteln in Normalschreibung.
-- **Einträge:** 36px hoch, 8px Ecken, 16px-Linien-Icons. Hover und aktiv füllen `leiste-flaeche`, aktiv trägt rechts einen 6px-Punkt in Druckrot (oder die Mono-Zahl, wenn ein Zähler gesetzt ist).
+- **Einträge:** 36px hoch, 8px Ecken, 16px-Linien-Icons. Hover und aktiv füllen `leiste-flaeche`, aktiv trägt zusätzlich links einen 3px-Streifen und rechts einen 6px-Punkt in Druckrot (oder die Mono-Zahl, wenn ein Zähler gesetzt ist).
 - **Fuß:** Status des letzten Laufs mit Statuspunkt, darunter der Suchknopf.
 - **Mobil:** unter 820px ausfahrend über den Inhalt, ausgelöst durch einen 44px-Menüknopf.
 

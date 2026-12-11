@@ -95,6 +95,8 @@ async function setzeZurueck() {
 
 /* ---------- Seite ---------- */
 async function renderEinstellungen() {
+  const qTab = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
+  if (EINST_TABS.some(([id]) => id === qTab)) EINST.tab = qTab;
   setHeader("Einstellungen", "Jobrollen, Keywords, Scoring und Bewerbungsvorgaben",
     `<span class="ungespeichert" id="einst-status" hidden>Ungespeicherte Änderungen</span>
      <button class="btn" id="einst-reset">Standard wiederherstellen</button>
@@ -122,6 +124,7 @@ async function renderEinstellungen() {
   const tabs = $$(".tab");
   const aktiviereTab = (id, fokus = false) => {
     EINST.tab = id;
+    history.replaceState(null, "", `#einstellungen${id === "suchprofil" ? "" : `?tab=${id}`}`);
     renderEinstellungen().then(() => {
       if (fokus) $(`#einst-tab-${id}`)?.focus();
     });

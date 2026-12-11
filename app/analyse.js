@@ -12,6 +12,7 @@ const AN = {
   flushPromise: null, stelleSavePromise: null, cvSavePromise: null, briefSavePromise: null,
   stelleDirty: false, stelleBasis: null, cvDirty: false, briefDirty: false,
   fallRouteSeq: 0, entwuerfe: new Map(), erzwungenHash: null,
+  saveFehler: false, restoredDraft: false,
   laufendeAktionen: new Map(), veraltetFaelle: new Set(),
 };
 
@@ -230,9 +231,12 @@ function zeichneFallListe() {
       <div style="margin-top:14px"><a class="btn btn-soft" href="#stellen">Zu den Stellen</a></div>
     </div>`;
   $$("[data-fall-loeschen]").forEach((b) => b.addEventListener("click", async () => {
+    const seq = state.routeSeq;
     if (!confirm("Diese Analyse samt Lebenslauf-Anpassung und Anschreiben löschen?")) return;
     if (await sicher(() => api("/api/analyse/fall/loeschen", { id: b.dataset.fallLoeschen }), "Analyse gelöscht")) {
-      await anLadeUebersicht();
+      if (seq !== state.routeSeq || !(location.hash || "").startsWith("#analyse") || anQuery().fall) return;
+      const res = await anLadeUebersicht();
+      if (!res.ok || seq !== state.routeSeq || !(location.hash || "").startsWith("#analyse") || anQuery().fall) return;
       zeichneUebersicht();
     }
   }));
@@ -262,18 +266,25 @@ function zeichneCvBibliothek() {
   drop.addEventListener("dragleave", () => drop.classList.remove("aktiv"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("aktiv"); cvHochladen([...e.dataTransfer.files]); });
   $("#an-cv-master").addEventListener("click", async () => {
+    const seq = state.routeSeq;
     const r = await sicher(() => api("/api/analyse/cv/hinzufuegen", { master: true, name: "Master-Lebenslauf" }), "Master-Lebenslauf übernommen");
-    if (r) { await anLadeUebersicht(); zeichneUebersicht(); }
+    if (r) {
+      if (seq !== state.routeSeq || !(location.hash || "").startsWith("#analyse") || anQuery().fall) return;
+      const res = await anLadeUebersicht();
+      if (res.ok && seq === state.routeSeq && (location.hash || "").startsWith("#analyse") && !anQuery().fall) zeichneUebersicht();
+    }
   });
   $$("[data-cv-ansehen]").forEach((b) => b.addEventListener("click", () => cvAnsehen(b.dataset.cvAnsehen)));
   $$("[data-cv-name]").forEach((b) => b.addEventListener("click", () => cvUmbenennen(b.dataset.cvName)));
   $$("[data-cv-loeschen]").forEach((b) => b.addEventListener("click", async () => {
+    const seq = state.routeSeq;
     const c = u.cvs.find((x) => x.id === b.dataset.cvLoeschen);
     if (!confirm(`„${c.name}“ aus der Bibliothek löschen?`)) return;
     if (await sicher(() => api("/api/analyse/cv/loeschen", { id: c.id }), "Lebenslauf gelöscht")) {
       delete AN.cvCache[c.id];
-      await anLadeUebersicht();
-      zeichneUebersicht();
+      if (seq !== state.routeSeq || !(location.hash || "").startsWith("#analyse") || anQuery().fall) return;
+      const res = await anLadeUebersicht();
+      if (res.ok && seq === state.routeSeq && (location.hash || "").startsWith("#analyse") && !anQuery().fall) zeichneUebersicht();
     }
   }));
 }
@@ -292,6 +303,7 @@ function cvKarte(c) {
 }
 
 async function cvHochladen(dateien) {
+  const seq = state.routeSeq;
   const pdfs = dateien.filter((f) => /\.(pdf|docx?|md|txt|png|jpe?g)$/i.test(f.name));
   if (!pdfs.length) { toast("Bitte PDF, Word, Markdown oder Bilder wählen", true); return; }
   const status = $("#an-cv-status");
@@ -299,7 +311,9 @@ async function cvHochladen(dateien) {
   if (pdfs.length > frei) toast(`Nur noch ${frei} Platz – die übrigen Dateien werden übersprungen`, true);
   let ok = 0;
   for (const f of pdfs.slice(0, frei)) {
-    status.innerHTML = `<div class="hinweis info"><span class="an-spin"></span><div>Claude liest „${esc(f.name)}“ … das dauert meist 30–90 Sekunden.</div></div>`;
+    if (status?.isConnected) {
+      status.innerHTML = `<div class="hinweis info"><span class="an-spin"></span><div>Claude liest „${esc(f.name)}“ … das dauert meist 30–90 Sekunden.</div></div>`;
+    }
     try {
       await api("/api/analyse/cv/hinzufuegen", { name: f.name, b64: await alsBase64(f) });
       ok++;
@@ -308,8 +322,9 @@ async function cvHochladen(dateien) {
     }
   }
   if (ok) toast(`${ok} Lebenslauf${ok > 1 ? "/Lebensläufe" : ""} hinzugefügt`);
-  await anLadeUebersicht();
-  zeichneUebersicht();
+  if (seq !== state.routeSeq || !(location.hash || "").startsWith("#analyse") || anQuery().fall) return;
+  const res = await anLadeUebersicht();
+  if (res.ok && seq === state.routeSeq && (location.hash || "").startsWith("#analyse") && !anQuery().fall) zeichneUebersicht();
 }
 
 async function anCvHolen(id) {
@@ -409,7 +424,7 @@ async function renderFall(id, reqId = state.routeSeq, opts = {}) {
     AN.veraltetFaelle.delete(id);
     AN.fall = null;
     AN.tracker = null;
-    AN.busy = laufendText; AN.fehler = ""; AN.flushFehler = null; AN.vorschauCv = ""; AN.vorschauTab = "cv";
+    AN.busy = laufendText; AN.fehler = ""; AN.flushFehler = null; AN.saveFehler = false; AN.restoredDraft = false; AN.vorschauCv = ""; AN.vorschauTab = "cv";
     AN.stelleDirty = false; AN.stelleBasis = null; AN.cvDirty = false; AN.briefDirty = false;
     AN.vergleichWahl = new Set(); AN.unterlagenWahl = new Set();
     setHeader("Analyse", "Wird geladen …", `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
@@ -440,24 +455,29 @@ async function renderFall(id, reqId = state.routeSeq, opts = {}) {
     AN.vergleichWahl = new Set(AN.fall.vergleich?.cv_ids || []);
     const entwurf = entwurfLaden(id);
     if (entwurf) {
+      let hatWiederherstellung = false;
       if (entwurf.stelle) {
         AN.fall.firma = entwurf.stelle.firma ?? AN.fall.firma;
         AN.fall.text = entwurf.stelle.text ?? AN.fall.text;
         AN.stelleDirty = true;
         AN.schritt = 0;
+        hatWiederherstellung = true;
       }
       if (entwurf.cv && AN.fall.cv) {
         AN.fall.cv = entwurf.cv;
         AN.cvDirty = true;
         AN.cvTab = "manuell";
         AN.schritt = 3;
+        hatWiederherstellung = true;
       }
       if (entwurf.anschreiben !== undefined && AN.fall.anschreiben) {
         AN.fall.anschreiben.text = entwurf.anschreiben;
         AN.briefDirty = true;
         AN.schritt = 4;
         AN.vorschauTab = "brief";
+        hatWiederherstellung = true;
       }
+      if (hatWiederherstellung) AN.restoredDraft = true;
     }
   }
   await ladeCv();
@@ -476,11 +496,12 @@ function schrittFrei(i) {
 }
 
 function entwurfBannerHtml(f) {
+  if (!f) return "";
   const hat = entwurfLaden(f.id);
-  if (!hat && !AN.flushFehler) return "";
-  const meldung = AN.flushFehler
-    ? "Speichern fehlgeschlagen – dein ungesicherter Entwurf bleibt lokal erhalten."
-    : "Lokaler Entwurf aktiv – noch nicht auf dem Server gespeichert.";
+  if (!AN.flushFehler && !AN.saveFehler && !(AN.restoredDraft && hat)) return "";
+  const meldung = (AN.flushFehler || AN.saveFehler)
+    ? "Speichern fehlgeschlagen – dein ungesicherter Entwurf bleibt lokal im Browser erhalten."
+    : "Lokaler Entwurf wiederhergestellt – noch nicht auf dem Server gespeichert.";
   return `<div class="hinweis bad" id="an-flush-warnung" role="alert">
     ${ICON.bell}
     <div style="flex:1 1 220px"><b>${meldung}</b></div>
@@ -490,6 +511,57 @@ function entwurfBannerHtml(f) {
       <button type="button" class="btn btn-sm" id="an-flush-verwerfen">Verwerfen</button>
     </div>
   </div>`;
+}
+
+function aktualisiereEntwurfBanner() {
+  const slot = $("#an-entwurf-slot");
+  const f = AN.fall;
+  if (!slot || !f) return;
+  const seq = AN.fallRouteSeq;
+  slot.innerHTML = entwurfBannerHtml(f);
+  $("#an-flush-retry", slot)?.addEventListener("click", async () => {
+    const ok = await anFlushSpeichern();
+    if (!anIstAktiv(f.id, seq)) return;
+    if (ok) {
+      AN.flushFehler = null; AN.saveFehler = false; AN.restoredDraft = false;
+      toast("Entwurf gespeichert");
+      zeichneFall();
+    } else {
+      aktualisiereEntwurfBanner();
+    }
+  });
+  $("#an-flush-trotzdem", slot)?.addEventListener("click", () => {
+    const ziel = AN.flushFehler?.hash;
+    AN.flushFehler = null;
+    if (ziel) {
+      clearTimeout(AN.saveTimer);
+      entwurfSchnappschuss(f);
+      AN.fall = null;
+      AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false;
+      AN.saveFehler = false; AN.restoredDraft = false;
+      location.hash = ziel;
+    }
+  });
+  $("#an-flush-verwerfen", slot)?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    clearTimeout(AN.saveTimer);
+    clearTimeout(AN.rechtsTimer);
+    const res = await anLadeFall(f.id);
+    if (!anIstAktiv(f.id, seq)) return;
+    if (!res.ok) {
+      btn.disabled = false;
+      toast(res.fehler || "Serverstand konnte nicht geladen werden – lokaler Entwurf bleibt erhalten", true);
+      return;
+    }
+    entwurfLoeschen(f.id, null);
+    AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false;
+    AN.flushFehler = null; AN.saveFehler = false; AN.restoredDraft = false;
+    AN.fall = res.data.fall; AN.tracker = res.data.tracker; AN.cvListe = res.data.cvs;
+    AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
+    zeichneFall();
+    toast("Serverstand wiederhergestellt");
+  });
 }
 
 function zeichneFall({ fokusSchritt = null } = {}) {
@@ -512,44 +584,12 @@ function zeichneFall({ fokusSchritt = null } = {}) {
           const frei = schrittFrei(i);
           return `<button type="button" class="an-schritt ${aktiv ? "aktiv" : ""} ${frei ? "" : "gesperrt"}" data-schritt="${i}"${aktiv ? ' aria-current="step"' : ""}${frei ? "" : ' aria-disabled="true" title="Wird nach den vorherigen Schritten frei"'}>${i + 1}. ${l}</button>`;
         }).join("")}</nav>
-        ${entwurfBannerHtml(f)}
+        <div id="an-entwurf-slot"></div>
         <div class="card an-panel" id="an-panel"></div>
       </div>
       <div class="an-rechts" id="an-rechts"></div>
     </div>`;
-  $("#an-flush-retry")?.addEventListener("click", async () => {
-    const ok = await anFlushSpeichern();
-    if (!anIstAktiv(f.id, seq)) return;
-    if (ok) {
-      AN.flushFehler = null;
-      toast("Entwurf gespeichert");
-      zeichneFall();
-    }
-  });
-  $("#an-flush-trotzdem")?.addEventListener("click", () => {
-    const ziel = AN.flushFehler?.hash;
-    AN.flushFehler = null;
-    if (ziel) {
-      clearTimeout(AN.saveTimer);
-      entwurfSchnappschuss(f);
-      AN.fall = null;
-      AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false;
-      location.hash = ziel;
-    }
-  });
-  $("#an-flush-verwerfen")?.addEventListener("click", async () => {
-    clearTimeout(AN.saveTimer);
-    entwurfLoeschen(f.id, null);
-    AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false; AN.flushFehler = null;
-    const res = await anLadeFall(f.id);
-    if (!anIstAktiv(f.id, seq)) return;
-    if (res.ok) {
-      AN.fall = res.data.fall; AN.tracker = res.data.tracker; AN.cvListe = res.data.cvs;
-      AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
-      zeichneFall();
-      toast("Serverstand wiederhergestellt");
-    }
-  });
+  aktualisiereEntwurfBanner();
   $("#an-titel").addEventListener("change", async (e) => {
     const r = await sicher(() => api("/api/analyse/fall/text", { id: f.id, titel: e.target.value }));
     if (r && anIstAktiv(f.id, seq) && !AN.stelleDirty && !AN.cvDirty && !AN.briefDirty) AN.fall = r.fall;
@@ -704,15 +744,21 @@ async function stelleJetztSpeichern() {
         entwurfMerken(fallId, "stelle", { firma, text: textEl ? textEl.value : (fall.text || "") });
         if (AN.fall?.id === fallId) {
           AN.stelleDirty = true;
+          AN.saveFehler = true;
           const curStatus = $("#an-stelle-status");
           if (curStatus) curStatus.textContent = "Speichern fehlgeschlagen";
+          aktualisiereEntwurfBanner();
         }
         return false;
       }
-      entwurfLoeschen(fallId, "stelle");
+      if (!AN.stelleDirty) entwurfLoeschen(fallId, "stelle");
       if (AN.fall?.id === fallId) {
         AN.stelleBasis = { firma: r.fall.firma || "", text: (r.fall.text || "").trim() };
-        if (!AN.stelleDirty) AN.fall = r.fall;
+        if (!AN.stelleDirty) {
+          AN.fall = r.fall;
+          AN.saveFehler = false; AN.restoredDraft = false; AN.flushFehler = null;
+          aktualisiereEntwurfBanner();
+        }
         const curStatus = $("#an-stelle-status");
         if (curStatus) curStatus.textContent = AN.stelleDirty ? "Ungespeichert …" : "Gespeichert";
       }
@@ -735,6 +781,7 @@ function vStelle(el, f) {
     AN.stelleDirty = true;
     AN.fall.firma = firmaEl.value;
     AN.fall.text = textEl.value;
+    entwurfMerken(f.id, "stelle", { firma: firmaEl.value, text: textEl.value });
     const statusEl = $("#an-stelle-status", el);
     if (statusEl) statusEl.textContent = "Ungespeichert …";
   };
@@ -994,12 +1041,18 @@ async function cvJetztSpeichern() {
       const r = await sicher(() => api("/api/analyse/fall/cv_speichern", { id: fallId, lebenslauf: payload }));
       if (!r) {
         entwurfMerken(fallId, "cv", payload);
-        if (AN.fall?.id === fallId) AN.cvDirty = true;
+        if (AN.fall?.id === fallId) {
+          AN.cvDirty = true;
+          AN.saveFehler = true;
+          aktualisiereEntwurfBanner();
+        }
         return false;
       }
-      entwurfLoeschen(fallId, "cv");
+      if (!AN.cvDirty) entwurfLoeschen(fallId, "cv");
       if (AN.fall?.id === fallId && !AN.cvDirty) {
         AN.fall.vorschlaege = r.fall.vorschlaege;
+        AN.saveFehler = false; AN.restoredDraft = false; AN.flushFehler = null;
+        aktualisiereEntwurfBanner();
       }
     }
     return true;
@@ -1054,6 +1107,7 @@ function vLebenslauf(el, f) {
   const aenderung = () => {
     if (!anIstAktiv(f.id, seq)) return;
     AN.cvDirty = true;
+    entwurfMerken(f.id, "cv", JSON.parse(JSON.stringify(AN.fall.cv)));
     clearTimeout(AN.saveTimer);
     AN.saveTimer = setTimeout(cvJetztSpeichern, 900);
     zeichneRechts();
@@ -1085,12 +1139,14 @@ function pAnschreiben(f) {
       <div class="an-fuss"><button class="btn btn-primary" id="an-erzeugen">${ICON.spark}Anschreiben automatisch erstellen</button></div>`;
   }
   const woerter = a.text.trim().split(/\s+/).filter(Boolean).length;
+  const zeilen = Math.max(8, Math.min(20, a.text.split("\n").length + 3));
   return `
     <div class="an-meta"><span class="chip ${a.bearbeitet ? "info" : "neu"}">${a.bearbeitet ? "manuell bearbeitet" : "automatisch erstellt"}</span>
       <span class="chip" id="an-woerter">${woerter} Wörter</span>
-      <span class="muted small" id="an-brief-status" role="status">${AN.briefDirty ? "Ungespeichert …" : ""}</span></div>
+      <span class="muted small" id="an-brief-status" role="status">${AN.briefDirty ? "Ungespeichert …" : ""}</span>
+      <button type="button" class="btn btn-sm an-sprung-vorschau" id="an-zur-vorschau">Zur Vorschau ↓</button></div>
     <label class="feld">Gesamter Text des Anschreibens
-      <textarea id="an-brief" data-fall-id="${esc(f.id)}" rows="20" class="an-brief">${esc(a.text)}</textarea></label>
+      <textarea id="an-brief" data-fall-id="${esc(f.id)}" rows="${zeilen}" class="an-brief">${esc(a.text)}</textarea></label>
     <ul class="an-hinweis-liste muted small">
       <li>Kopfdaten (Absender, Empfänger, Datum) setzt das Cockpit nach DIN 5008.</li>
       <li>Die erste Zeile mit „Betreff:“ wird fett gesetzt; Absätze mit Leerzeile trennen.</li>
@@ -1117,14 +1173,20 @@ async function briefSpeichern() {
         entwurfMerken(fallId, "anschreiben", text);
         if (AN.fall?.id === fallId) {
           AN.briefDirty = true;
+          AN.saveFehler = true;
           const curStatus = $("#an-brief-status");
           if (curStatus) curStatus.textContent = "Speichern fehlgeschlagen";
+          aktualisiereEntwurfBanner();
         }
         return false;
       }
-      entwurfLoeschen(fallId, "anschreiben");
+      if (!AN.briefDirty) entwurfLoeschen(fallId, "anschreiben");
       if (AN.fall?.id === fallId) {
-        if (!AN.briefDirty) AN.fall.anschreiben = r.fall.anschreiben;
+        if (!AN.briefDirty) {
+          AN.fall.anschreiben = r.fall.anschreiben;
+          AN.saveFehler = false; AN.restoredDraft = false; AN.flushFehler = null;
+          aktualisiereEntwurfBanner();
+        }
         const curStatus = $("#an-brief-status");
         if (curStatus) curStatus.textContent = AN.briefDirty ? "Ungespeichert …" : "Gespeichert";
       }
@@ -1150,10 +1212,14 @@ function vAnschreiben(el, f) {
     lauf("Claude schreibt das Anschreiben neu …", () => api("/api/analyse/fall/anschreiben", { id: f.id }),
       () => { AN.vorschauTab = "brief"; });
   });
+  $("#an-zur-vorschau", el)?.addEventListener("click", () => {
+    $("#an-rechts")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   $("#an-brief", el)?.addEventListener("input", (e) => {
     if (!anIstAktiv(f.id, seq)) return;
     AN.briefDirty = true;
     AN.fall.anschreiben.text = e.target.value;
+    entwurfMerken(f.id, "anschreiben", e.target.value);
     $("#an-woerter", el).textContent = `${e.target.value.trim().split(/\s+/).filter(Boolean).length} Wörter`;
     const statusEl = $("#an-brief-status", el);
     if (statusEl) statusEl.textContent = "Ungespeichert …";
@@ -1331,12 +1397,20 @@ function cvHtmlFuer(c, zoom = 1) {
 }
 
 /* Vorschau = das echte PDF (Seitenränder und Umbrüche wie im Export). */
-async function pdfRahmen(rahmen, holen) {
+async function pdfRahmen(rahmen, holen, danach = null) {
   const nr = (AN.vorschauNr = (AN.vorschauNr || 0) + 1);
+  rahmen.style.height = "";
   rahmen.innerHTML = `<div class="small" style="padding:24px;color:var(--paper-muted)">Vorschau wird erstellt …</div>`;
   let r;
   try { r = await holen(); } catch (e) {
-    if (nr === AN.vorschauNr && rahmen.isConnected) rahmen.innerHTML = `<div class="hinweis">${ICON.bell}<div>${esc(e.message)}</div></div>`;
+    if (nr === AN.vorschauNr && rahmen.isConnected) {
+      const msg = !e.message || e.message === "Failed to fetch"
+        ? "Verbindung zum Server unterbrochen – Vorschau konnte nicht erstellt werden."
+        : e.message;
+      rahmen.style.height = "";
+      rahmen.innerHTML = `<div class="hinweis" style="margin:16px" role="alert">${ICON.bell}<div style="flex:1 1 200px"><b>PDF-Vorschau nicht verfügbar:</b> ${esc(msg)}</div><button type="button" class="btn btn-sm" data-pdf-retry>Erneut laden</button></div>`;
+      $("[data-pdf-retry]", rahmen)?.addEventListener("click", () => pdfRahmen(rahmen, holen, danach));
+    }
     return null;
   }
   if (nr !== AN.vorschauNr || !rahmen.isConnected) return null;   // neuere Anfrage läuft
@@ -1354,28 +1428,30 @@ async function pdfRahmen(rahmen, holen) {
   rahmen.style.height = `${h * sk}px`;
   rahmen.innerHTML = "";
   rahmen.append(frame);
+  if (danach) danach(r);
   return r;
 }
 
-async function cvIframe(rahmen, c, passeAn = true) {
-  const r = await pdfRahmen(rahmen, () => api("/api/cv/vorschau", { html: cvHtmlFuer(c, 1), eine_seite: !!c.design.eine_seite }));
-  if (!r) return;
-  if (passeAn) AN.cvZoom = r.zoom;
-  const info = $("#an-seiten");
-  if (info && passeAn) {
-    info.textContent = `${r.seiten} Seite${r.seiten > 1 ? "n" : ""} · A4`
-      + (r.zoom < 1 ? ` · auf ${Math.round(r.zoom * 100)} % verkleinert` : "")
-      + (r.seiten > 2 ? " – ein Lebenslauf sollte höchstens 2 Seiten haben" : "");
-  }
+function cvIframe(rahmen, c, passeAn = true) {
+  return pdfRahmen(rahmen, () => api("/api/cv/vorschau", { html: cvHtmlFuer(c, 1), eine_seite: !!c.design.eine_seite }), (r) => {
+    if (passeAn) AN.cvZoom = r.zoom;
+    const info = $("#an-seiten");
+    if (info && passeAn) {
+      info.textContent = `${r.seiten} Seite${r.seiten > 1 ? "n" : ""} · A4`
+        + (r.zoom < 1 ? ` · auf ${Math.round(r.zoom * 100)} % verkleinert` : "")
+        + (r.seiten > 2 ? " – ein Lebenslauf sollte höchstens 2 Seiten haben" : "");
+    }
+  });
 }
 
-async function briefIframe(rahmen, f) {
-  const r = await pdfRahmen(rahmen, () => api("/api/analyse/fall/anschreiben_vorschau", { id: f.id, text: f.anschreiben?.text || "" }));
-  const info = $("#an-seiten");
-  if (r && info) info.textContent = r.seiten === 1 ? "1 Seite · A4 · DIN 5008" : `${r.seiten} Seiten – ein Anschreiben sollte genau eine Seite haben, bitte kürzen`;
+function briefIframe(rahmen, f) {
+  return pdfRahmen(rahmen, () => api("/api/analyse/fall/anschreiben_vorschau", { id: f.id, text: f.anschreiben?.text || "" }), (r) => {
+    const info = $("#an-seiten");
+    if (info) info.textContent = r.seiten === 1 ? "1 Seite · A4 · DIN 5008" : `${r.seiten} Seiten – ein Anschreiben sollte genau eine Seite haben, bitte kürzen`;
+  });
 }
 
-async function zeichneRechts() {
+async function zeichneRechts({ fokusArt = null } = {}) {
   const el = $("#an-rechts");
   const f = AN.fall;
   if (!el || !f) return;
@@ -1391,10 +1467,11 @@ async function zeichneRechts() {
     brief: ["ANSCHREIBEN", f.firma || f.titel] }[art];
   el.innerHTML = `
     <div class="card an-r-kopf"><div class="an-r-titel"><span>${titel[0]}</span><b>${esc(titel[1])}</b></div>
-      ${s >= 3 && f.cv && f.anschreiben ? `<div class="segment"><button type="button" data-rt="cv" class="${art === "cv" ? "an" : ""}">Lebenslauf</button><button type="button" data-rt="brief" class="${art === "brief" ? "an" : ""}">Anschreiben</button></div>` : ""}</div>
+      ${s >= 3 && f.cv && f.anschreiben ? `<div class="segment" role="group" aria-label="Dokumentvorschau wählen"><button type="button" data-rt="cv" class="${art === "cv" ? "an" : ""}" aria-pressed="${art === "cv"}">Lebenslauf</button><button type="button" data-rt="brief" class="${art === "brief" ? "an" : ""}" aria-pressed="${art === "brief"}">Anschreiben</button></div>` : ""}</div>
     ${art === "anzeige" ? "" : `<div class="card an-r-leiste"><span class="muted small" id="an-seiten"></span></div>`}
     <div class="an-r-papier" id="an-papier"></div>`;
-  $$("[data-rt]", el).forEach((b) => b.addEventListener("click", () => { AN.vorschauTab = b.dataset.rt; zeichneRechts(); }));
+  $$("[data-rt]", el).forEach((b) => b.addEventListener("click", () => { AN.vorschauTab = b.dataset.rt; zeichneRechts({ fokusArt: b.dataset.rt }); }));
+  if (fokusArt) $(`[data-rt="${fokusArt}"]`, el)?.focus({ preventScroll: true });
   const papier = $("#an-papier", el);
   if (art === "anzeige") {
     papier.innerHTML = `<div class="an-anzeige">${f.text ? esc(f.text) : `<span class="muted">Der Anzeigentext ist noch nicht geladen.${f.link ? " Die Analyse versucht, die Seite direkt abzurufen." : ""}</span>`}</div>`;
@@ -1420,6 +1497,8 @@ async function zeichneRechts() {
 
 if (!AN.navGuard) {
   AN.navGuard = true;
+  window.addEventListener("pagehide", () => { if (AN.fall) entwurfSchnappschuss(AN.fall); });
+  window.addEventListener("beforeunload", () => { if (AN.fall) entwurfSchnappschuss(AN.fall); });
   document.addEventListener("click", async (e) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const link = e.target.closest("a[href^='#']");
