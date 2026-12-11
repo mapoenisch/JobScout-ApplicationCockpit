@@ -1771,9 +1771,10 @@ const menue = $("#menu-btn");
 const haupt = $(".main");
 
 function setzeMenue(offen) {
-  sidebar.classList.toggle("offen", offen);
-  menue.setAttribute("aria-expanded", offen);
-  if (haupt) haupt.inert = !!offen;
+  const aktiv = !!(offen && window.matchMedia("(max-width: 820px)").matches);
+  sidebar.classList.toggle("offen", aktiv);
+  menue.setAttribute("aria-expanded", aktiv);
+  if (haupt) haupt.inert = aktiv;
 }
 
 menue.addEventListener("click", () => {
@@ -1822,7 +1823,8 @@ for (const mq of ["(max-width: 640px)", "(max-width: 1150px)"]) {
     if (aktivHref) $(`.karte-stempel a[href="${aktivHref}"]`)?.focus({ preventScroll: true });
   });
 }
-window.matchMedia("(max-width: 820px)").addEventListener("change", () => {
+window.matchMedia("(max-width: 820px)").addEventListener("change", (e) => {
+  if (!e.matches && sidebar.classList.contains("offen")) setzeMenue(false);
   if (state.pipelineAnsicht === null && $(".pipe-toolbar")) {
     renderPipeline({ fokus: false, sprung: false });
   }

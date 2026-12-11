@@ -557,12 +557,13 @@ function zeichneFall({ fokusSchritt = null } = {}) {
   $$("[data-schritt]").forEach((b) => b.addEventListener("click", async () => {
     const i = +b.dataset.schritt;
     if (!anIstAktiv(f.id, seq)) return;
+    if (AN.laufendeAktionen.has(f.id)) { toast("Bitte warten, bis die laufende Aktion abgeschlossen ist", true); return; }
     if (!schrittFrei(i)) { toast("Dieser Schritt wird nach den vorherigen frei", true); return; }
     if (!(await anFlushSpeichern())) {
       if (anIstAktiv(f.id, seq)) zeichneFall();
       return;
     }
-    if (!anIstAktiv(f.id, seq)) return;
+    if (!anIstAktiv(f.id, seq) || AN.laufendeAktionen.has(f.id)) return;
     gehZu(i, { fokus: true });
   }));
   $(".an-schritt.aktiv")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
@@ -572,7 +573,9 @@ function zeichneFall({ fokusSchritt = null } = {}) {
 }
 
 function gehZu(i, { fokus = true } = {}) {
-  AN.schritt = i; AN.busy = ""; AN.fehler = "";
+  AN.schritt = i;
+  AN.busy = AN.laufendeAktionen.get(AN.fall?.id)?.text || "";
+  AN.fehler = "";
   AN.vorschauTab = i === 4 ? "brief" : "cv";
   zeichneFall({ fokusSchritt: fokus ? i : null });
   if (!fokus) window.scrollTo(0, 0);
@@ -583,8 +586,9 @@ function zeichnePanel() {
   if (!el) return;
   const f = AN.fall;
   const schritt = AN_SCHRITTE[AN.schritt];
-  if (AN.busy) {
-    el.innerHTML = `${panelKopf(schritt[1])}<div class="hinweis info"><span class="an-spin"></span><div>${esc(AN.busy)}</div></div>`;
+  const busyText = AN.busy || AN.laufendeAktionen.get(f?.id)?.text || "";
+  if (busyText) {
+    el.innerHTML = `${panelKopf(schritt[1])}<div class="hinweis info"><span class="an-spin"></span><div>${esc(busyText)}</div></div>`;
     return;
   }
   const fehler = AN.fehler ? `<div class="hinweis">${ICON.bell}<div>${esc(AN.fehler)}</div></div>` : "";
