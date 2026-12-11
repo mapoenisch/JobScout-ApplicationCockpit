@@ -1180,10 +1180,12 @@ function trackerVorhanden() {
   const link = (t.Link || "").trim();
   const firma = (t.Firma || "").trim().toLowerCase();
   const pos = (t.Position || "").trim().toLowerCase();
-  return state.tracker.find((r) =>
-    (link && (r.Link || "").trim() === link)
-    || ((r.Firma || "").trim().toLowerCase() === firma && (r.Position || "").trim().toLowerCase() === pos)
-  ) || null;
+  return state.tracker.find((r) => {
+    const rLink = (r.Link || "").trim();
+    if (link && rLink) return rLink === link;
+    return (r.Firma || "").trim().toLowerCase() === firma
+      && (r.Position || "").trim().toLowerCase() === pos;
+  }) || null;
 }
 
 function pAbschluss(f) {
@@ -1434,6 +1436,7 @@ if (!AN.navGuard) {
     if (ok) {
       location.hash = zielHash;
     } else {
+      if (typeof setzeMenue === "function") setzeMenue(false);
       AN.flushFehler = { hash: zielHash };
       zeichneFall();
       $("#an-flush-retry")?.focus({ preventScroll: true });

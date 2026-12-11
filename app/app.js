@@ -1768,6 +1768,7 @@ document.addEventListener("click", async (e) => {
 
 const sidebar = $("#sidebar");
 const menue = $("#menu-btn");
+const menueSchliessen = $("#menu-close");
 const haupt = $(".main");
 
 function setzeMenue(offen) {
@@ -1776,6 +1777,11 @@ function setzeMenue(offen) {
   menue.setAttribute("aria-expanded", aktiv);
   if (haupt) haupt.inert = aktiv;
 }
+
+menueSchliessen?.addEventListener("click", () => {
+  setzeMenue(false);
+  menue.focus({ preventScroll: true });
+});
 
 menue.addEventListener("click", () => {
   const offen = !sidebar.classList.contains("offen");
