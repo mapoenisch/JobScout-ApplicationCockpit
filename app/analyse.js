@@ -31,18 +31,24 @@ const anTage = (iso) => (iso ? fmtDatum(iso) : "");
 
 /* ---------- Daten ---------- */
 async function anLadeUebersicht() {
-  const d = await sicher(() => api("/api/analyse"));
-  if (d) AN.uebersicht = d;
-  return !!d;
+  try {
+    AN.uebersicht = await api("/api/analyse");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, fehler: e.message || "Analyse konnte nicht geladen werden" };
+  }
 }
 
 async function anLadeFall(id) {
-  const d = await sicher(() => api(`/api/analyse/fall?id=${encodeURIComponent(id)}`));
-  if (!d) return false;
-  AN.fall = d.fall;
-  AN.tracker = d.tracker;
-  AN.cvListe = d.cvs;
-  return true;
+  try {
+    const d = await api(`/api/analyse/fall?id=${encodeURIComponent(id)}`);
+    AN.fall = d.fall;
+    AN.tracker = d.tracker;
+    AN.cvListe = d.cvs;
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, fehler: e.message || "Analyse konnte nicht geladen werden" };
+  }
 }
 
 function anQuery() {
@@ -50,14 +56,38 @@ function anQuery() {
   return Object.fromEntries(new URLSearchParams(q));
 }
 
+async function anFlushSpeichern() {
+  clearTimeout(AN.saveTimer);
+  clearTimeout(AN.rechtsTimer);
+  let ok = true;
+  if (AN.cvDirty) ok = (await cvJetztSpeichern()) && ok;
+  if (AN.briefDirty) ok = (await briefSpeichern()) && ok;
+  return ok;
+}
+
 /* ================================================================
    EINSTIEG / ÜBERSICHT
    ================================================================ */
 async function renderAnalyse() {
+  await anFlushSpeichern();
   const q = anQuery();
   if (q.fall) return renderFall(q.fall);
   AN.fall = null;
-  if (!(await anLadeUebersicht())) return;
+  setHeader("Analyse", "Stellen verstehen, Lebenslauf anpassen, Anschreiben erstellen",
+    `<button class="btn" id="an-text">${ICON.doc}Text einfügen</button>
+     <button class="btn btn-primary" id="an-pdf">${AN_ICON.upload}Stellenanzeige hochladen</button>`);
+  $("#an-pdf").addEventListener("click", () => anzeigeDialog("pdf"));
+  $("#an-text").addEventListener("click", () => anzeigeDialog("text"));
+  const res = await anLadeUebersicht();
+  if (!res.ok) {
+    $("#view").innerHTML = `<div class="card leer" role="alert">
+      <b>Analysen konnten nicht geladen werden.</b><br>
+      <span class="muted">${esc(res.fehler)}</span>
+      <div style="margin-top:14px"><button type="button" class="btn btn-primary" id="an-retry">Erneut laden</button></div>
+    </div>`;
+    $("#an-retry").addEventListener("click", () => renderAnalyse());
+    return;
+  }
   zeichneUebersicht();
 }
 
@@ -81,10 +111,13 @@ function zeichneUebersicht() {
 function zeichneFallListe() {
   const u = AN.uebersicht;
   $("#an-inhalt").innerHTML = u.faelle.length ? `<div class="an-karten">${u.faelle.map((f) => `
-    <div class="card an-fall" data-fall="${f.id}">
+    <div class="card an-fall">
       <div class="an-fall-kopf">
-        <div><div class="zeile-titel">${esc(f.titel)}</div><div class="muted small">${esc(f.firma || "Firma noch unbekannt")}</div></div>
-        <button class="btn btn-sm btn-danger" data-fall-loeschen="${f.id}" title="Analyse löschen">${ICON.trash}</button>
+        <div>
+          <div class="zeile-titel"><a class="an-fall-link" href="#analyse?fall=${encodeURIComponent(f.id)}">${esc(f.titel)}</a></div>
+          <div class="muted small">${esc(f.firma || "Firma noch unbekannt")}</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-danger an-fall-del" data-fall-loeschen="${f.id}" title="Analyse löschen" aria-label="Analyse löschen: ${esc(f.titel)}">${ICON.trash}</button>
       </div>
       <div class="an-bar"><i style="width:${f.fortschritt}%"></i></div>
       <div class="an-fall-fuss">
@@ -99,10 +132,6 @@ function zeichneFallListe() {
       Lade eine Stellenanzeige hoch (PDF, Word, Markdown oder Bild), füge einen Anzeigentext ein oder klicke bei einer Stelle aus der automatischen Suche auf <i>Analysieren</i>.
       <div style="margin-top:14px"><a class="btn btn-soft" href="#stellen">Zu den Stellen</a></div>
     </div>`;
-  $$("[data-fall]").forEach((k) => k.addEventListener("click", (e) => {
-    if (e.target.closest("[data-fall-loeschen]")) return;
-    location.hash = `#analyse?fall=${k.dataset.fall}`;
-  }));
   $$("[data-fall-loeschen]").forEach((b) => b.addEventListener("click", async () => {
     if (!confirm("Diese Analyse samt Lebenslauf-Anpassung und Anschreiben löschen?")) return;
     if (await sicher(() => api("/api/analyse/fall/loeschen", { id: b.dataset.fallLoeschen }), "Analyse gelöscht")) {
@@ -124,8 +153,8 @@ function zeichneCvBibliothek() {
       ${!u.claude ? `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden – das Auslesen hochgeladener Dateien braucht <code>claude</code>.</div></div>` : ""}
       <div class="an-cv-aktion">
         <label class="dropzone" id="an-cv-drop" ${voll ? 'style="opacity:.5;pointer-events:none"' : ""}>${AN_ICON.upload}<span><b>PDF, Word, Markdown oder Bild hierher ziehen</b> oder klicken</span>
-          <input type="file" id="an-cv-datei" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple hidden></label>
-        <button class="btn btn-soft" id="an-cv-master" ${voll || !u.master_vorhanden ? "disabled" : ""} title="${u.master_vorhanden ? "" : "Im Lebenslauf-Editor ist noch nichts hinterlegt"}">Master-Lebenslauf aus dem Editor übernehmen</button>
+          <input type="file" id="an-cv-datei" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple ${voll ? "disabled" : ""}></label>
+        <button type="button" class="btn btn-soft" id="an-cv-master" ${voll || !u.master_vorhanden ? "disabled" : ""} title="${u.master_vorhanden ? "" : "Im Lebenslauf-Editor ist noch nichts hinterlegt"}">Master-Lebenslauf aus dem Editor übernehmen</button>
       </div>
       <div id="an-cv-status"></div>
     </div>
@@ -228,7 +257,7 @@ function anzeigeDialog(modus = "pdf") {
       $("#an-modus-inhalt", d).innerHTML = m === "pdf" ? `
         <p class="muted" style="margin:0">Die Anzeige wird lokal ausgelesen und danach analysiert. Word-, Markdown- und Bilddateien werden automatisch in PDF umgewandelt (Bilder per Texterkennung ausgelesen).</p>
         <label class="dropzone" id="an-a-drop">${AN_ICON.upload}<span><b>PDF, Word, Markdown oder Bild hierher ziehen</b> oder klicken</span>
-          <input type="file" id="an-a-datei" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" hidden></label>` : `
+          <input type="file" id="an-a-datei" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg"></label>` : `
         <div class="an-form-zeile"><label class="feld">Titel (optional)<input type="text" id="an-t-titel"></label>
           <label class="feld">Firma (optional)<input type="text" id="an-t-firma"></label></div>
         <label class="feld">Anzeigentext<textarea id="an-t-text" rows="9" placeholder="Text der Stellenanzeige hier einfügen …"></textarea></label>
@@ -279,7 +308,20 @@ async function renderFall(id) {
   if (!AN.fall || AN.fall.id !== id) {
     AN.busy = ""; AN.fehler = ""; AN.vorschauCv = ""; AN.vorschauTab = "cv"; AN.cvDirty = false; AN.briefDirty = false;
     AN.vergleichWahl = new Set(); AN.unterlagenWahl = new Set();
-    if (!(await anLadeFall(id))) { location.hash = "#analyse"; return; }
+    setHeader("Analyse", "Wird geladen …", `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
+    const res = await anLadeFall(id);
+    if (!res.ok) {
+      $("#view").innerHTML = `<div class="card leer" role="alert">
+        <b>Analyse konnte nicht geladen werden.</b><br>
+        <span class="muted">${esc(res.fehler)}</span>
+        <div class="an-fuss" style="justify-content:center">
+          <button type="button" class="btn btn-primary" id="an-fall-retry">Erneut laden</button>
+          <a class="btn" href="#analyse">Alle Analysen</a>
+        </div>
+      </div>`;
+      $("#an-fall-retry").addEventListener("click", () => renderFall(id));
+      return;
+    }
     AN.schritt = Math.min(AN.fall.schritt || 0, 5);
     AN.vergleichWahl = new Set(AN.fall.vergleich?.cv_ids || []);
   }
@@ -320,9 +362,10 @@ function zeichneFall() {
     const r = await sicher(() => api("/api/analyse/fall/text", { id: f.id, titel: e.target.value }));
     if (r) AN.fall = r.fall;
   });
-  $$("[data-schritt]").forEach((b) => b.addEventListener("click", () => {
+  $$("[data-schritt]").forEach((b) => b.addEventListener("click", async () => {
     const i = +b.dataset.schritt;
     if (!schrittFrei(i)) { toast("Dieser Schritt wird nach den vorherigen frei", true); return; }
+    if (!(await anFlushSpeichern())) return;
     gehZu(i);
   }));
   zeichnePanel();
@@ -708,7 +751,8 @@ function pAnschreiben(f) {
   const woerter = a.text.trim().split(/\s+/).length;
   return `
     <div class="an-meta"><span class="chip ${a.bearbeitet ? "info" : "neu"}">${a.bearbeitet ? "manuell bearbeitet" : "automatisch erstellt"}</span>
-      <span class="chip" id="an-woerter">${woerter} Wörter</span></div>
+      <span class="chip" id="an-woerter">${woerter} Wörter</span>
+      <span class="muted small" id="an-brief-status" role="status"></span></div>
     <label class="feld">Gesamter Text des Anschreibens
       <textarea id="an-brief" rows="20" class="an-brief">${esc(a.text)}</textarea></label>
     <p class="muted small" style="margin:6px 0 0">Absender, Empfänger und Datum setzt das Cockpit nach DIN 5008 (Ränder 25/20/25 mm, oben 2,0–2,5 cm, Arial 11 pt). Die erste Zeile mit „Betreff:“ wird fett gesetzt. Absätze trennst du mit einer Leerzeile.</p>
@@ -719,11 +763,17 @@ function pAnschreiben(f) {
 async function briefSpeichern() {
   clearTimeout(AN.saveTimer);
   const feld = $("#an-brief");
+  const statusEl = $("#an-brief-status");
   if (!feld || !AN.briefDirty) return true;
+  if (statusEl) statusEl.textContent = "Speichert …";
   const r = await sicher(() => api("/api/analyse/fall/anschreiben_speichern", { id: AN.fall.id, text: feld.value }));
-  if (!r) return false;
+  if (!r) {
+    if (statusEl) statusEl.textContent = "Speichern fehlgeschlagen";
+    return false;
+  }
   AN.briefDirty = false;
   AN.fall.anschreiben = r.fall.anschreiben;
+  if (statusEl) statusEl.textContent = "Gespeichert";
   return true;
 }
 
@@ -738,6 +788,8 @@ function vAnschreiben(el, f) {
     AN.briefDirty = true;
     AN.fall.anschreiben.text = e.target.value;
     $("#an-woerter", el).textContent = `${e.target.value.trim().split(/\s+/).filter(Boolean).length} Wörter`;
+    const statusEl = $("#an-brief-status", el);
+    if (statusEl) statusEl.textContent = "Ungespeichert …";
     clearTimeout(AN.saveTimer);
     AN.saveTimer = setTimeout(briefSpeichern, 900);
     clearTimeout(AN.rechtsTimer);
@@ -921,7 +973,5 @@ async function zeichneRechts() {
     briefIframe(rahmen, f);
   }
 }
-
-window.addEventListener("hashchange", () => { clearTimeout(AN.saveTimer); });
 
 VIEWS.analyse = renderAnalyse;

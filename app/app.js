@@ -251,7 +251,11 @@ function aktualisiereTaskUI(name) {
 
 function aktualisiereSidebar() {
   const s = state.status;
-  $("#badge-neu").textContent = gefilterteJobs(TOP_STELLEN_FILTER).length || "";
+  const topAnzahl = gefilterteJobs(TOP_STELLEN_FILTER).length;
+  const badgeNeu = $("#badge-neu");
+  badgeNeu.textContent = topAnzahl || "";
+  if (topAnzahl) badgeNeu.title = `${topAnzahl} Top-Stellen (neu, Score ≥ 50, nicht im Tracker)`;
+  else badgeNeu.removeAttribute("title");
   $("#badge-faellig").textContent = s.faellig.length || "";
   aktualisiereTaskUI("scout");
   aktualisiereTaskUI("radar");
@@ -282,7 +286,7 @@ function inTagen(n) {
 }
 const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? esc(u) : "#";
 function scoreKlasse(n) { return n >= 70 ? "hoch" : n >= 50 ? "mittel" : "niedrig"; }
-function chipStatus(s) { return `<span class="chip ${STATUS_CHIP[s] ?? ""}">${esc(s)}</span>`; }
+function chipStatus(s) { return `<span class="chip ${STATUS_CHIP[s] ?? ""}">${esc(pipelineStatusLabel(s))}</span>`; }
 
 function setHeader(titel, sub, aktionen = "", { subHtml = false } = {}) {
   $("#view-title").textContent = titel;
@@ -300,6 +304,7 @@ const VIEWS = {
 };
 
 async function route(navigation = false) {
+  if (typeof anFlushSpeichern === "function") await anFlushSpeichern();
   const name = (location.hash || "#dashboard").slice(1).split("?")[0];
   const reqId = ++state.routeSeq;
   const view = Object.hasOwn(VIEWS, name) || Object.hasOwn(VIEW_SCRIPTS, name) ? name : "dashboard";
@@ -389,7 +394,7 @@ function stempelkarteInhaltHtml() {
   return `<div class="card-head"><h2>Stempelkarte · Bewerbungen</h2><span class="spacer"></span>
       <a href="#pipeline" class="small">Pipeline öffnen</a></div>
     ${karte.length ? `<div class="karten-scroll"><table class="stempelkarte">
-      <thead><tr><th scope="col">Stelle</th><th scope="col">Erstellt</th><th scope="col">Beworben</th><th scope="col">Follow-up</th><th scope="col">Ergebnis</th><th scope="col">Tage offen</th></tr></thead>
+      <thead><tr><th scope="col">Stelle</th><th scope="col">Erstellt</th><th scope="col">Beworben</th><th scope="col">Wiedervorlage</th><th scope="col">Ergebnis</th><th scope="col">Tage offen</th></tr></thead>
       <tbody>${karte.map((r) => stempelZeile(r, laengste)).join("")}</tbody></table></div>
       <div class="karten-legende"><span><span class="stempel">12.10.</span> gestempelt</span>
         <span><span class="stempel-rot">Absage</span> bleibt sichtbar</span>
@@ -428,8 +433,8 @@ function renderDashboard() {
       </div>` : ""}
 
     <div class="zaehler">
-      <div><small>Neue Stellen</small><b>${s.jobs_neu}</b><span>seit dem letzten Lauf</span></div>
-      <div><small>Score ≥ 50</small><b>${s.jobs_top}</b><span><a href="${TOP_STELLEN_ROUTE}">${top.length} davon neu und offen</a></span></div>
+      <div><small>Neue Stellen</small><b>${s.jobs_neu}</b><span>alle neuen seit letztem Lauf</span></div>
+      <div><small>Score ≥ 50 (gesamt)</small><b>${s.jobs_top}</b><span><a href="${TOP_STELLEN_ROUTE}">${top.length} Top-Stellen (neu &amp; offen)</a></span></div>
       <div><small>Laufende Bewerbungen</small><b>${aktiv.length}</b><span>${aeltester != null ? `älteste seit ${aeltester} ${aeltester === 1 ? "Tag" : "Tagen"}` : "noch keine abgeschickt"}</span></div>
       <div><small>Interviews</small><b>${s.pipeline.interview || 0}</b><span>${s.pipeline.angebot ? `${s.pipeline.angebot} Angebot` : "keins geplant"}</span></div>
     </div>
@@ -437,7 +442,7 @@ function renderDashboard() {
     <div class="grid grid-karte">
       <div class="card karte-stempel">${stempelkarteInhaltHtml()}</div>
       <div class="card karte-top">
-        <div class="card-head"><h2>Beste neue Stellen</h2><span class="spacer"></span>
+        <div class="card-head"><h2>Top-Stellen</h2><span class="spacer"></span>
           <a href="${TOP_STELLEN_ROUTE}" class="small">Alle ${top.length}</a></div>
         <div class="auswahl-vorschau" id="dash-auswahl" ${state.auswahl.size ? "" : "hidden"}>${dashAuswahlHtml()}</div>
         <div class="job-vorschau">
@@ -481,7 +486,8 @@ const kurzDatum = (iso) => {
 };
 function stempelFeld(iso) {
   const k = kurzDatum(iso);
-  return k ? `<span class="stempel">${k}</span>` : `<span class="stempel leer" aria-label="noch offen">—</span>`;
+  return k ? `<span class="stempel">${k}</span>`
+    : `<span class="stempel leer"><span aria-hidden="true">—</span><span class="sr-only">noch offen</span></span>`;
 }
 /* Eine Zeile der Stempelkarte. Der Tracker kennt kein Datum für den Statuswechsel,
    deshalb tragen Absage, Interview und Angebot keinen eigenen Zeitstempel. */
@@ -544,6 +550,10 @@ function trefferWoerter(j) {
   return [...new Set([...kws, ...weitere])].slice(0, 3);
 }
 
+function jobAuswahlLabel(j) {
+  return `Auswählen: ${[j.titel, j.firma, kurzOrt(j.ort)].filter(Boolean).join(", ")}`;
+}
+
 function jobZeileKompakt(j) {
   const woerter = trefferWoerter(j);
   return `<div class="top-stelle">
@@ -554,7 +564,7 @@ function jobZeileKompakt(j) {
       ${woerter.length ? `<div class="treffer">${woerter.map((w) => `<em>${esc(w)}</em>`).join(" ")}</div>`
         : `<div class="treffer"><button type="button" class="link-btn" data-analyse="${j.id}">Score-Details ansehen</button></div>`}
     </div>
-    <button class="btn btn-sm" data-merken="${j.id}" aria-pressed="${state.auswahl.has(j.id)}" aria-label="Auswählen: ${esc(j.titel)}">${auswahlText(state.auswahl.has(j.id))}</button>
+    <button class="btn btn-sm" data-merken="${j.id}" aria-pressed="${state.auswahl.has(j.id)}" aria-label="${esc(jobAuswahlLabel(j))}">${auswahlText(state.auswahl.has(j.id))}</button>
   </div>`;
 }
 
@@ -604,7 +614,7 @@ function renderStellen() {
           `<option ${q === f.quelle ? "selected" : ""}>${esc(q)}</option>`).join("")}</select>
         <label class="toggle"><input type="checkbox" id="f-remote" ${f.remote ? "checked" : ""}>Remote</label>
         <label class="toggle"><input type="checkbox" id="f-tracker" ${f.ohneTracker ? "checked" : ""}>Firmen im Tracker ausblenden</label>
-        ${state.auswahl.size || state.nurAuswahl ? `<label class="toggle"><input type="checkbox" id="f-nur-auswahl" ${state.nurAuswahl ? "checked" : ""}>Nur ausgewählte (${state.auswahl.size})</label>` : ""}
+        <label class="toggle" id="f-nur-auswahl-wrap" ${state.auswahl.size || state.nurAuswahl ? "" : "hidden"}><input type="checkbox" id="f-nur-auswahl" ${state.nurAuswahl ? "checked" : ""}><span id="f-nur-auswahl-text">Nur ausgewählte (${state.auswahl.size})</span></label>
       </div>
       <div class="treffer-info small">
         <strong id="treffer-zahl" role="status"></strong>
@@ -689,7 +699,7 @@ function jobZeile(j) {
   const n = state.auswahl.size;
   const woerter = trefferWoerter(j);
   return `<div class="zeile job ${gewaehlt ? "gewaehlt" : ""}" data-job="${j.id}">
-    <label class="check-hit"><input type="checkbox" data-merken="${j.id}" ${gewaehlt ? "checked" : ""} aria-label="Auswählen: ${esc(j.titel)}"></label>
+    <label class="check-hit"><input type="checkbox" data-merken="${j.id}" ${gewaehlt ? "checked" : ""} aria-label="${esc(jobAuswahlLabel(j))}"></label>
     ${gewaehlt ? `<button type="button" class="btn btn-sm btn-primary auswahl-sprung" data-zur-auswahl>Zur Auswahlleiste (${n})</button>` : ""}
     <div class="score ${scoreKlasse(j.score)}">${j.score}</div>
     <div class="zeile-main">
@@ -703,8 +713,11 @@ function jobZeile(j) {
         ${j.datum ? `<span>${fmtDatum(j.datum)}</span>` : ""}
       </div>
       ${woerter.length ? `<div class="treffer">${woerter.map((w) => `<em>${esc(w)}</em>`).join(" ")}</div>` : ""}
-      <ul class="gruende" id="gruende-${j.id}" ${offen ? "" : "hidden"}>${j.gruende.map((g) =>
-        `<li class="${/\(\+/.test(g) ? "plus" : /\(-/.test(g) ? "minus" : ""}">${esc(g)}</li>`).join("")}</ul>
+      <div class="gruende-wrap" id="gruende-${j.id}" ${offen ? "" : "hidden"}>
+        <ul class="gruende">${j.gruende.map((g) =>
+          `<li class="${/\(\+/.test(g) ? "plus" : /\(-/.test(g) ? "minus" : ""}">${esc(g)}</li>`).join("")}</ul>
+        <div class="gruende-hinweis muted small">Score 0–100 (ab 50 Top-Stelle) · <a href="#einstellungen">Gewichte anpassen</a></div>
+      </div>
     </div>
     <div class="job-aktionen">
       ${j.gruende.length ? `<button class="btn btn-sm" data-gruende="${j.id}" aria-expanded="${offen}" aria-controls="gruende-${j.id}">Warum?</button>` : ""}
@@ -734,7 +747,22 @@ function aktualisiereSprungKnoepfe() {
   });
 }
 
+function aktualisiereAuswahlFilterUI() {
+  const wrap = $("#f-nur-auswahl-wrap");
+  if (!wrap) return;
+  const n = state.auswahl.size;
+  wrap.hidden = !(n || state.nurAuswahl);
+  const txt = $("#f-nur-auswahl-text");
+  if (txt) txt.textContent = `Nur ausgewählte (${n})`;
+  const btn = $("#filter-mehr-btn");
+  if (btn) {
+    const nExtra = zaehleExtraFilter(state.filter);
+    btn.textContent = `Weitere Filter${nExtra ? ` (${nExtra})` : ""}`;
+  }
+}
+
 function zeichneAuswahl() {
+  aktualisiereAuswahlFilterUI();
   const bar = $("#auswahl-bar");
   if (!bar) return;
   const n = state.auswahl.size;
@@ -825,24 +853,51 @@ function auswahlLeeren() {
   aktualisiereDashAuswahl();
 }
 
+function starteDialogAktion(btn, fehlerBox, fn, erfolg) {
+  let laeuft = false;
+  const standardHtml = btn.innerHTML;
+  btn.addEventListener("click", async () => {
+    if (laeuft) return;
+    laeuft = true;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
+    fehlerBox.hidden = true;
+    fehlerBox.innerHTML = "";
+    try {
+      await fn();
+      erfolg();
+    } catch (e) {
+      laeuft = false;
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      btn.innerHTML = `${ICON.refresh}Erneut versuchen`;
+      fehlerBox.hidden = false;
+      fehlerBox.innerHTML = `${ICON.bell}<div><b>Start fehlgeschlagen:</b> ${esc(e.message || "Unbekannter Fehler")}</div>`;
+    }
+  });
+}
+
 function bewerbungStarten() {
   const stellen = [...state.auswahl.values()];
   dialog(`
     <div class="dialog-body">
       <h2>Bewerbungsunterlagen erstellen</h2>
-      <p class="muted" style="margin:0"><b>Übergeben werden ${stellen.length} ausgewählte Stelle${stellen.length > 1 ? "n" : ""}</b> (Titel, Firma, Ort und Link).
-      Claude Code öffnet sich im Terminal, prüft Follow-ups, liest jede Anzeige und erstellt Lebenslauf und Anschreiben.</p>
-      <p class="muted" style="margin:0"><b>Ablage der Ergebnisse:</b> Word-Dateien pro Firma in <code>bewerbungen/</code> sowie neue Einträge in <code>bewerbungen_tracker.csv</code> (danach in der Pipeline sichtbar). Die Auswahl im Cockpit wird nach dem Start geleert.</p>
+      <p class="muted" style="margin:0"><b>Verwendete Daten:</b> Die ${stellen.length} ausgewählte${stellen.length > 1 ? "n" : ""} Stelle${stellen.length > 1 ? "n" : ""} (Titel, Firma, Ort, Link), dein gepflegtes Profil (<code>profil.json</code>), dein Lebenslauf (<code>lebenslauf.json</code>), deine Bewerbungs-Einstellungen (<code>einstellungen.json</code>) sowie bestehende Einträge in <code>bewerbungen_tracker.csv</code>.</p>
+      <p class="muted" style="margin:0"><b>Mögliche Änderungen:</b> Claude Code legt pro Firma Word-Dateien in <code>bewerbungen/</code> an und ergänzt <code>bewerbungen_tracker.csv</code>. Bei erfolgreichem Start im Terminal wird diese Auswahl im Cockpit geleert.</p>
       <div class="liste">${stellen.map((j) => `<div class="zeile"><div class="score ${scoreKlasse(j.score)}">${j.score}</div>
         <div class="zeile-main"><div class="zeile-titel">${esc(j.titel)}</div><div class="zeile-meta">${esc(j.firma)} · ${esc(j.ort)}</div></div></div>`).join("")}</div>
+      <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
     </div>
     <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
       <button class="btn btn-primary" id="go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
-    $("#go", d).addEventListener("click", async () => {
-      const r = await sicher(() => api("/api/claude/bewerbung", { stellen }),
-        "Claude Code wurde im Terminal gestartet – Ergebnisse erscheinen in bewerbungen/ und im Tracker");
-      if (r) { d.close(); auswahlLeeren(); }
-    });
+    starteDialogAktion($("#go", d), $("#dlg-fehler", d),
+      () => api("/api/claude/bewerbung", { stellen }),
+      () => {
+        d.close();
+        auswahlLeeren();
+        toast("Claude Code wurde im Terminal gestartet – Ergebnisse erscheinen in bewerbungen/ und im Tracker");
+      });
   });
 }
 
@@ -850,12 +905,12 @@ function workflowStarten(name) {
   const texte = {
     bewerbung_komplett: {
       titel: "Bewerbungs-Workflow im Terminal starten",
-      uebergabe: "Übergeben werden offene Follow-ups aus <code>bewerbungen_tracker.csv</code> sowie neue Top-Stellen (ab Score 50 bzw. laut deinen Einstellungen) aus <code>jobs_ranked.csv</code>. Du wählst die gewünschten Stellen interaktiv im Terminal aus.",
+      uebergabe: "Offene Wiedervorlagen aus <code>bewerbungen_tracker.csv</code>, neue Top-Stellen (ab Score 50 bzw. laut deinen Einstellungen) aus <code>jobs_ranked.csv</code> sowie dein Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>) und Bewerbungs-Einstellungen (<code>einstellungen.json</code>).",
       ablage: "Lebenslauf und Anschreiben werden in <code>bewerbungen/</code> gespeichert und in <code>bewerbungen_tracker.csv</code> (Pipeline) eingetragen.",
     },
     skill_gap: {
       titel: "Skill-Gap-Analyse & Kurssuche im Terminal starten",
-      uebergabe: "Übergeben werden alle gesammelten Stellen aus <code>jobs_ranked.csv</code> sowie dein Profil und deine Skill-Einstellungen (<code>einstellungen.json</code>).",
+      uebergabe: "Alle gesammelten Stellen aus <code>jobs_ranked.csv</code> sowie dein Profil und deine Skill-Einstellungen (<code>einstellungen.json</code>).",
       ablage: "Die Auswertung aktualisiert das Skill-Radar und schreibt Kursempfehlungen für die Top-3-Lücken als Markdown-Datei (<code>kurs_empfehlungen_JJJJ-MM.md</code>) ins Projektverzeichnis.",
     },
   };
@@ -867,34 +922,45 @@ function workflowStarten(name) {
   dialog(`
     <div class="dialog-body">
       <h2>${info.titel}</h2>
-      <p class="muted" style="margin:0"><b>Was übergeben wird:</b> ${info.uebergabe}</p>
-      <p class="muted" style="margin:0"><b>Wo das Ergebnis landet:</b> ${info.ablage}</p>
+      <p class="muted" style="margin:0"><b>Verwendete Daten:</b> ${info.uebergabe}</p>
+      <p class="muted" style="margin:0"><b>Mögliche Änderungen:</b> ${info.ablage}</p>
+      <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
     </div>
     <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
       <button class="btn btn-primary" id="wf-go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
-    $("#wf-go", d).addEventListener("click", async () => {
-      const r = await sicher(() => api("/api/claude/workflow", { name }),
-        "Claude Code wurde im Terminal gestartet");
-      if (r) d.close();
-    });
+    starteDialogAktion($("#wf-go", d), $("#dlg-fehler", d),
+      () => api("/api/claude/workflow", { name }),
+      () => {
+        d.close();
+        toast("Claude Code wurde im Terminal gestartet");
+      });
   });
 }
 
 /* ================================================================
    PIPELINE (Kanban & Liste)
    ================================================================ */
+const STATUS_LABEL = {
+  vorbereitet: "Vorbereitet",
+  beworben: "Beworben",
+  "follow-up": "Nachgefasst",
+  interview: "Interview",
+  absage: "Absage",
+  angebot: "Angebot",
+};
 function pipelineStatusLabel(st) {
-  return st.charAt(0).toUpperCase() + st.slice(1);
+  return STATUS_LABEL[st] || (st ? st.charAt(0).toUpperCase() + st.slice(1) : "");
 }
 
 function followupBeschreibung(r) {
   const d = r["Follow-up am"];
   if (r.Status === "follow-up") {
-    if (!d) return "Status: Follow-up (Kontaktdatum noch offen)";
-    return d <= isoDatum() ? `Nachgefasst am: ${fmtDatum(d)}` : `Follow-up geplant: ${fmtDatum(d)}`;
+    if (!d) return "Nachgefasst (Kontaktdatum noch offen)";
+    if (d === isoDatum()) return `Heute nachgefasst (${kurzDatum(d)})`;
+    return d < isoDatum() ? `Nachgefasst: ${kurzDatum(d)}` : `Follow-up geplant: ${kurzDatum(d)}`;
   }
   if (!d) return "";
-  return `Wiedervorlage: ${fmtDatum(d)}`;
+  return `Wiedervorlage: ${kurzDatum(d)}`;
 }
 
 function zeigePipelineFehler(id, nachricht, retryFn) {
@@ -913,28 +979,46 @@ function zeigePipelineFehler(id, nachricht, retryFn) {
   ziel.append(box);
 }
 
-async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung = null, aufFehler = null } = {}) {
+async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung = null, aufFehler = null, fokusTyp = "status" } = {}) {
   const vorher = { Status: r.Status, "Beworben am": r["Beworben am"], "Follow-up am": r["Follow-up am"] };
   // Wechsel nach "follow-up" (Statusauswahl, Drag-and-drop) heißt: heute nachgefasst.
   // Sonst bliebe die alte Wiedervorlage stehen und würde als Kontaktdatum angezeigt.
   if (aktion === "update" && zielStatus === "follow-up" && r.Status !== "follow-up") {
     aktion = "nachgefasst";
-    meldung ??= (eintrag) => `${r.Firma} → follow-up, nachgefasst am ${fmtDatum(eintrag["Follow-up am"] || isoDatum())}`;
+    meldung ??= (eintrag) => `${r.Firma} → Heute nachgefasst (${fmtDatum(eintrag["Follow-up am"] || isoDatum())})`;
   }
   const payload = aktion === "update" ? { aktion: "update", id: r.id, Status: zielStatus } : { aktion, id: r.id };
+  const altIdx = $$("#view [data-id]").findIndex((el) => +el.dataset.id === r.id);
   let res;
   try {
     res = await api("/api/tracker", payload);
   } catch (e) {
     aufFehler?.(e);
-    zeigePipelineFehler(r.id, e.message, () => trackerStatusAendern(r, zielStatus, { aktion, meldung, aufFehler }));
+    zeigePipelineFehler(r.id, e.message, () => trackerStatusAendern(r, zielStatus, { aktion, meldung, aufFehler, fokusTyp }));
     toast(e.message, true);
     return null;
   }
   await ladeAlles();
   await route();
+  if ($(".pipe-toolbar")) {
+    const zielSel = $(`[data-status-id="${r.id}"]`);
+    const zielKarte = $(`#view [data-id="${r.id}"]`);
+    if (fokusTyp === "status" && zielSel) {
+      zielSel.focus({ preventScroll: true });
+    } else if (zielKarte) {
+      ($(":is(select, button, a)", zielKarte) || zielKarte).focus({ preventScroll: true });
+    } else {
+      const alle = $$("#view [data-id]");
+      if (alle.length && altIdx >= 0) {
+        const nachbar = alle[Math.min(altIdx, alle.length - 1)];
+        ($(":is(select, button, a)", nachbar) || nachbar).focus({ preventScroll: true });
+      } else {
+        $(".pipe-filter .btn-primary, #pipe-weitere-status")?.focus({ preventScroll: true });
+      }
+    }
+  }
   const neu = res.eintrag || {};
-  const text = meldung ? meldung(neu) : `${r.Firma} → ${zielStatus}`;
+  const text = meldung ? meldung(neu) : `${r.Firma} → ${pipelineStatusLabel(zielStatus)}`;
   toast(text, false, {
     label: "Rückgängig",
     fn: () => trackerUpdate({
@@ -1075,7 +1159,10 @@ function statusAuswahlHtml(r) {
   const werte = state.statuswerte.length ? state.statuswerte
     : ["vorbereitet", "beworben", "follow-up", "interview", "absage", "angebot"];
   return `<select class="status-wahl" data-status-id="${r.id}" aria-label="Status für ${esc(r.Firma)}">
-    ${werte.map((s) => `<option value="${s}" ${s === r.Status ? "selected" : ""}>${esc(pipelineStatusLabel(s))}</option>`).join("")}
+    ${werte.map((s) => {
+      const label = s === "follow-up" && r.Status !== "follow-up" ? "Heute nachgefasst" : pipelineStatusLabel(s);
+      return `<option value="${s}" ${s === r.Status ? "selected" : ""}>${esc(label)}</option>`;
+    }).join("")}
   </select>`;
 }
 
@@ -1099,8 +1186,8 @@ function karte(r) {
     <div class="karte-firma">${esc(r.Firma)}</div>
     <div class="karte-pos">${esc(r.Position)}</div>
     <div class="karte-daten">
-      <span>Erstellt: ${fmtDatum(r["Erstellt am"])}</span>
-      ${r["Beworben am"] ? `<span>Beworben: ${fmtDatum(r["Beworben am"])} (vor ${tage} T.)</span>` : ""}
+      <span title="Erstellt am ${fmtDatum(r["Erstellt am"])}">Erstellt: ${kurzDatum(r["Erstellt am"]) || "–"}</span>
+      ${r["Beworben am"] ? `<span title="Beworben am ${fmtDatum(r["Beworben am"])}">Beworben: ${kurzDatum(r["Beworben am"])} (${tage} T.)</span>` : ""}
       ${fu ? `<span>${fu}</span>` : ""}
       ${r.faellig ? '<span class="chip warn" style="justify-self:start;margin-top:4px">Follow-up fällig</span>' : ""}
       ${r.Notizen ? `<span class="notiz" style="margin-top:4px">${esc(r.Notizen)}</span>` : ""}
@@ -1160,7 +1247,7 @@ function eintragDialog(r) {
         <label class="feld">Position<input name="Position" value="${esc(r.Position)}"></label>
         <label class="feld voll">Link zur Anzeige<input name="Link" type="url" value="${esc(r.Link)}"></label>
         <label class="feld">Status<select name="Status">${werte.map((s) =>
-          `<option ${s === r.Status ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+          `<option value="${s}" ${s === r.Status ? "selected" : ""}>${esc(pipelineStatusLabel(s))}</option>`).join("")}</select></label>
         ${neu ? "" : `<label class="feld">Ergebnis<input name="Ergebnis" value="${esc(r.Ergebnis)}" placeholder="z. B. Absage per Mail"></label>`}
         <div class="form-grid voll" id="eintrag-daten-felder" ${zeigeDatenInitial ? "" : "hidden"}>
           <label class="feld">Beworben am<input name="Beworben am" type="date" value="${esc(r["Beworben am"])}" ${r.Status === "beworben" ? "required" : ""}></label>
@@ -1285,12 +1372,13 @@ async function renderInterview() {
             </select></label>
           <label class="feld">Firma<input name="firma" required></label>
           <label class="feld">Position<input name="position" required></label>
-          <label class="feld">Gesprächsdatum<input name="datum" required placeholder="z. B. 14.10.2026, 10:00 Uhr"></label>
-          <label class="feld">Gesprächspartner<input name="name" placeholder="leer = unbekannt"></label>
+          <label class="feld">Gesprächsdatum<input name="datum_tag" type="date" required></label>
+          <label class="feld">Uhrzeit (optional)<input name="datum_uhr" type="time"></label>
+          <label class="feld voll">Gesprächspartner<input name="name" placeholder="leer = unbekannt"></label>
         </form>
-        <div style="display:flex;gap:10px;margin-top:16px;align-items:center">
-          <span class="muted small">Ergebnis: <code>Interview_Briefing_[Firma].docx</code>, Tracker-Status → interview</span>
-          <button class="btn btn-primary" id="iv-start" style="margin-left:auto">${ICON.term}Mit Claude vorbereiten</button>
+        <div class="iv-fuss">
+          <span class="muted small">Ergebnis: <code>Interview_Briefing_[Firma].docx</code>, Tracker-Status → Interview</span>
+          <button class="btn btn-primary" id="iv-start">${ICON.term}Mit Claude vorbereiten</button>
         </div>
       </div>
       <div class="card">
@@ -1307,15 +1395,33 @@ async function renderInterview() {
       </div>
     </div>`;
   const form = $("#iv-form");
-  $("#iv-vorlage").addEventListener("change", (e) => {
-    const r = state.tracker.find((x) => x.id === +e.target.value);
+  const vorlage = $("#iv-vorlage");
+  let manuell = { firma: "", position: "" };
+  const merkeManuell = () => {
+    if (vorlage.value === "") {
+      manuell = { firma: form.firma.value, position: form.position.value };
+    }
+  };
+  form.firma.addEventListener("input", merkeManuell);
+  form.position.addEventListener("input", merkeManuell);
+  vorlage.addEventListener("change", (e) => {
+    const val = e.target.value;
+    if (!val) {
+      form.firma.value = manuell.firma;
+      form.position.value = manuell.position;
+      return;
+    }
+    const r = state.tracker.find((x) => x.id === +val);
     form.firma.value = r ? r.Firma : "";
     form.position.value = r ? r.Position : "";
   });
   $("#iv-start").addEventListener("click", async () => {
     if (!form.reportValidity()) return;
-    await sicher(() => api("/api/claude/interview", Object.fromEntries(new FormData(form))),
-      "Interview-Prep läuft im Terminal");
+    const daten = Object.fromEntries(new FormData(form));
+    const datum = `${fmtDatumText(daten.datum_tag)}${daten.datum_uhr ? `, ${daten.datum_uhr} Uhr` : ""}`;
+    await sicher(() => api("/api/claude/interview", {
+      firma: daten.firma, position: daten.position, datum, name: daten.name,
+    }), "Interview-Prep läuft im Terminal");
   });
 }
 

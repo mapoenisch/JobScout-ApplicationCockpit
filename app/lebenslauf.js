@@ -269,9 +269,9 @@ async function renderLebenslauf() {
         <div class="zeile-main"><b id="cv-name"></b><span class="muted small" id="cv-quote-text"></span></div>
         <div class="balken"><span id="cv-balken"></span></div>
       </div>
-      <div class="cv-schritte" role="tablist">${CV_SCHRITTE.map(([id, name], i) =>
-        `<button type="button" data-schritt="${i}" role="tab">${i + 1}. ${name}</button>`).join("")}</div>
-      <div id="cv-schritt" class="card cv-inhalt"></div>
+      <div class="cv-schritte" role="tablist" aria-label="Lebenslauf-Schritte">${CV_SCHRITTE.map(([id, name], i) =>
+        `<button type="button" id="cv-tab-${i}" data-schritt="${i}" role="tab" aria-controls="cv-schritt" aria-selected="${i === CV.schritt}" tabindex="${i === CV.schritt ? 0 : -1}">${i + 1}. ${name}</button>`).join("")}</div>
+      <div id="cv-schritt" class="card cv-inhalt" role="tabpanel" aria-labelledby="cv-tab-${CV.schritt}" tabindex="0"></div>
       <div class="cv-nav">
         <button class="btn" id="cv-zurueck">Zurück</button>
         <button class="btn btn-primary" id="cv-weiter"></button>
@@ -300,6 +300,19 @@ async function renderLebenslauf() {
   </div>`;
 
   $$("[data-schritt]").forEach((b) => b.addEventListener("click", () => { CV.schritt = +b.dataset.schritt; zeichneSchritt(); }));
+  $(".cv-schritte").addEventListener("keydown", (e) => {
+    const n = CV_SCHRITTE.length;
+    let ziel = null;
+    if (e.key === "ArrowRight") ziel = (CV.schritt + 1) % n;
+    else if (e.key === "ArrowLeft") ziel = (CV.schritt - 1 + n) % n;
+    else if (e.key === "Home") ziel = 0;
+    else if (e.key === "End") ziel = n - 1;
+    if (ziel === null) return;
+    e.preventDefault();
+    CV.schritt = ziel;
+    zeichneSchritt();
+    $(`#cv-tab-${ziel}`)?.focus();
+  });
   $("#cv-zurueck").onclick = () => { if (CV.schritt > 0) { CV.schritt--; zeichneSchritt(); } };
   $("#cv-weiter").onclick = () => { if (CV.schritt < CV_SCHRITTE.length - 1) { CV.schritt++; zeichneSchritt(); } else exportierePdf(); };
   $("#cv-akzent").addEventListener("input", (e) => designSetzen("akzent", e.target.value));
@@ -343,7 +356,9 @@ function zeichneSchritt() {
     const aktiv = +b.dataset.schritt === CV.schritt;
     b.classList.toggle("an", aktiv);
     b.setAttribute("aria-selected", aktiv);
+    b.setAttribute("tabindex", aktiv ? "0" : "-1");
   });
+  box.setAttribute("aria-labelledby", `cv-tab-${CV.schritt}`);
   const unter = {
     profil: "Kontaktdaten und Kurzprofil. Kontaktdaten kommen aus deinem Profil und werden dort mitgespeichert.",
     erfahrung: "Stationen mit messbaren Ergebnissen – neueste zuerst.",
@@ -754,7 +769,7 @@ function importDialog() {
     <p class="muted">Wähle ein oder mehrere Dateien (PDF, Word, Markdown, Bild) (z. B. deinen aktuellen CV und den LinkedIn-Profil-Export). Der Text wird lokal ausgelesen und von Claude strukturiert – kaputte Zeichen werden repariert. Erfunden wird nichts.</p>
     ${!CV.claude ? `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden – der Import braucht <code>claude</code>.</div></div>` : ""}
     <label class="dropzone" id="imp-drop">${ICON_CV.upload}<span><b>PDF, Word, Markdown oder Bild hierher ziehen</b> oder klicken zum Auswählen</span>
-      <input type="file" id="imp-datei" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple hidden></label>
+      <input type="file" id="imp-datei" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple></label>
     <div id="imp-dateien" class="imp-dateien"></div>
     ${CV.pdfs.length ? `<div class="vorschau-titel">Oder aus dem Projektordner</div>
       <div class="imp-liste">${CV.pdfs.map((p) => `<label class="check"><input type="checkbox" value="${esc(p.pfad)}" data-imp-pfad> ${esc(p.pfad)}</label>`).join("")}</div>` : ""}
@@ -887,7 +902,7 @@ function extrasHtml(teile = ["zertifikate", "projekte", "eigene"]) {
   const html = {
     zertifikate: `<h3 class="extra-titel">Zertifikate</h3>
       <label class="dropzone klein" data-dropzone>${ICON_CV.upload}<span><b>Zertifikate hochladen</b> – PNG, JPG, PDF, Word, Markdown oder Bild hierher ziehen oder klicken. Für jede Datei wird ein Eintrag angelegt.</span>
-        <input type="file" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple data-upload-neu hidden></label>
+        <input type="file" class="dropzone-input" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple data-upload-neu></label>
       ${z.map((e, i) => zertifikatKarte(e, i, z.length)).join("")}
       ${addKnopf("c", "zertifikate", "Zertifikat ohne Datei hinzufügen")}`,
     projekte: `<h3 class="extra-titel">Projekte</h3>
@@ -1139,7 +1154,7 @@ function untNachweise() {
     ${fehlt.length ? `<div class="hinweis info">${ICON.bell}<div>Typisch für deutsche Bewerbungen, aber noch nicht hinterlegt: <b>${fehlt.join(", ")}</b>.</div></div>` : ""}
     <div class="card">
       <label class="dropzone klein" data-n-dropzone>${ICON_CV.upload}<span><b>Zeugnisse & Nachweise hochladen</b> – PNG, JPG, PDF, Word, Markdown oder Bild hierher ziehen oder klicken. Die Art wird aus dem Dateinamen geraten.</span>
-        <input type="file" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple data-n-upload-neu hidden></label>
+        <input type="file" class="dropzone-input" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple data-n-upload-neu></label>
       ${l.map((x, i) => nachweisKarte(x, i, l.length)).join("")}
       ${addKnopf("n", "nachweise", "Eintrag ohne Datei hinzufügen (z. B. Referenz)")}
       <datalist id="n-typen">${UNT.typen.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>

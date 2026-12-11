@@ -224,7 +224,7 @@ const FO_RENDER = {
         <div class="abschnitt-kopf"><h2>Dein CV-Entwurf</h2><span class="muted small" style="margin-left:auto">optional</span></div>
         <p class="abschnitt-text">Füllt die Felder der nächsten Schritte vor. Dein Profil und der ATS-Editor bleiben unverändert.</p>
         <label class="dropzone klein">${ICON_CV.upload}<span><b>Entwurf wählen</b> – PDF, Word, Markdown oder Bild</span>
-          <input type="file" id="fo-cv-datei" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple hidden ${foGesperrt()}></label>
+          <input type="file" id="fo-cv-datei" class="dropzone-input" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple ${foGesperrt()}></label>
         ${foKnopf('data-fo-aus-editor', `${ICON.refresh}Aus dem ATS-Editor holen`, "btn-soft")}
       </div>` : ""}
       <div class="form-grid">
@@ -247,7 +247,7 @@ const FO_RENDER = {
         <div class="abschnitt-kopf"><h2>Vorhandene Unterlagen</h2><span class="muted small" style="margin-left:auto">optional</span></div>
         <p class="abschnitt-text">Alte Lebensläufe, Zeugnisse oder Notizen füllen nur die Felder der nächsten Schritte vor. Du prüfst und korrigierst dort alles selbst. Dein Profil und der ATS-Editor bleiben unverändert.</p>
         <label class="dropzone klein">${ICON_CV.upload}<span><b>Unterlagen wählen</b> – PDF, Word, Markdown oder Bild</span>
-          <input type="file" id="fo-cv-datei" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple hidden ${foGesperrt()}></label>
+          <input type="file" id="fo-cv-datei" class="dropzone-input" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple ${foGesperrt()}></label>
         ${foKnopf("data-fo-aus-editor", `${ICON.refresh}Aus dem ATS-Editor holen`, "btn-soft")}
       </div>`;
   },
@@ -271,8 +271,8 @@ const FO_RENDER = {
       <p class="muted small">Modul 4: Geburtsdatum, Familienstand und Nationalität sind freiwillig und daher aus.</p>
       <h3 class="extra-titel">Foto und Unterschrift</h3>
       <div class="fo-bilder">
-        <label class="dropzone klein">${ICON_CV.upload}<span>${FO.e.foto ? "<b>Foto ersetzen</b>" : "<b>Bewerbungsfoto</b> PNG oder JPG"}</span><input type="file" data-fo-bild="foto" accept=".png,.jpg,.jpeg" hidden></label>
-        <label class="dropzone klein">${ICON_CV.upload}<span>${FO.e.unterschrift ? "<b>Unterschrift ersetzen</b>" : "<b>Unterschrift</b> PNG oder JPG"}</span><input type="file" data-fo-bild="unterschrift" accept=".png,.jpg,.jpeg" hidden></label>
+        <label class="dropzone klein">${ICON_CV.upload}<span>${FO.e.foto ? "<b>Foto ersetzen</b>" : "<b>Bewerbungsfoto</b> PNG oder JPG"}</span><input type="file" class="dropzone-input" data-fo-bild="foto" accept=".png,.jpg,.jpeg"></label>
+        <label class="dropzone klein">${ICON_CV.upload}<span>${FO.e.unterschrift ? "<b>Unterschrift ersetzen</b>" : "<b>Unterschrift</b> PNG oder JPG"}</span><input type="file" class="dropzone-input" data-fo-bild="unterschrift" accept=".png,.jpg,.jpeg"></label>
       </div>`;
   },
   erfahrung() {
