@@ -310,6 +310,11 @@ async function route(navigation = false) {
   if (reqId !== state.routeSeq) return;
   const name = (location.hash || "#dashboard").slice(1).split("?")[0];
   const view = Object.hasOwn(VIEWS, name) || Object.hasOwn(VIEW_SCRIPTS, name) ? name : "dashboard";
+  if (view !== "analyse" && typeof AN === "object" && AN.fall?.id) {
+    AN.veraltetFaelle?.add(AN.fall.id);
+    AN.busy = "";
+    AN.fehler = "";
+  }
   const navView = view === "formulieren" ? "lebenslauf" : view;   // weitere Ebene des Editors
   $$("#nav a").forEach((a) => {
     const aktiv = a.dataset.view === navView;
@@ -1459,22 +1464,23 @@ async function renderInterview() {
     form.position.value = r ? r.Position : "";
   });
   const startBtn = $("#iv-start");
-  const startStandardHtml = startBtn.innerHTML;
-  const setzeIvLauf = (aktiv) => {
-    startBtn.disabled = aktiv;
+  startBtn.dataset.standardHtml = startBtn.innerHTML;
+  const setzeIvLauf = (btn, aktiv) => {
+    if (!btn) return;
+    btn.disabled = aktiv;
     if (aktiv) {
-      startBtn.setAttribute("aria-busy", "true");
-      startBtn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
+      btn.setAttribute("aria-busy", "true");
+      btn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
     } else {
-      startBtn.removeAttribute("aria-busy");
-      startBtn.innerHTML = startStandardHtml;
+      btn.removeAttribute("aria-busy");
+      btn.innerHTML = btn.dataset.standardHtml || `${ICON.term}Mit Claude vorbereiten`;
     }
   };
-  if (state.interviewStartLaeuft) setzeIvLauf(true);
+  if (state.interviewStartLaeuft) setzeIvLauf(startBtn, true);
   startBtn.addEventListener("click", async () => {
     if (state.interviewStartLaeuft || !form.reportValidity()) return;
     state.interviewStartLaeuft = true;
-    setzeIvLauf(true);
+    setzeIvLauf(startBtn, true);
     const daten = Object.fromEntries(new FormData(form));
     const datum = `${fmtDatumText(daten.datum_tag)}${daten.datum_uhr ? `, ${daten.datum_uhr} Uhr` : ""}`;
     try {
@@ -1486,7 +1492,7 @@ async function renderInterview() {
       toast(e.message || "Interview-Prep konnte nicht gestartet werden", true);
     } finally {
       state.interviewStartLaeuft = false;
-      if (startBtn.isConnected) setzeIvLauf(false);
+      setzeIvLauf($("#iv-start"), false);
     }
   });
 }

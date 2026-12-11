@@ -12,6 +12,7 @@ const AN = {
   flushPromise: null, stelleSavePromise: null, cvSavePromise: null, briefSavePromise: null,
   stelleDirty: false, stelleBasis: null, cvDirty: false, briefDirty: false,
   fallRouteSeq: 0, entwuerfe: new Map(), erzwungenHash: null,
+  laufendeAktionen: new Map(), veraltetFaelle: new Set(),
 };
 
 const AN_SCHRITTE = [
@@ -76,6 +77,23 @@ function entwurfLoeschen(fallId, feld = null) {
   } else {
     AN.entwuerfe.set(fallId, rest);
     try { sessionStorage.setItem(ENTWURF_KEY(fallId), JSON.stringify(rest)); } catch {}
+  }
+}
+
+function entwurfSchnappschuss(f) {
+  if (!f) return;
+  if (AN.stelleDirty) {
+    const firmaEl = $("#an-firma")?.dataset.fallId === f.id ? $("#an-firma") : null;
+    const textEl = $("#an-text-feld")?.dataset.fallId === f.id ? $("#an-text-feld") : null;
+    entwurfMerken(f.id, "stelle", {
+      firma: firmaEl ? firmaEl.value : (f.firma || ""),
+      text: textEl ? textEl.value : (f.text || ""),
+    });
+  }
+  if (AN.cvDirty && f.cv) entwurfMerken(f.id, "cv", JSON.parse(JSON.stringify(f.cv)));
+  if (AN.briefDirty) {
+    const feld = $("#an-brief")?.dataset.fallId === f.id ? $("#an-brief") : null;
+    entwurfMerken(f.id, "anschreiben", feld ? feld.value : (f.anschreiben?.text ?? ""));
   }
 }
 
@@ -383,18 +401,22 @@ async function stelleAnalysieren(job) {
 /* ================================================================
    FALL (Analyse-Ebene im Referenz-Layout)
    ================================================================ */
-async function renderFall(id, reqId = state.routeSeq) {
+async function renderFall(id, reqId = state.routeSeq, opts = {}) {
   AN.fallRouteSeq = reqId;
-  if (!AN.fall || AN.fall.id !== id) {
+  const laufend = AN.laufendeAktionen.get(id);
+  const laufendText = laufend?.text || "";
+  if (!AN.fall || AN.fall.id !== id || AN.veraltetFaelle.has(id) || AN.busy !== laufendText) {
+    AN.veraltetFaelle.delete(id);
     AN.fall = null;
     AN.tracker = null;
-    AN.busy = ""; AN.fehler = ""; AN.flushFehler = null; AN.vorschauCv = ""; AN.vorschauTab = "cv";
+    AN.busy = laufendText; AN.fehler = ""; AN.flushFehler = null; AN.vorschauCv = ""; AN.vorschauTab = "cv";
     AN.stelleDirty = false; AN.stelleBasis = null; AN.cvDirty = false; AN.briefDirty = false;
     AN.vergleichWahl = new Set(); AN.unterlagenWahl = new Set();
     setHeader("Analyse", "Wird geladen …", `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
     const res = await anLadeFall(id);
     if (reqId !== state.routeSeq || anQuery().fall !== id) return;
     if (!res.ok) {
+      AN.busy = "";
       setHeader("Analyse", "Analyse konnte nicht geladen werden", `<a class="btn" href="#analyse">${AN_ICON.back}Alle Analysen</a>`);
       $("#view").innerHTML = `<div class="card leer" role="alert">
         <b>Analyse konnte nicht geladen werden.</b><br>
@@ -410,8 +432,10 @@ async function renderFall(id, reqId = state.routeSeq) {
     AN.fall = res.data.fall;
     AN.tracker = res.data.tracker;
     AN.cvListe = res.data.cvs;
+    const aktivLauf = AN.laufendeAktionen.get(id);
+    AN.busy = aktivLauf?.text || "";
     AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
-    AN.schritt = Math.min(AN.fall.schritt || 0, 5);
+    AN.schritt = aktivLauf ? aktivLauf.schritt : (opts.schritt ?? Math.min(AN.fall.schritt || 0, 5));
     AN.vorschauTab = AN.schritt === 4 ? "brief" : "cv";
     AN.vergleichWahl = new Set(AN.fall.vergleich?.cv_ids || []);
     const entwurf = entwurfLaden(id);
@@ -506,6 +530,8 @@ function zeichneFall({ fokusSchritt = null } = {}) {
     const ziel = AN.flushFehler?.hash;
     AN.flushFehler = null;
     if (ziel) {
+      clearTimeout(AN.saveTimer);
+      entwurfSchnappschuss(f);
       AN.fall = null;
       AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false;
       location.hash = ziel;
@@ -578,11 +604,27 @@ function panelKopf(titel) {
 async function lauf(text, fn, danach) {
   const fallId = AN.fall?.id;
   const seq = AN.fallRouteSeq;
+  const startSchritt = AN.schritt;
+  if (fallId) AN.laufendeAktionen.set(fallId, { text, schritt: startSchritt });
   AN.busy = text; AN.fehler = "";
   zeichnePanel();
   try {
     const r = await fn();
-    if (!anIstAktiv(fallId, seq)) return;
+    if (fallId) AN.laufendeAktionen.delete(fallId);
+    if (!anIstAktiv(fallId, seq)) {
+      if (fallId) {
+        AN.veraltetFaelle.add(fallId);
+        if (AN.fall?.id === fallId) { AN.fall = null; AN.busy = ""; AN.fehler = ""; }
+        if ((location.hash || "").startsWith("#analyse") && anQuery().fall === fallId) {
+          await renderFall(fallId, state.routeSeq, { schritt: startSchritt });
+          if (r?.fall && AN.fall?.id === fallId && danach) {
+            danach(r);
+            zeichneFall();
+          }
+        }
+      }
+      return;
+    }
     if (r?.fall) {
       AN.fall = r.fall;
       AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
@@ -594,7 +636,21 @@ async function lauf(text, fn, danach) {
     AN.busy = "";
     if (danach) danach(r);
   } catch (e) {
-    if (!anIstAktiv(fallId, seq)) return;
+    if (fallId) AN.laufendeAktionen.delete(fallId);
+    if (!anIstAktiv(fallId, seq)) {
+      if (fallId) {
+        AN.veraltetFaelle.add(fallId);
+        if (AN.fall?.id === fallId) { AN.fall = null; AN.busy = ""; AN.fehler = ""; }
+        if ((location.hash || "").startsWith("#analyse") && anQuery().fall === fallId) {
+          await renderFall(fallId, state.routeSeq, { schritt: startSchritt });
+          if (AN.fall?.id === fallId) {
+            AN.fehler = e.message;
+            zeichneFall();
+          }
+        }
+      }
+      return;
+    }
     AN.busy = ""; AN.fehler = e.message;
   }
   if (anIstAktiv(fallId, seq)) zeichneFall();
