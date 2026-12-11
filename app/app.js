@@ -304,9 +304,10 @@ const VIEWS = {
 };
 
 async function route(navigation = false) {
-  if (typeof anFlushSpeichern === "function") await anFlushSpeichern();
-  const name = (location.hash || "#dashboard").slice(1).split("?")[0];
   const reqId = ++state.routeSeq;
+  if (typeof anFlushSpeichern === "function") await anFlushSpeichern();
+  if (reqId !== state.routeSeq) return;
+  const name = (location.hash || "#dashboard").slice(1).split("?")[0];
   const view = Object.hasOwn(VIEWS, name) || Object.hasOwn(VIEW_SCRIPTS, name) ? name : "dashboard";
   const navView = view === "formulieren" ? "lebenslauf" : view;   // weitere Ebene des Editors
   $$("#nav a").forEach((a) => {

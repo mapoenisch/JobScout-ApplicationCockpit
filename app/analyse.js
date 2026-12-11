@@ -9,6 +9,7 @@ const AN = {
   vergleichWahl: new Set(), cvCache: {}, vorschauCv: "", vorschauTab: "cv",
   cvTab: "vorschlaege", busy: "", fehler: "", saveTimer: null, cvZoom: 1,
   mappeQuellen: null, unterlagenWahl: new Set(),
+  flushPromise: null, cvSavePromise: null, briefSavePromise: null,
 };
 
 const AN_SCHRITTE = [
@@ -57,12 +58,20 @@ function anQuery() {
 }
 
 async function anFlushSpeichern() {
+  if (AN.flushPromise) return AN.flushPromise;
   clearTimeout(AN.saveTimer);
   clearTimeout(AN.rechtsTimer);
-  let ok = true;
-  if (AN.cvDirty) ok = (await cvJetztSpeichern()) && ok;
-  if (AN.briefDirty) ok = (await briefSpeichern()) && ok;
-  return ok;
+  AN.flushPromise = (async () => {
+    let ok = true;
+    if (AN.cvDirty || AN.cvSavePromise) ok = (await cvJetztSpeichern()) && ok;
+    if (AN.briefDirty || AN.briefSavePromise) ok = (await briefSpeichern()) && ok;
+    return ok;
+  })();
+  try {
+    return await AN.flushPromise;
+  } finally {
+    AN.flushPromise = null;
+  }
 }
 
 /* ================================================================
@@ -678,12 +687,30 @@ function eingabeZuWert(el) {
 
 async function cvJetztSpeichern() {
   clearTimeout(AN.saveTimer);
-  if (!AN.cvDirty) return true;
-  const r = await sicher(() => api("/api/analyse/fall/cv_speichern", { id: AN.fall.id, lebenslauf: AN.fall.cv }));
-  if (!r) return false;
-  AN.cvDirty = false;
-  AN.fall.vorschlaege = r.fall.vorschlaege;
-  return true;
+  if (AN.cvSavePromise) return AN.cvSavePromise;
+  if (!AN.cvDirty || !AN.fall) return true;
+  AN.cvSavePromise = (async () => {
+    while (AN.cvDirty && AN.fall) {
+      const fall = AN.fall;
+      const fallId = fall.id;
+      const payload = JSON.parse(JSON.stringify(fall.cv));
+      AN.cvDirty = false;
+      const r = await sicher(() => api("/api/analyse/fall/cv_speichern", { id: fallId, lebenslauf: payload }));
+      if (!r) {
+        if (AN.fall?.id === fallId) AN.cvDirty = true;
+        return false;
+      }
+      if (AN.fall?.id === fallId && !AN.cvDirty) {
+        AN.fall.vorschlaege = r.fall.vorschlaege;
+      }
+    }
+    return true;
+  })();
+  try {
+    return await AN.cvSavePromise;
+  } finally {
+    AN.cvSavePromise = null;
+  }
 }
 
 function vLebenslauf(el, f) {
@@ -762,19 +789,39 @@ function pAnschreiben(f) {
 
 async function briefSpeichern() {
   clearTimeout(AN.saveTimer);
-  const feld = $("#an-brief");
-  const statusEl = $("#an-brief-status");
-  if (!feld || !AN.briefDirty) return true;
-  if (statusEl) statusEl.textContent = "Speichert …";
-  const r = await sicher(() => api("/api/analyse/fall/anschreiben_speichern", { id: AN.fall.id, text: feld.value }));
-  if (!r) {
-    if (statusEl) statusEl.textContent = "Speichern fehlgeschlagen";
-    return false;
+  if (AN.briefSavePromise) return AN.briefSavePromise;
+  if (!AN.briefDirty || !AN.fall) return true;
+  AN.briefSavePromise = (async () => {
+    while (AN.briefDirty && AN.fall) {
+      const fall = AN.fall;
+      const fallId = fall.id;
+      const feld = $("#an-brief");
+      const text = feld ? feld.value : (fall.anschreiben?.text ?? "");
+      const statusEl = $("#an-brief-status");
+      if (statusEl) statusEl.textContent = "Speichert …";
+      AN.briefDirty = false;
+      const r = await sicher(() => api("/api/analyse/fall/anschreiben_speichern", { id: fallId, text }));
+      if (!r) {
+        if (AN.fall?.id === fallId) {
+          AN.briefDirty = true;
+          const curStatus = $("#an-brief-status");
+          if (curStatus) curStatus.textContent = "Speichern fehlgeschlagen";
+        }
+        return false;
+      }
+      if (AN.fall?.id === fallId) {
+        if (!AN.briefDirty) AN.fall.anschreiben = r.fall.anschreiben;
+        const curStatus = $("#an-brief-status");
+        if (curStatus) curStatus.textContent = AN.briefDirty ? "Ungespeichert …" : "Gespeichert";
+      }
+    }
+    return true;
+  })();
+  try {
+    return await AN.briefSavePromise;
+  } finally {
+    AN.briefSavePromise = null;
   }
-  AN.briefDirty = false;
-  AN.fall.anschreiben = r.fall.anschreiben;
-  if (statusEl) statusEl.textContent = "Gespeichert";
-  return true;
 }
 
 function vAnschreiben(el, f) {
