@@ -137,7 +137,7 @@ function anIstAktiv(fallId, routeSeq = AN.fallRouteSeq) {
 }
 
 function anHatUngespeicherteAenderung() {
-  return !!(AN.fall && (AN.stelleDirty || AN.cvDirty || AN.briefDirty || entwurfLaden(AN.fall.id)));
+  return !!(AN.fall && anIstAktiv(AN.fall.id) && (AN.stelleDirty || AN.cvDirty || AN.briefDirty || entwurfLaden(AN.fall.id)));
 }
 
 /* ================================================================
@@ -1426,9 +1426,10 @@ if (!AN.navGuard) {
     if (!link || !anHatUngespeicherteAenderung()) return;
     const zielHash = link.getAttribute("href");
     if (!zielHash || zielHash === location.hash) return;
-    const aktuellId = AN.fall?.id;
+    const aktuellId = AN.fall.id;
     const seq = AN.fallRouteSeq;
-    if (aktuellId && zielHash.startsWith(`#analyse?fall=${encodeURIComponent(aktuellId)}`)) return;
+    if (!anIstAktiv(aktuellId, seq)) return;
+    if (zielHash.startsWith(`#analyse?fall=${encodeURIComponent(aktuellId)}`)) return;
     e.preventDefault();
     const ok = await anFlushSpeichern();
     if (!anIstAktiv(aktuellId, seq)) return;

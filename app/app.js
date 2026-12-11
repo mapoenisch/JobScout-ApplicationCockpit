@@ -306,12 +306,24 @@ const VIEWS = {
 
 async function route(navigation = false) {
   const reqId = ++state.routeSeq;
-  if (typeof anFlushSpeichern === "function") await anFlushSpeichern();
+  const altFall = typeof AN === "object" ? AN.fall : null;
+  const flushOk = typeof anFlushSpeichern === "function" ? await anFlushSpeichern() : true;
   if (reqId !== state.routeSeq) return;
   const name = (location.hash || "#dashboard").slice(1).split("?")[0];
   const view = Object.hasOwn(VIEWS, name) || Object.hasOwn(VIEW_SCRIPTS, name) ? name : "dashboard";
   if (view !== "analyse" && typeof AN === "object" && AN.fall?.id) {
+    if (!flushOk && altFall) {
+      if (typeof entwurfSchnappschuss === "function") entwurfSchnappschuss(altFall);
+      toast(`Speichern fehlgeschlagen – Entwurf für „${altFall.titel || altFall.firma || "Analyse"}“ lokal gesichert`, true, {
+        label: "Öffnen",
+        fn: () => { location.hash = `#analyse?fall=${encodeURIComponent(altFall.id)}`; },
+      });
+    }
     AN.veraltetFaelle?.add(AN.fall.id);
+    AN.fall = null;
+    AN.stelleDirty = false;
+    AN.cvDirty = false;
+    AN.briefDirty = false;
     AN.busy = "";
     AN.fehler = "";
   }
