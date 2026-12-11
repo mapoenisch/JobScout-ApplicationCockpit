@@ -153,6 +153,9 @@ async function ladeAlles() {
     state.status = status;
     for (const [k, v] of Object.entries(status.tasks || {})) {
       state.tasks[k] = { ...(state.tasks[k] || {}), ...v };
+      if (v?.status === "läuft" && !state.taskPollTimers[k]) {
+        beobachteTask(k);
+      }
     }
   }
   if (jobs) {
@@ -1446,6 +1449,7 @@ async function starteTask(name) {
 
 function beobachteTask(name) {
   clearInterval(state.taskPollTimers[name]);
+  delete state.taskPollTimers[name];
   let fehlerZaehler = 0;
   state.taskPollTimers[name] = setInterval(async () => {
     const info = await api(`/api/task?name=${name}`).catch(() => null);
@@ -1453,6 +1457,7 @@ function beobachteTask(name) {
       fehlerZaehler++;
       if (fehlerZaehler >= 3) {
         clearInterval(state.taskPollTimers[name]);
+        delete state.taskPollTimers[name];
         state.tasks[name] = { ...(state.tasks[name] || {}), status: "fehler (Status nicht abrufbar)" };
         aktualisiereTaskUI(name);
         toast(`${name === "scout" ? "Stellensuche" : "Skill-Radar"}: Status nicht abrufbar`, true);
@@ -1466,6 +1471,7 @@ function beobachteTask(name) {
     aktualisiereTaskUI(name);
     if (info.status !== "läuft") {
       clearInterval(state.taskPollTimers[name]);
+      delete state.taskPollTimers[name];
       if (info.status === "fertig") {
         toast(name === "scout" ? "Stellensuche fertig – Liste aktualisiert" : "Skill-Radar aktualisiert");
         await ladeAlles();
@@ -1633,6 +1639,4 @@ window.matchMedia("(max-width: 820px)").addEventListener("change", () => {
     return;
   }
   await route();
-  if (state.status?.tasks?.scout?.status === "läuft") beobachteTask("scout");
-  if (state.status?.tasks?.radar?.status === "läuft") beobachteTask("radar");
 })();
