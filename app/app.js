@@ -767,7 +767,11 @@ function zeichneAuswahl() {
 function speichereAuswahl() {
   try {
     const daten = [...state.auswahl.values()].map((j) => ({
-      id: j.id, link: j.link || "", titel: j.titel || "", firma: j.firma || "",
+      link: j.link || "",
+      titel: j.titel || "",
+      firma: j.firma || "",
+      ort: j.ort || "",
+      quelle: j.quelle || "",
     }));
     if (daten.length) sessionStorage.setItem(AUSWAHL_KEY, JSON.stringify(daten));
     else sessionStorage.removeItem(AUSWAHL_KEY);
@@ -788,9 +792,11 @@ function gleicheAuswahlAb() {
   state.auswahl.clear();
   if (!Array.isArray(eintraege)) eintraege = [];
   for (const s of eintraege) {
-    const treffer = (s.link && state.jobs.find((j) => j.link === s.link))
-      || state.jobs.find((j) => j.id === s.id && j.titel === s.titel && j.firma === s.firma)
-      || state.jobs.find((j) => j.titel === s.titel && j.firma === s.firma);
+    const treffer = s.link
+      ? state.jobs.find((j) => j.link === s.link)
+      : state.jobs.find((j) => !j.link && j.titel === s.titel && j.firma === s.firma
+          && (s.ort === undefined || j.ort === s.ort)
+          && (s.quelle === undefined || j.quelle === s.quelle));
     if (treffer) state.auswahl.set(treffer.id, treffer);
   }
   speichereAuswahl();
