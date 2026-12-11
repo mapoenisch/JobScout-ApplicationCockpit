@@ -741,18 +741,26 @@ def _seiten(pdf: Path) -> int:
     return max(1, len(re.findall(rb"/Type\s*/Page[^s]", pdf.read_bytes())))
 
 
+def _ist_chrome_sandbox_fehler(stderr: bytes) -> bool:
+    return any(m in stderr for m in (b"Crashpad", b"Operation not permitted", b"usable sandbox"))
+
+
 def _drucke(chrome: str, html: str, ziel: Path):
     with tempfile.TemporaryDirectory() as tmp:
         quelle = Path(tmp) / "cv.html"
         quelle.write_text(html, encoding="utf-8")
         if ziel.exists():
             ziel.unlink()
-        r = subprocess.run(
-            [chrome, "--headless=new", "--disable-gpu", "--no-first-run",
-             "--no-default-browser-check", f"--user-data-dir={tmp}/profil",
-             "--no-pdf-header-footer", f"--print-to-pdf={ziel}",
-             quelle.as_uri()],
-            capture_output=True, timeout=90)
+        cmd = [chrome, "--headless=new", "--disable-gpu", "--no-first-run",
+               "--no-default-browser-check", f"--user-data-dir={tmp}/profil",
+               "--no-pdf-header-footer", f"--print-to-pdf={ziel}",
+               quelle.as_uri()]
+        r = subprocess.run(cmd, capture_output=True, timeout=90)
+        # In verschachtelten Sandbox-Umgebungen scheitert Chromes eigene Prozess-Sandbox/Crashpad;
+        # nur in diesem Fall einmalig ohne interne Chrome-Sandbox wiederholen.
+        if r.returncode != 0 and _ist_chrome_sandbox_fehler(r.stderr):
+            r = subprocess.run([cmd[0], "--no-sandbox", *cmd[1:]],
+                               capture_output=True, timeout=90)
     if r.returncode != 0 or not ziel.exists():
         raise RuntimeError("PDF-Export fehlgeschlagen: "
                            + r.stderr.decode("utf-8", "replace").strip()[-300:])
