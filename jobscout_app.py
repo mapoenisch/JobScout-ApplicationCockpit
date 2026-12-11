@@ -111,7 +111,10 @@ def speichere_tracker(rows: list[dict]):
 
 def followup_faellig(r: dict, heute: date | None = None) -> bool:
     """Gleiche Regel wie im Bewerbungs-Workflow: beworben, länger als
-    12 Tage her, noch kein Ergebnis."""
+    12 Tage her, noch kein Ergebnis. Eine gespeicherte Wiedervorlage
+    ("Follow-up am") bestimmt die Fälligkeit: Sie ist ab dem Datum
+    fällig ("Follow-up ab"), so wie ops_summary.py es zählt. Ohne
+    gültiges Datum gilt die bisherige 12-Tage-Regel."""
     heute = heute or date.today()
     if r["Status"] != "beworben" or r["Ergebnis"] or not r["Beworben am"]:
         return False
@@ -119,7 +122,12 @@ def followup_faellig(r: dict, heute: date | None = None) -> bool:
         beworben = date.fromisoformat(r["Beworben am"][:10])
     except ValueError:
         return False
-    return (heute - beworben).days > followup_tage()
+    if r.get("Follow-up am"):
+        try:
+            return heute >= date.fromisoformat(r["Follow-up am"][:10])
+        except ValueError:
+            pass
+    return heute > beworben + timedelta(days=followup_tage())
 
 
 def dokumente_fuer(firma: str) -> list[dict]:
@@ -217,6 +225,7 @@ def status_api() -> dict:
         "faellig": [r for r in tracker if r["faellig"]],
         "letzter_lauf": _mtime(JOBS_PFAD),
         "skill_report": _mtime(BASIS / "skill_report.html"),
+        "followup_tage": followup_tage(),
         "tasks": {k: _task_info(k) for k in TASKS},
     }
 
@@ -359,27 +368,43 @@ def tracker_aktion(daten: dict) -> dict:
             firma = (daten.get("Firma") or "").strip()
             if not firma:
                 raise ValueError("Firma fehlt")
-            rows.append({
+            neu_eintrag = {
                 "Firma": firma,
                 "Position": (daten.get("Position") or "").strip(),
                 "Link": (daten.get("Link") or "").strip(),
                 "Status": daten.get("Status") or "vorbereitet",
                 "Erstellt am": heute, "Beworben am": "", "Follow-up am": "",
                 "Ergebnis": "", "Notizen": (daten.get("Notizen") or "").strip(),
-            })
+            }
+            if neu_eintrag["Status"] == "beworben":
+                neu_eintrag["Beworben am"] = heute
+                neu_eintrag["Follow-up am"] = (
+                    date.today() + timedelta(days=followup_tage())).isoformat()
+            rows.append(neu_eintrag)
             speichere_tracker(rows)
-            return {"ok": True}
+            return {"ok": True, "eintrag": neu_eintrag,
+                    "followup_tage": followup_tage()}
 
         idx = int(daten.get("id", -1))
         if not 0 <= idx < len(rows):
             raise ValueError("Eintrag nicht gefunden")
         r = rows[idx]
+        # IDs sind Zeilenpositionen: Nach einem Löschen kann dieselbe ID auf
+        # einen anderen Eintrag zeigen. Wer "pruefen" mitschickt (z. B. das
+        # Rückgängig im Toast), bekommt einen Fehler statt einer Fremdänderung.
+        pruefen = daten.get("pruefen") or {}
+        if any(r.get(feld, "") != str(wert).strip()
+               for feld, wert in pruefen.items() if feld in TRACKER_FELDER):
+            raise ValueError("Eintrag wurde inzwischen geändert oder gelöscht")
         if aktion == "beworben":
             # "Bewerbung bei X ist raus" aus dem Workflow-Hinweis
             r["Status"] = "beworben"
             r["Beworben am"] = heute
             r["Follow-up am"] = (date.today()
                                  + timedelta(days=followup_tage())).isoformat()
+        elif aktion == "nachgefasst":
+            r["Status"] = "follow-up"
+            r["Follow-up am"] = heute
         elif aktion == "update":
             for feld in TRACKER_FELDER:
                 if feld in daten:
@@ -392,10 +417,12 @@ def tracker_aktion(daten: dict) -> dict:
                                      + timedelta(days=followup_tage())).isoformat()
         elif aktion == "loeschen":
             rows.pop(idx)
+            speichere_tracker(rows)
+            return {"ok": True}
         else:
             raise ValueError("Unbekannte Aktion")
         speichere_tracker(rows)
-    return {"ok": True}
+    return {"ok": True, "eintrag": r, "followup_tage": followup_tage()}
 
 
 def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
@@ -760,6 +787,8 @@ STATISCH = {
                     "application/javascript; charset=utf-8"),
     "/formulieren.js": (APP_DIR / "formulieren.js",
                         "application/javascript; charset=utf-8"),
+    **{f"/fonts/{p.name}": (p, "font/woff2")
+       for p in sorted((APP_DIR / "fonts").glob("*.woff2"))},
     "/report/jobs": (BASIS / "jobs_report.html", "text/html; charset=utf-8"),
     "/report/skills": (BASIS / "skill_report.html", "text/html; charset=utf-8"),
 }
@@ -791,11 +820,27 @@ class Handler(BaseHTTPRequestHandler):
         if not pfad.exists():
             self._json({"fehler": f"{pfad.name} existiert noch nicht"}, 404)
             return
+        st = pfad.stat()
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        if pfad.suffix == ".woff2":
+            cache = "public, max-age=86400"
+        elif pfad.parent == BASIS:
+            cache = "no-store"
+        else:
+            cache = "no-cache"
+        if cache != "no-store" and self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            return
         body = pfad.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", typ)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        if cache != "no-store":
+            self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(body)
 

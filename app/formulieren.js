@@ -193,7 +193,11 @@ function foZeichne() {
   const box = $("#fo-inhalt");
   if (!box) return;
   const [id, name] = foSchritte()[FO.schritt];
-  $$("[data-fo-schritt]").forEach((b) => b.classList.toggle("an", +b.dataset.foSchritt === FO.schritt));
+  $$("[data-fo-schritt]").forEach((b) => {
+    const aktiv = +b.dataset.foSchritt === FO.schritt;
+    b.classList.toggle("an", aktiv);
+    b.setAttribute("aria-selected", aktiv);
+  });
   box.innerHTML = `<div class="schritt-kopf"><h2>${name}</h2><span class="muted small">Schritt ${FO.schritt + 1} von ${foSchritte().length}</span></div>
     <p class="abschnitt-text">${foBasis() && FO_TEXT[`${id}_basis`] || FO_TEXT[id]}</p>
     ${FO.arbeit ? `<div class="fo-arbeit"><span class="spinner"></span><div>${esc(FO.arbeit)}</div></div>` : ""}

@@ -42,9 +42,12 @@ function istUngespeichert() {
   return EINST.daten && JSON.stringify(EINST.daten) !== EINST.gespeichert;
 }
 function einstGeaendert(pfad) {
-  const pill = $("#einst-status");
-  if (pill) pill.hidden = !istUngespeichert();
-  if (pfad.startsWith("score_regeln")) planeVorschau();
+  const ungespeichert = istUngespeichert();
+  ["#einst-status", "#einst-status-unten"].forEach((sel) => {
+    const pill = $(sel);
+    if (pill) pill.hidden = !ungespeichert;
+  });
+  if (pfad.startsWith("score_regeln")) planeScoringVorschau();
 }
 
 window.addEventListener("beforeunload", (e) => {
@@ -97,15 +100,43 @@ async function renderEinstellungen() {
      <button class="btn" id="einst-reset">Standard wiederherstellen</button>
      <button class="btn btn-primary" id="einst-speichern">Speichern</button>`);
   if (!(await ladeEinstellungen())) return;
+  const speichere = () => speichereEinstellungen(EINST.tab === "scoring" || EINST.tab === "ausschluesse");
   $("#einst-status").hidden = !istUngespeichert();
   $("#einst-reset").onclick = setzeZurueck;
-  $("#einst-speichern").onclick = () => speichereEinstellungen(EINST.tab === "scoring" || EINST.tab === "ausschluesse");
+  $("#einst-speichern").onclick = speichere;
 
   $("#view").innerHTML = `
-    <div class="tabs" role="tablist">${EINST_TABS.map(([id, name, icon]) =>
-      `<button class="tab ${EINST.tab === id ? "active" : ""}" data-tab="${id}" role="tab">${icon}${name}</button>`).join("")}</div>
-    <div id="einst-inhalt"></div>`;
-  $$(".tab").forEach((t) => t.addEventListener("click", () => { EINST.tab = t.dataset.tab; renderEinstellungen(); }));
+    <div class="tabs" role="tablist" aria-label="Einstellungsbereiche">${EINST_TABS.map(([id, name, icon]) => {
+      const aktiv = EINST.tab === id;
+      return `<button type="button" class="tab ${aktiv ? "active" : ""}" id="einst-tab-${id}" data-tab="${id}" role="tab" aria-selected="${aktiv}" aria-controls="einst-inhalt" tabindex="${aktiv ? "0" : "-1"}">${icon}${name}</button>`;
+    }).join("")}</div>
+    <div id="einst-inhalt" role="tabpanel" aria-labelledby="einst-tab-${EINST.tab}"></div>
+    <div class="einst-fuss einst-fuss-unten">
+      <span class="ungespeichert" id="einst-status-unten" hidden>Ungespeicherte Änderungen</span>
+      <button type="button" class="btn" id="einst-reset-unten">Standard wiederherstellen</button>
+      <button type="button" class="btn btn-primary" id="einst-speichern-unten">Speichern</button>
+    </div>`;
+  $("#einst-status-unten").hidden = !istUngespeichert();
+  $("#einst-reset-unten").onclick = setzeZurueck;
+  $("#einst-speichern-unten").onclick = speichere;
+  const tabs = $$(".tab");
+  const aktiviereTab = (id, fokus = false) => {
+    EINST.tab = id;
+    renderEinstellungen().then(() => {
+      if (fokus) $(`#einst-tab-${id}`)?.focus();
+    });
+  };
+  tabs.forEach((t, idx) => {
+    t.addEventListener("click", () => aktiviereTab(t.dataset.tab));
+    t.addEventListener("keydown", (e) => {
+      let next = null;
+      if (e.key === "ArrowRight") next = tabs[(idx + 1) % tabs.length];
+      else if (e.key === "ArrowLeft") next = tabs[(idx - 1 + tabs.length) % tabs.length];
+      else if (e.key === "Home") next = tabs[0];
+      else if (e.key === "End") next = tabs[tabs.length - 1];
+      if (next) { e.preventDefault(); aktiviereTab(next.dataset.tab, true); }
+    });
+  });
   // Einfache Felder: einmal pro Seitenaufbau am Container registrieren
   const inhalt = $("#einst-inhalt");
   inhalt.addEventListener("input", (e) => {
@@ -124,7 +155,7 @@ function zeichneTab() {
   const tabs = { suchprofil: tabSuchprofil, scoring: tabScoring, ausschluesse: tabAusschluesse, skills: tabSkills, bewerbung: tabBewerbung };
   ziel.innerHTML = tabs[EINST.tab]();
   verdrahte(ziel);
-  if (EINST.tab === "scoring") { zeichneVorschau(); if (!EINST.vorschau) planeVorschau(0); }
+  if (EINST.tab === "scoring") { zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
 }
 
 function abschnitt(titel, text, inhalt, effekt = "") {
@@ -332,7 +363,7 @@ function tabBewerbung() {
         ${zahlFeld("bewerbung.min_score", "Kurzliste ab Score", 0, 100)}
         ${zahlFeld("bewerbung.max_stellen", "Maximal Stellen", 1, 50)}
       </div>`)}
-    ${abschnitt("Follow-up", "Nach so vielen Tagen ohne Rückmeldung markiert das Cockpit eine Bewerbung als „Follow-up fällig“. „Ist raus“ setzt das Follow-up-Datum entsprechend.",
+    ${abschnitt("Follow-up", "Nach so vielen Tagen ohne Rückmeldung markiert das Cockpit eine Bewerbung als „Follow-up fällig“. „Als beworben markieren“ setzt das Follow-up-Datum entsprechend.",
       `<div class="zahlen">${zahlFeld("bewerbung.followup_tage", "Follow-up nach Tagen", 1, 90)}</div>`)}
   </div>`;
 }
@@ -436,13 +467,13 @@ function neuesKeyword(box, pfad) {
 }
 
 /* ---------- Live-Vorschau ---------- */
-function planeVorschau(ms = 600) {
+function planeScoringVorschau(ms = 600) {
   clearTimeout(EINST.vorschauTimer);
   EINST.vorschauTimer = setTimeout(holeVorschau, ms);
 }
 
 async function holeVorschau() {
-  if (EINST.vorschauLaeuft) { planeVorschau(300); return; }
+  if (EINST.vorschauLaeuft) { planeScoringVorschau(300); return; }
   EINST.vorschauLaeuft = true;
   const box = $("#vorschau-box");
   if (box) box.style.opacity = ".6";
@@ -452,7 +483,7 @@ async function holeVorschau() {
     toast(e.message, true);
   } finally {
     EINST.vorschauLaeuft = false;
-    zeichneVorschau();
+    zeichneScoringVorschau();
   }
 }
 
@@ -470,7 +501,7 @@ function vorschauZeile(j) {
   </div>`;
 }
 
-function zeichneVorschau() {
+function zeichneScoringVorschau() {
   const box = $("#vorschau-box");
   if (!box) return;
   box.style.opacity = "";
