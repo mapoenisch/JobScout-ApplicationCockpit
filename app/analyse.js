@@ -1146,8 +1146,7 @@ function vAnschreiben(el, f) {
     if (!anIstAktiv(f.id, seq)) return;
     if ((f.anschreiben?.bearbeitet || AN.briefDirty) && !confirm("Dein manuell bearbeiteter Text wird überschrieben. Fortfahren?")) return;
     clearTimeout(AN.saveTimer);
-    AN.briefDirty = false;
-    entwurfLoeschen(f.id, "anschreiben");
+    clearTimeout(AN.rechtsTimer);
     lauf("Claude schreibt das Anschreiben neu …", () => api("/api/analyse/fall/anschreiben", { id: f.id }),
       () => { AN.vorschauTab = "brief"; });
   });
