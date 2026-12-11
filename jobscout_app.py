@@ -359,6 +359,16 @@ WORKFLOWS = {
 # ============================================================
 
 
+def _pruefe_datum(wert: str, feld: str) -> str:
+    wert = (wert or "").strip()
+    if not wert:
+        return ""
+    try:
+        return date.fromisoformat(wert[:10]).isoformat()
+    except ValueError as e:
+        raise ValueError(f"{feld}: ungültiges Datum") from e
+
+
 def tracker_aktion(daten: dict) -> dict:
     aktion = daten.get("aktion")
     heute = date.today().isoformat()
@@ -368,18 +378,27 @@ def tracker_aktion(daten: dict) -> dict:
             firma = (daten.get("Firma") or "").strip()
             if not firma:
                 raise ValueError("Firma fehlt")
+            status = (daten.get("Status") or "vorbereitet").strip()
+            if status not in STATUSWERTE:
+                raise ValueError("Ungültiger Status")
+            beworben_am = _pruefe_datum(daten.get("Beworben am") or "", "Beworben am")
+            follow_up_am = _pruefe_datum(daten.get("Follow-up am") or "", "Follow-up am")
+            if status == "beworben":
+                beworben_am = beworben_am or heute
+                if not follow_up_am:
+                    follow_up_am = (date.fromisoformat(beworben_am)
+                                    + timedelta(days=followup_tage())).isoformat()
             neu_eintrag = {
                 "Firma": firma,
                 "Position": (daten.get("Position") or "").strip(),
                 "Link": (daten.get("Link") or "").strip(),
-                "Status": daten.get("Status") or "vorbereitet",
-                "Erstellt am": heute, "Beworben am": "", "Follow-up am": "",
-                "Ergebnis": "", "Notizen": (daten.get("Notizen") or "").strip(),
+                "Status": status,
+                "Erstellt am": heute,
+                "Beworben am": beworben_am,
+                "Follow-up am": follow_up_am,
+                "Ergebnis": (daten.get("Ergebnis") or "").strip(),
+                "Notizen": (daten.get("Notizen") or "").strip(),
             }
-            if neu_eintrag["Status"] == "beworben":
-                neu_eintrag["Beworben am"] = heute
-                neu_eintrag["Follow-up am"] = (
-                    date.today() + timedelta(days=followup_tage())).isoformat()
             rows.append(neu_eintrag)
             speichere_tracker(rows)
             return {"ok": True, "eintrag": neu_eintrag,

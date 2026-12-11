@@ -65,7 +65,7 @@ function zeichneUebersicht() {
   const u = AN.uebersicht;
   setHeader("Analyse", "Stellen verstehen, Lebenslauf anpassen, Anschreiben erstellen",
     `<button class="btn" id="an-text">${ICON.doc}Text einfügen</button>
-     <button class="btn btn-primary" id="an-pdf">${AN_ICON.upload}Anzeige hochladen (PDF, Word, MD, Bild)</button>`);
+     <button class="btn btn-primary" id="an-pdf">${AN_ICON.upload}Stellenanzeige hochladen</button>`);
   $("#view").innerHTML = `
     <div class="tabs">
       <button class="tab ${AN.tab === "analysen" ? "active" : ""}" data-antab="analysen">Analysen (${u.faelle.length})</button>
@@ -96,7 +96,7 @@ function zeichneFallListe() {
     </div>`).join("")}</div>` : `
     <div class="card leer">
       <b>Noch keine Analyse.</b><br>
-      Lade eine PDF-Stellenanzeige hoch, füge einen Anzeigentext ein oder klicke bei einer Stelle aus der automatischen Suche auf <i>Analysieren</i>.
+      Lade eine Stellenanzeige hoch (PDF, Word, Markdown oder Bild), füge einen Anzeigentext ein oder klicke bei einer Stelle aus der automatischen Suche auf <i>Analysieren</i>.
       <div style="margin-top:14px"><a class="btn btn-soft" href="#stellen">Zu den Stellen</a></div>
     </div>`;
   $$("[data-fall]").forEach((k) => k.addEventListener("click", (e) => {

@@ -258,7 +258,7 @@ async function renderLebenslauf() {
   setHeader("Lebenslauf-Editor", "ATS-lesbare Lebensläufe – aus deinen PDFs importiert, live in der Vorschau",
     `<span class="chip ok" id="cv-status">Gespeichert</span>
      <button class="btn" id="cv-import">${ICON_CV.upload}CV importieren</button>
-     <button class="btn btn-primary" id="cv-download">${ICON_CV.download}PDF herunterladen</button>`);
+     <button class="btn btn-primary" id="cv-download">${ICON_CV.download}PDF speichern &amp; öffnen</button>`);
   if (!(await ladeCv())) return;
   $("#cv-import").onclick = importDialog;
   $("#cv-download").onclick = exportierePdf;
@@ -360,7 +360,7 @@ function zeichneSchritt() {
   });
   $("#cv-zurueck").disabled = CV.schritt === 0;
   $("#cv-weiter").innerHTML = CV.schritt < CV_SCHRITTE.length - 1
-    ? `Weiter: ${CV_SCHRITTE[CV.schritt + 1][1]}` : `${ICON_CV.download}PDF herunterladen`;
+    ? `Weiter: ${CV_SCHRITTE[CV.schritt + 1][1]}` : `${ICON_CV.download}PDF speichern &amp; öffnen`;
   zeichneFortschritt();
   planeVorschau(0);
 }
