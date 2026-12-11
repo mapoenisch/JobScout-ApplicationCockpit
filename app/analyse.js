@@ -545,6 +545,8 @@ function aktualisiereEntwurfBanner() {
   $("#an-flush-verwerfen", slot)?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
+    clearTimeout(AN.saveTimer);
+    clearTimeout(AN.rechtsTimer);
     const res = await anLadeFall(f.id);
     if (!anIstAktiv(f.id, seq)) return;
     if (!res.ok) {
@@ -552,7 +554,6 @@ function aktualisiereEntwurfBanner() {
       toast(res.fehler || "Serverstand konnte nicht geladen werden – lokaler Entwurf bleibt erhalten", true);
       return;
     }
-    clearTimeout(AN.saveTimer);
     entwurfLoeschen(f.id, null);
     AN.stelleDirty = false; AN.cvDirty = false; AN.briefDirty = false;
     AN.flushFehler = null; AN.saveFehler = false; AN.restoredDraft = false;
@@ -1396,7 +1397,7 @@ function cvHtmlFuer(c, zoom = 1) {
 }
 
 /* Vorschau = das echte PDF (Seitenränder und Umbrüche wie im Export). */
-async function pdfRahmen(rahmen, holen) {
+async function pdfRahmen(rahmen, holen, danach = null) {
   const nr = (AN.vorschauNr = (AN.vorschauNr || 0) + 1);
   rahmen.style.height = "";
   rahmen.innerHTML = `<div class="small" style="padding:24px;color:var(--paper-muted)">Vorschau wird erstellt …</div>`;
@@ -1408,7 +1409,7 @@ async function pdfRahmen(rahmen, holen) {
         : e.message;
       rahmen.style.height = "";
       rahmen.innerHTML = `<div class="hinweis" style="margin:16px" role="alert">${ICON.bell}<div style="flex:1 1 200px"><b>PDF-Vorschau nicht verfügbar:</b> ${esc(msg)}</div><button type="button" class="btn btn-sm" data-pdf-retry>Erneut laden</button></div>`;
-      $("[data-pdf-retry]", rahmen)?.addEventListener("click", () => zeichneRechts());
+      $("[data-pdf-retry]", rahmen)?.addEventListener("click", () => pdfRahmen(rahmen, holen, danach));
     }
     return null;
   }
@@ -1427,25 +1428,27 @@ async function pdfRahmen(rahmen, holen) {
   rahmen.style.height = `${h * sk}px`;
   rahmen.innerHTML = "";
   rahmen.append(frame);
+  if (danach) danach(r);
   return r;
 }
 
-async function cvIframe(rahmen, c, passeAn = true) {
-  const r = await pdfRahmen(rahmen, () => api("/api/cv/vorschau", { html: cvHtmlFuer(c, 1), eine_seite: !!c.design.eine_seite }));
-  if (!r) return;
-  if (passeAn) AN.cvZoom = r.zoom;
-  const info = $("#an-seiten");
-  if (info && passeAn) {
-    info.textContent = `${r.seiten} Seite${r.seiten > 1 ? "n" : ""} · A4`
-      + (r.zoom < 1 ? ` · auf ${Math.round(r.zoom * 100)} % verkleinert` : "")
-      + (r.seiten > 2 ? " – ein Lebenslauf sollte höchstens 2 Seiten haben" : "");
-  }
+function cvIframe(rahmen, c, passeAn = true) {
+  return pdfRahmen(rahmen, () => api("/api/cv/vorschau", { html: cvHtmlFuer(c, 1), eine_seite: !!c.design.eine_seite }), (r) => {
+    if (passeAn) AN.cvZoom = r.zoom;
+    const info = $("#an-seiten");
+    if (info && passeAn) {
+      info.textContent = `${r.seiten} Seite${r.seiten > 1 ? "n" : ""} · A4`
+        + (r.zoom < 1 ? ` · auf ${Math.round(r.zoom * 100)} % verkleinert` : "")
+        + (r.seiten > 2 ? " – ein Lebenslauf sollte höchstens 2 Seiten haben" : "");
+    }
+  });
 }
 
-async function briefIframe(rahmen, f) {
-  const r = await pdfRahmen(rahmen, () => api("/api/analyse/fall/anschreiben_vorschau", { id: f.id, text: f.anschreiben?.text || "" }));
-  const info = $("#an-seiten");
-  if (r && info) info.textContent = r.seiten === 1 ? "1 Seite · A4 · DIN 5008" : `${r.seiten} Seiten – ein Anschreiben sollte genau eine Seite haben, bitte kürzen`;
+function briefIframe(rahmen, f) {
+  return pdfRahmen(rahmen, () => api("/api/analyse/fall/anschreiben_vorschau", { id: f.id, text: f.anschreiben?.text || "" }), (r) => {
+    const info = $("#an-seiten");
+    if (info) info.textContent = r.seiten === 1 ? "1 Seite · A4 · DIN 5008" : `${r.seiten} Seiten – ein Anschreiben sollte genau eine Seite haben, bitte kürzen`;
+  });
 }
 
 async function zeichneRechts({ fokusArt = null } = {}) {
