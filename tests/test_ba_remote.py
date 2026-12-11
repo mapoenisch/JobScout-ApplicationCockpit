@@ -1,8 +1,18 @@
 """BA-Remote-Suche: Die API v6 filtert über homeoffice, nicht mehr über arbeitszeit=ho."""
 import sys
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
+
+# Ermöglicht den Offline-Mock-Test auch in Python-Umgebungen ohne installiertes requests.
+try:
+    import requests  # noqa: F401
+except ModuleNotFoundError:
+    _req = types.ModuleType("requests")
+    _req.RequestException = OSError
+    _req.get = None
+    sys.modules["requests"] = _req
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import job_scout as js  # noqa: E402
