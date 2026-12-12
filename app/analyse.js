@@ -1213,7 +1213,8 @@ function vAnschreiben(el, f) {
       () => { AN.vorschauTab = "brief"; });
   });
   $("#an-zur-vorschau", el)?.addEventListener("click", () => {
-    $("#an-rechts")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const reduziert = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("#an-rechts")?.scrollIntoView({ behavior: reduziert ? "auto" : "smooth", block: "start" });
   });
   $("#an-brief", el)?.addEventListener("input", (e) => {
     if (!anIstAktiv(f.id, seq)) return;
