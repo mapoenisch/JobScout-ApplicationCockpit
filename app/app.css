@@ -139,7 +139,8 @@ h1, h2, h3 { margin: 0; font-weight: 500; }
     scroll-behavior: auto !important;
   }
   /* Weniger Bewegung, nicht keine: kurze Überblendungen bleiben, Verschiebungen entfallen */
-  .toast, .toast.weg, .dialog[open] { transform: none !important; transition: opacity 150ms ease !important; }
+  .toast, .toast.weg { transform: none !important; transition: opacity 150ms ease !important; }
+  .dialog, .dialog[open] { transform: none !important; transition: opacity 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete !important; }
   .spinner, .an-spin { animation-duration: 1.2s !important; animation-iteration-count: infinite !important; }
   .btn:active, .icon-btn:active, .tab:active, .an-schritt:active, .fo-start button:active, .zert-mini:active, .mappe-wahl:active, .nav a:active { transform: none; }
 }
@@ -431,8 +432,11 @@ pre.log { background: var(--surface-2); border: 1px solid var(--line); border-ra
 .dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-x: hidden; background: var(--surface); color: var(--text); box-shadow: var(--shadow-dialog); }
 .dialog::backdrop { background: var(--backdrop); }
 /* Modal: aus 96 % einblenden, Ursprung bleibt die Mitte */
-.dialog[open] { opacity: 1; transform: scale(1); transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
-.dialog[open]::backdrop { opacity: 1; transition: opacity 200ms ease; }
+/* Schließen: schneller als Öffnen (150 ms); display/overlay bleiben bis zum Ende der Blende */
+.dialog { opacity: 0; transform: scale(.96); transition: opacity 150ms ease, transform 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete; }
+.dialog::backdrop { opacity: 0; transition: opacity 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete; }
+.dialog[open] { opacity: 1; transform: scale(1); transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), display 200ms allow-discrete, overlay 200ms allow-discrete; }
+.dialog[open]::backdrop { opacity: 1; transition: opacity 200ms ease, display 200ms allow-discrete, overlay 200ms allow-discrete; }
 @starting-style {
   .dialog[open] { opacity: 0; transform: scale(.96); }
   .dialog[open]::backdrop { opacity: 0; }
