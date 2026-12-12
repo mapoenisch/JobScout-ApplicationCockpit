@@ -94,20 +94,36 @@ function toast(text, fehler = false, aktion = null) {
   msg.textContent = text;
   el.append(msg);
   let timer = null;
+  const weg = () => {
+    clearTimeout(timer);
+    timer = null;
+    document.removeEventListener("visibilitychange", sichtbar);
+    if (el.classList.contains("weg")) return;
+    el.classList.add("weg");
+    el.addEventListener("transitionend", (e) => { if (e.target === el) el.remove(); });
+    setTimeout(() => el.remove(), 300); // Fallback, falls kein transitionend kommt
+  };
   if (aktion) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn btn-sm toast-btn";
     btn.textContent = aktion.label;
     btn.addEventListener("click", async () => {
-      clearTimeout(timer);
-      el.remove();
+      weg();
       await aktion.fn();
     });
     el.append(btn);
   }
   $("#toasts").append(el);
-  timer = setTimeout(() => el.remove(), aktion ? 8000 : fehler ? 6000 : 3500);
+  // Restzeit merken: Timer pausiert bei Mauszeiger auf dem Toast und in verstecktem Tab
+  let rest = aktion ? 8000 : fehler ? 6000 : 3500, start = 0;
+  const lauf = () => { if (timer || document.hidden || el.matches(":hover") || el.classList.contains("weg")) return; start = Date.now(); timer = setTimeout(weg, rest); };
+  const pause = () => { if (!timer) return; clearTimeout(timer); timer = null; rest -= Date.now() - start; };
+  const sichtbar = () => (document.hidden ? pause() : lauf());
+  el.addEventListener("mouseenter", pause);
+  el.addEventListener("mouseleave", lauf);
+  document.addEventListener("visibilitychange", sichtbar);
+  lauf();
 }
 
 async function sicher(fn, erfolg) {
