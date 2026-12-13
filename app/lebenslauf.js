@@ -100,7 +100,7 @@ function feld(ziel, pfad, label, opt = {}) {
     : opt.liste
       ? `<input type="text" ${attr} list="${opt.liste}" value="${esc(wert)}">`
       : `<input type="${opt.typ || "text"}" ${attr} value="${esc(wert)}">`;
-  return `<label class="feld ${opt.voll ? "voll" : ""}">${label}${input}${opt.hilfe ? `<span class="muted small" style="font-weight:400">${opt.hilfe}</span>` : ""}</label>`;
+  return `<label class="feld ${opt.voll ? "voll" : ""}">${label || (opt.aria ? `<span class="sr-only">${esc(opt.aria)}</span>` : "")}${input}${opt.hilfe ? `<span class="muted small" style="font-weight:400">${opt.hilfe}</span>` : ""}</label>`;
 }
 function verdrahteEingaben(root, nachher) {
   root.addEventListener("input", (e) => {
@@ -115,7 +115,7 @@ function verdrahteEingaben(root, nachher) {
 
 /* Listen-Aktionen: data-add="cv:erfahrung", data-del / data-hoch / data-runter="cv:erfahrung.2" */
 function verdrahteListen(root, neuZeichnen) {
-  root.addEventListener("click", (e) => {
+  root.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-add],[data-del],[data-hoch],[data-runter]");
     if (!b) return;
     const roh = b.dataset.add || b.dataset.del || b.dataset.hoch || b.dataset.runter;
@@ -129,7 +129,7 @@ function verdrahteListen(root, neuZeichnen) {
       if (b.dataset.del) {
         const eintrag = liste[i];
         const name = eintrag?.rolle || eintrag?.abschluss || eintrag?.name || eintrag?.gruppe || eintrag?.sprache || eintrag?.titel || "Eintrag";
-        if (!confirm(`„${name}“ entfernen?${eintrag?.datei ? "\nDie hochgeladene Datei wird mitgelöscht." : ""}`)) return;
+        if (!(await bestaetige(`„${name}“ entfernen?${eintrag?.datei ? "\nDie hochgeladene Datei wird mitgelöscht." : ""}`, "Eintrag entfernen"))) return;
         if (eintrag?.datei) api("/api/unterlagen/loeschen", { datei: eintrag.datei, vorschau: eintrag.vorschau }).catch(() => {});
         liste.splice(i, 1);
       } else {
@@ -145,9 +145,9 @@ function verdrahteListen(root, neuZeichnen) {
 function eintragKopf(ziel, pfad, i, titel, anzahl) {
   return `<div class="eintrag-kopf"><b>${esc(titel || `Eintrag ${i + 1}`)}</b>
     <span class="eintrag-aktionen">
-      <button type="button" class="icon-btn mini" data-hoch="${ziel}:${pfad}.${i}" title="Nach oben" ${i === 0 ? "disabled" : ""}>${ICON_CV.up}</button>
-      <button type="button" class="icon-btn mini" data-runter="${ziel}:${pfad}.${i}" title="Nach unten" ${i === anzahl - 1 ? "disabled" : ""}>${ICON_CV.down}</button>
-      <button type="button" class="icon-btn mini klein" data-del="${ziel}:${pfad}.${i}" title="Entfernen">${ICON.trash}</button>
+      <button type="button" class="icon-btn mini" data-hoch="${ziel}:${pfad}.${i}" title="Nach oben" aria-label="Nach oben" ${i === 0 ? "disabled" : ""}>${ICON_CV.up}</button>
+      <button type="button" class="icon-btn mini" data-runter="${ziel}:${pfad}.${i}" title="Nach unten" aria-label="Nach unten" ${i === anzahl - 1 ? "disabled" : ""}>${ICON_CV.down}</button>
+      <button type="button" class="icon-btn mini klein" data-del="${ziel}:${pfad}.${i}" title="Entfernen" aria-label="Entfernen">${ICON.trash}</button>
     </span></div>`;
 }
 const addKnopf = (ziel, pfad, text) => `<button type="button" class="btn btn-soft add-knopf" data-add="${ziel}:${pfad}">${ICON.plus}${text}</button>`;
@@ -208,7 +208,7 @@ function zeichneProfil() {
         ${abschnittCv("Kurzprofil", "Dein Elevator Pitch in 3–5 Sätzen. Wird als Vorlage für die Zusammenfassung im Lebenslauf genutzt.",
           feld("p", "kurzprofil", "", { zeilen: 5, ph: "Quereinsteiger in den digitalen B2B-Vertrieb mit …" }))}
         ${abschnittCv("Motivation & Notizen für Anschreiben", "Was Claude über dich wissen soll, das nicht in den Lebenslauf gehört: Warum Vertrieb, was dir wichtig ist, No-Gos.",
-          feld("p", "motivation", "", { zeilen: 5, ph: "z. B. Ich will in den systemgestützten Vertrieb, keine reine Kaltakquise …" }))}
+          feld("p", "motivation", "", { zeilen: 5, aria: "Motivation und Notizen für das Anschreiben", ph: "z. B. Ich will in den systemgestützten Vertrieb, keine reine Kaltakquise …" }))}
       </div>
       <div class="einst-spalte">
         ${abschnittCv("Beruflich", "Rahmenbedingungen für Bewerbungen und Gespräche.", `<div class="form-grid">
@@ -223,9 +223,9 @@ function zeichneProfil() {
         </div>
         <datalist id="pr-modelle"><option value="Remote"><option value="Hybrid"><option value="Vor Ort"><option value="Remote oder Hybrid"></datalist>`)}
         ${abschnittCv("Sprachen", "", `${p.sprachen.map((s, i) => `<div class="sprach-zeile">
-            ${feld("p", `sprachen.${i}.sprache`, i ? "" : "Sprache", { ph: "z. B. Englisch" })}
-            ${feld("p", `sprachen.${i}.niveau`, i ? "" : "Niveau", { liste: "pr-niveaus" })}
-            <button type="button" class="icon-btn mini klein" data-del="p:sprachen.${i}" title="Entfernen">${ICON.trash}</button>
+            ${feld("p", `sprachen.${i}.sprache`, i ? "" : "Sprache", { aria: "Sprache", ph: "z. B. Englisch" })}
+            ${feld("p", `sprachen.${i}.niveau`, i ? "" : "Niveau", { aria: "Niveau", liste: "pr-niveaus" })}
+            <button type="button" class="icon-btn mini klein" data-del="p:sprachen.${i}" title="Entfernen" aria-label="Entfernen">${ICON.trash}</button>
           </div>`).join("")}
           <datalist id="pr-niveaus">${NIVEAUS.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
           ${addKnopf("p", "sprachen", "Sprache hinzufügen")}`)}
@@ -282,7 +282,7 @@ async function renderLebenslauf() {
         <div class="cv-design">
           <span class="muted small">Vorlage</span><b>Klassisch</b><span class="chip ok">ATS-sicher</span>
         </div>
-        <label class="farbe" title="Akzentfarbe"><input type="color" id="cv-akzent" value="${esc(d.akzent)}"></label>
+        <label class="farbe" title="Akzentfarbe"><input type="color" id="cv-akzent" aria-label="Akzentfarbe" value="${esc(d.akzent)}"></label>
         <div class="segment" id="cv-schrift">
           <button type="button" data-wert="sans" class="${d.schrift !== "serif" ? "an" : ""}">Sans</button>
           <button type="button" data-wert="serif" class="${d.schrift === "serif" ? "an" : ""}">Serif</button>
@@ -292,7 +292,7 @@ async function renderLebenslauf() {
           <button type="button" data-wert="en" class="${!d.titel_de ? "an" : ""}">EN</button>
         </div>
         <label class="check"><input type="checkbox" id="cv-eine-seite" ${d.eine_seite ? "checked" : ""}> Auf eine Seite</label>
-        <button class="icon-btn" id="cv-drucken" title="Drucken / Als PDF sichern">${ICON_CV.print}</button>
+        <button class="icon-btn" id="cv-drucken" title="Drucken / Als PDF sichern" aria-label="Drucken oder als PDF sichern">${ICON_CV.print}</button>
       </div>
       <div class="cv-blatt-rahmen" id="cv-rahmen"><iframe id="cv-vorschau" title="Lebenslauf-Vorschau"></iframe></div>
       <div class="muted small cv-seiten" id="cv-seiten"></div>
@@ -874,7 +874,7 @@ const dateiUrl = (rel) => "/datei/" + rel.split("/").map(encodeURIComponent).joi
 function zertifikatKarte(z, i, n) {
   const pdf = /\.pdf$/i.test(z.datei);
   const mini = z.vorschau
-    ? `<button type="button" class="zert-mini" data-oeffnen="${esc(z.datei)}" title="Datei öffnen"><img src="${dateiUrl(z.vorschau)}" alt="Vorschau ${esc(z.name)}" loading="lazy">${pdf ? '<span class="chip">PDF</span>' : ""}</button>`
+    ? `<button type="button" class="zert-mini" data-oeffnen="${esc(z.datei)}" title="Datei öffnen" aria-label="Datei öffnen: ${esc(z.name)}"><img src="${dateiUrl(z.vorschau)}" alt="Vorschau ${esc(z.name)}" loading="lazy">${pdf ? '<span class="chip">PDF</span>' : ""}</button>`
     : `<label class="zert-mini leer-mini" title="PNG, JPG oder PDF hochladen">${ICON_CV.upload}<span>Datei hochladen</span>
         <input type="file" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" data-upload="${i}" hidden></label>`;
   return `<div class="eintrag zert">
@@ -991,9 +991,9 @@ async function renderUnterlagen() {
   UNT.docs = docs;
   Object.assign(UNT, { nachweise: unt.nachweise, typen: unt.typen, quellen: unt.quellen });
   $("#view").innerHTML = `
-    <div class="tabs tabs-umbruch" role="tablist">${UNT_TABS.map(([id, name, icon]) =>
-      `<button class="tab ${UNT.tab === id ? "active" : ""}" data-unt-tab="${id}" role="tab" aria-selected="${UNT.tab === id}">${icon}${name}</button>`).join("")}</div>
-    <div id="unt-inhalt"></div>`;
+    <div class="tabs tabs-umbruch" role="tablist" aria-label="Unterlagen-Bereiche">${UNT_TABS.map(([id, name, icon]) =>
+      `<button class="tab ${UNT.tab === id ? "active" : ""}" id="unt-tab-${id}" data-unt-tab="${id}" role="tab" aria-selected="${UNT.tab === id}" aria-controls="unt-inhalt" tabindex="${UNT.tab === id ? "0" : "-1"}">${icon}${name}</button>`).join("")}</div>
+    <div id="unt-inhalt" role="tabpanel" aria-labelledby="unt-tab-${UNT.tab}"></div>`;
   $$("[data-unt-tab]").forEach((t) => t.addEventListener("click", () => {
     UNT.tab = t.dataset.untTab;
     $$("[data-unt-tab]").forEach((x) => {
@@ -1003,6 +1003,7 @@ async function renderUnterlagen() {
     });
     zeichneUnterlagen();
   }));
+  tabTastatur($(".tabs-umbruch"), "[data-unt-tab]");
   const box = $("#unt-inhalt");
   verdrahteEingaben(box);
   verdrahteListen(box, zeichneUnterlagen);
@@ -1079,7 +1080,7 @@ function untAnschreiben() {
       ${docListe(briefe, "Noch keine Anschreiben erstellt.")}</div>
     <div class="card"><div class="abschnitt-kopf"><h2>Bausteine für Anschreiben</h2><span class="muted small">aus deinem Profil</span></div>
       <p class="abschnitt-text">Claude liest diese Notizen bei jedem Anschreiben mit. Hier gehört hin, was nicht im Lebenslauf steht: Motivation, Wechselgrund, Wünsche, No-Gos.</p>
-      ${feld("p", "motivation", "", { zeilen: 10, ph: "z. B. Ich will in den systemgestützten B2B-Vertrieb mit CRM, nicht in die reine Kaltakquise …" })}
+      ${feld("p", "motivation", "", { zeilen: 10, aria: "Motivation und Bausteine für das Anschreiben", ph: "z. B. Ich will in den systemgestützten B2B-Vertrieb mit CRM, nicht in die reine Kaltakquise …" })}
     </div>
   </div>`;
 }
@@ -1117,7 +1118,7 @@ function typRaten(name) {
 function nachweisKarte(x, i, n) {
   const pdf = /\.pdf$/i.test(x.datei);
   const mini = x.vorschau
-    ? `<button type="button" class="zert-mini" data-oeffnen="${esc(x.datei)}" title="Datei öffnen"><img src="${dateiUrl(x.vorschau)}" alt="Vorschau ${esc(x.titel)}" loading="lazy">${pdf ? '<span class="chip">PDF</span>' : ""}</button>`
+    ? `<button type="button" class="zert-mini" data-oeffnen="${esc(x.datei)}" title="Datei öffnen" aria-label="Datei öffnen: ${esc(x.titel)}"><img src="${dateiUrl(x.vorschau)}" alt="Vorschau ${esc(x.titel)}" loading="lazy">${pdf ? '<span class="chip">PDF</span>' : ""}</button>`
     : `<label class="zert-mini leer-mini">${ICON_CV.upload}<span>Datei hochladen</span>
         <input type="file" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" data-n-upload="${i}" hidden></label>`;
   const referenz = x.typ === "Referenz";

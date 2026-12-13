@@ -276,6 +276,11 @@ function aktualisiereSidebar() {
   const faelligAnzahl = s.faellig.length;
   const badgeFaellig = $("#badge-faellig");
   badgeFaellig.textContent = faelligAnzahl ? `${faelligAnzahl} fällig` : "";
+  const meldung = $("#nav-meldung");
+  if (meldung) {
+    meldung.textContent = [topAnzahl ? `${topAnzahl} offene Top-Stellen` : "",
+      faelligAnzahl ? `${faelligAnzahl} fällige Wiedervorlagen` : ""].filter(Boolean).join(", ");
+  }
   aktualisiereTaskUI("scout");
   aktualisiereTaskUI("radar");
 }
@@ -431,6 +436,7 @@ function stempelkarteInhaltHtml() {
   return `<div class="card-head"><h2>Stempelkarte · Bewerbungen</h2><span class="spacer"></span>
       <a href="#pipeline" class="small">Pipeline öffnen</a></div>
     ${karte.length ? `<div class="karten-scroll"><table class="stempelkarte">
+      <caption class="sr-only">Bewerbungen mit Erstellt-, Beworben-, Wiedervorlage- und Ergebnis-Datum</caption>
       <thead><tr><th scope="col">Stelle</th><th scope="col">Erstellt</th><th scope="col">Beworben</th><th scope="col">Wiedervorlage</th><th scope="col">Ergebnis</th><th scope="col">Tage offen</th></tr></thead>
       <tbody>${karte.map((r) => stempelZeile(r, laengste)).join("")}</tbody></table></div>
       <div class="karten-legende"><span><span class="stempel">12.10.</span> gestempelt</span>
@@ -642,7 +648,7 @@ function renderStellen() {
     <div class="card">
       <div class="filterbar">
         <input type="search" id="f-q" aria-label="Titel, Firma oder Ort suchen" placeholder="Titel, Firma oder Ort suchen …" value="${esc(f.q)}">
-        <label class="range">Score ≥ <input type="range" id="f-min" min="0" max="100" step="5" value="${f.min}"><b id="f-min-w">${f.min}</b></label>
+        <label class="range">Score ≥ <input type="range" id="f-min" min="0" max="100" step="5" value="${f.min}" aria-label="Mindest-Score"><b id="f-min-w" aria-hidden="true">${f.min}</b></label>
         <label class="toggle"><input type="checkbox" id="f-neu" ${f.nurNeu ? "checked" : ""}>Nur neue</label>
         <button type="button" class="btn btn-sm" id="filter-mehr-btn" aria-expanded="${mehrOffen}" aria-controls="filter-mehr">Weitere Filter${extraAnzahl ? ` (${extraAnzahl})` : ""}</button>
       </div>
@@ -1390,7 +1396,7 @@ function eintragDialog(r) {
       if (ok) d.close();
     });
     $("#loeschen", d)?.addEventListener("click", async () => {
-      if (!confirm(`Eintrag „${r.Firma}“ wirklich aus dem Tracker löschen? Die Dokumente bleiben erhalten.`)) return;
+      if (!(await bestaetige(`Eintrag „${r.Firma}“ wirklich aus dem Tracker löschen? Die Dokumente bleiben erhalten.`, "Eintrag löschen", "Löschen"))) return;
       const ok = await trackerUpdate({ aktion: "loeschen", id: r.id }, "Eintrag gelöscht");
       if (ok) d.close();
     });
@@ -1435,7 +1441,7 @@ function docZeile(doc) {
     <div class="zeile-main"><div class="doc-name" title="${esc(doc.name)}">${esc(doc.name)}</div>
       <div class="muted small">${fmtDatum(doc.geaendert)} · ${Math.round(doc.groesse / 1024)} KB</div></div>
     <button class="btn btn-sm" data-oeffnen="${esc(doc.pfad)}">Öffnen</button>
-    <button class="icon-btn" style="width:30px;height:30px" title="Im Finder zeigen" data-finder="${esc(doc.pfad)}">${ICON.finder}</button>
+    <button class="icon-btn" style="width:30px;height:30px" title="Im Finder zeigen" aria-label="Im Finder zeigen" data-finder="${esc(doc.pfad)}">${ICON.finder}</button>
   </div>`;
 }
 
@@ -1734,6 +1740,58 @@ function dialog(html, init) {
   $$("[data-schliessen]", d).forEach((b) => b.addEventListener("click", () => d.close()));
   init?.(d);
   if (!d.open) d.showModal();
+}
+
+/* Bestätigungsdialog als Promise-Ersatz für window.confirm() – eigenes <dialog>,
+   damit er sich nicht mit einem bereits offenen Dialog überschneidet. */
+function bestaetige(text, titel = "Bestätigen", okText = "OK") {
+  const d = document.createElement("dialog");
+  d.className = "dialog";
+  d.setAttribute("aria-modal", "true");
+  d.innerHTML = `<h2 id="bestaetigung-titel">${esc(titel)}</h2>
+    <p class="muted" style="white-space:pre-line;margin:0 0 6px">${esc(text)}</p>
+    <div class="dialog-foot"><button class="btn" value="nein">Abbrechen</button><button class="btn btn-danger" value="ja">${esc(okText)}</button></div>`;
+  d.setAttribute("aria-labelledby", "bestaetigung-titel");
+  document.body.append(d);
+  return new Promise((resolve) => {
+    d.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      d.dataset.antwort = b.value;
+      d.close();
+    });
+    d.addEventListener("close", () => { resolve(d.dataset.antwort === "ja"); d.remove(); }, { once: true });
+    d.showModal();
+  });
+}
+
+/* Pfeiltasten/Home/End für Tablisten (ARIA-Tabs-Pattern). */
+function tabTastatur(container, tabSelector = ".tab", aktivieren = true) {
+  if (!container || container.dataset.tasten === "1") return;
+  container.dataset.tasten = "1";
+  container.addEventListener("keydown", (e) => {
+    const tabs = $$(tabSelector, container).filter((t) => !t.disabled);
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let ziel = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") ziel = tabs[(i + 1) % tabs.length];
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") ziel = tabs[(i - 1 + tabs.length) % tabs.length];
+    else if (e.key === "Home") ziel = tabs[0];
+    else if (e.key === "End") ziel = tabs[tabs.length - 1];
+    if (!ziel) return;
+    e.preventDefault();
+    tabs.forEach((t) => t.tabIndex = t === ziel ? 0 : -1);
+    ziel.focus();
+    if (!aktivieren) return;
+    const kennung = ziel.id || ziel.dataset.antab || ziel.dataset.cvtab || ziel.dataset.foSchritt || ziel.dataset.untTab;
+    const warVerbunden = ziel.isConnected;
+    ziel.click();
+    // Wenn der Klick die Ansicht neu zeichnet, geht der Fokus verloren – zurückholen.
+    setTimeout(() => {
+      if (!warVerbunden || ziel.isConnected || document.activeElement !== document.body) return;
+      $$(tabSelector).find((t) => (t.id || t.dataset.antab || t.dataset.cvtab || t.dataset.foSchritt || t.dataset.untTab) === kennung)?.focus();
+    }, 0);
+  });
 }
 
 /* ---------- Globale Klicks ---------- */

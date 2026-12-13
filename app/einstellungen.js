@@ -85,7 +85,7 @@ async function speichereEinstellungen(neuBewerten) {
 }
 
 async function setzeZurueck() {
-  if (!confirm("Alle Einstellungen auf die Standardwerte aus job_scout.py zurücksetzen?\nDie bisherige Datei bleibt als einstellungen.json.bak erhalten.")) return;
+  if (!(await bestaetige("Alle Einstellungen auf die Standardwerte aus job_scout.py zurücksetzen?\nDie bisherige Datei bleibt als einstellungen.json.bak erhalten.", "Auf Standard zurücksetzen"))) return;
   const ok = await sicher(() => api("/api/einstellungen/zuruecksetzen", {}), "Auf Standard zurückgesetzt");
   if (!ok) return;
   await ladeEinstellungen(true);
@@ -186,7 +186,7 @@ function gewichtTabelle(pfad, negativ = false) {
     ${eintraege.map(([kw, p]) => `<div class="gewicht ${p < 0 ? "minus" : ""}">
       <input type="text" value="${esc(kw)}" data-kw-alt="${esc(kw)}" aria-label="Keyword">
       <input type="number" value="${p}" min="-100" max="100" data-kw-punkte="${esc(kw)}" aria-label="Punkte für ${esc(kw)}">
-      <button type="button" class="icon-btn klein" data-kw-weg="${esc(kw)}" title="Entfernen">${ICON.trash}</button>
+      <button type="button" class="icon-btn klein" data-kw-weg="${esc(kw)}" title="Entfernen" aria-label="Keyword entfernen">${ICON.trash}</button>
       <div class="balken-mini"><span style="width:${(Math.abs(p) / max) * 100}%"></span></div>
     </div>`).join("") || '<div class="muted small">Noch keine Einträge.</div>'}
     <div class="gewicht-neu">
@@ -338,7 +338,7 @@ function tabSkills() {
         const eigen = istEigenerSkill(kat, s);
         return `<div class="skill-zeile"><span>${esc(s)}${eigen ? ` <span class="chip neu">eigen</span>
             <span class="muted small">${esc(EINST.daten.skill_katalog_eigen[kat][s].join(", "))}</span>` : ""}</span>
-          <span class="skill-aktionen">${eigen ? `<button type="button" class="icon-btn klein" data-skill-weg="${esc(s)}" data-kat="${esc(kat)}" title="Skill entfernen">${ICON.trash}</button>` : ""}
+          <span class="skill-aktionen">${eigen ? `<button type="button" class="icon-btn klein" data-skill-weg="${esc(s)}" data-kat="${esc(kat)}" title="Skill entfernen" aria-label="Skill entfernen">${ICON.trash}</button>` : ""}
           <div class="segment" data-skill="${esc(s)}">
             <button type="button" data-wert="vorhanden" class="${a === "vorhanden" ? "an ok" : ""}">Vorhanden</button>
             <button type="button" data-wert="weiterbildung" class="${a === "weiterbildung" ? "an" : ""}">Weiterbildung</button>
@@ -441,8 +441,8 @@ function verdrahte(root) {
     const b = e.target.closest("[data-wert]");
     if (b) $$("#sk-status button").forEach((x) => x.className = x === b ? "an" + ({ vorhanden: " ok", luecke: " bad" }[b.dataset.wert] || "") : "");
   });
-  $$("[data-skill-weg]", root).forEach((b) => b.addEventListener("click", () => {
-    if (confirm(`„${b.dataset.skillWeg}“ aus dem Katalog entfernen?`)) skillEntfernen(b.dataset.kat, b.dataset.skillWeg);
+  $$("[data-skill-weg]", root).forEach((b) => b.addEventListener("click", async () => {
+    if (await bestaetige(`„${b.dataset.skillWeg}“ aus dem Katalog entfernen?`, "Skill entfernen")) skillEntfernen(b.dataset.kat, b.dataset.skillWeg);
   }));
   $$("[data-skill]", root).forEach((seg) => seg.addEventListener("click", (e) => {
     const b = e.target.closest("[data-wert]");
