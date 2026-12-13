@@ -1794,6 +1794,29 @@ function tabTastatur(container, tabSelector = ".tab", aktivieren = true) {
   });
 }
 
+/* ---------- Darstellung: Auto / Hell / Dunkel ---------- */
+const THEMA_SCHLUESSEL = "jobscout-theme";
+const systemDunkel = matchMedia("(prefers-color-scheme: dark)");
+function setzeThema(wahl, speichern = true) {
+  if (speichern) { try { localStorage.setItem(THEMA_SCHLUESSEL, wahl); } catch {} }
+  document.documentElement.dataset.themeWahl = wahl;
+  const dunkel = wahl === "dunkel" || (wahl === "auto" && systemDunkel.matches);
+  document.documentElement.dataset.theme = dunkel ? "dark" : "light";
+  $$("[data-thema]").forEach((b) => {
+    const aktiv = b.dataset.thema === wahl;
+    b.classList.toggle("an", aktiv);
+    b.setAttribute("aria-pressed", aktiv);
+  });
+}
+systemDunkel.addEventListener("change", () => {
+  if (document.documentElement.dataset.themeWahl === "auto") setzeThema("auto", false);
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-thema]");
+  if (b) setzeThema(b.dataset.thema);
+});
+setzeThema(document.documentElement.dataset.themeWahl || "auto", false);
+
 /* ---------- Globale Klicks ---------- */
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-merken],[data-gruende],[data-analyse],[data-task],[data-workflow],[data-oeffnen],[data-finder],[data-raus],[data-nachgefasst],[data-bearbeiten],[data-docs],[data-zur-auswahl],[data-dash-unterlagen],[data-dash-leeren]");
