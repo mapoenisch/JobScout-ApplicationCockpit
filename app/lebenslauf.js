@@ -1000,7 +1000,9 @@ async function renderUnterlagen() {
       const aktiv = x === t;
       x.classList.toggle("active", aktiv);
       x.setAttribute("aria-selected", aktiv);
+      x.tabIndex = aktiv ? 0 : -1;
     });
+    $("#unt-inhalt")?.setAttribute("aria-labelledby", `unt-tab-${UNT.tab}`);
     zeichneUnterlagen();
   }));
   tabTastatur($(".tabs-umbruch"), "[data-unt-tab]");
