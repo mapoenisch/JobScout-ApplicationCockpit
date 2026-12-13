@@ -190,16 +190,17 @@ function zeichneUebersicht() {
     `<button class="btn" id="an-text">${ICON.doc}Text einfügen</button>
      <button class="btn btn-primary" id="an-pdf">${AN_ICON.upload}Stellenanzeige hochladen</button>`);
   $("#view").innerHTML = `
-    <div class="tabs">
-      <button class="tab ${AN.tab === "analysen" ? "active" : ""}" data-antab="analysen">Analysen (${u.faelle.length})</button>
-      <button class="tab ${AN.tab === "cvs" ? "active" : ""}" data-antab="cvs">Meine Lebensläufe (${u.cvs.length}/${u.max_cvs})</button>
+    <div class="tabs" role="tablist" aria-label="Analyse-Bereiche">
+      <button class="tab ${AN.tab === "analysen" ? "active" : ""}" id="an-tab-analysen" data-antab="analysen" role="tab" aria-selected="${AN.tab === "analysen"}" aria-controls="an-inhalt" tabindex="${AN.tab === "analysen" ? "0" : "-1"}">Analysen (${u.faelle.length})</button>
+      <button class="tab ${AN.tab === "cvs" ? "active" : ""}" id="an-tab-cvs" data-antab="cvs" role="tab" aria-selected="${AN.tab === "cvs"}" aria-controls="an-inhalt" tabindex="${AN.tab === "cvs" ? "0" : "-1"}">Meine Lebensläufe (${u.cvs.length}/${u.max_cvs})</button>
     </div>
-    <div id="an-inhalt"></div>`;
+    <div id="an-inhalt" role="tabpanel" aria-labelledby="an-tab-${AN.tab}"></div>`;
   $$("[data-antab]").forEach((b) => b.addEventListener("click", () => {
     AN.tab = b.dataset.antab;
     history.replaceState(null, "", `#analyse${AN.tab === "cvs" ? "?tab=cvs" : ""}`);
     zeichneUebersicht();
   }));
+  tabTastatur($(".tabs"), "[data-antab]");
   $("#an-pdf").addEventListener("click", () => anzeigeDialog("pdf"));
   $("#an-text").addEventListener("click", () => anzeigeDialog("text"));
   AN.tab === "cvs" ? zeichneCvBibliothek() : zeichneFallListe();
@@ -232,7 +233,7 @@ function zeichneFallListe() {
     </div>`;
   $$("[data-fall-loeschen]").forEach((b) => b.addEventListener("click", async () => {
     const seq = state.routeSeq;
-    if (!confirm("Diese Analyse samt Lebenslauf-Anpassung und Anschreiben löschen?")) return;
+    if (!(await bestaetige("Diese Analyse samt Lebenslauf-Anpassung und Anschreiben löschen?", "Analyse löschen", "Löschen"))) return;
     if (await sicher(() => api("/api/analyse/fall/loeschen", { id: b.dataset.fallLoeschen }), "Analyse gelöscht")) {
       if (seq !== state.routeSeq || !(location.hash || "").startsWith("#analyse") || anQuery().fall) return;
       const res = await anLadeUebersicht();
@@ -279,7 +280,7 @@ function zeichneCvBibliothek() {
   $$("[data-cv-loeschen]").forEach((b) => b.addEventListener("click", async () => {
     const seq = state.routeSeq;
     const c = u.cvs.find((x) => x.id === b.dataset.cvLoeschen);
-    if (!confirm(`„${c.name}“ aus der Bibliothek löschen?`)) return;
+    if (!(await bestaetige(`„${c.name}“ aus der Bibliothek löschen?`, "Lebenslauf löschen", "Löschen"))) return;
     if (await sicher(() => api("/api/analyse/cv/loeschen", { id: c.id }), "Lebenslauf gelöscht")) {
       delete AN.cvCache[c.id];
       if (seq !== state.routeSeq || !(location.hash || "").startsWith("#analyse") || anQuery().fall) return;
@@ -918,8 +919,8 @@ function vVergleich(el, f) {
     lauf("Claude vergleicht die Lebensläufe mit der Stelle … ca. 30–90 Sekunden.",
       () => api("/api/analyse/fall/vergleichen", { id: f.id, cv_ids: [...AN.vergleichWahl] }));
   });
-  $$("[data-nimm]", el).forEach((b) => b.addEventListener("click", () => {
-    if (f.cv && f.cv_id !== b.dataset.nimm && !confirm("Die bisherige Anpassung (Vorschläge, manuelle Änderungen, Anschreiben) wird durch diesen Lebenslauf ersetzt. Fortfahren?")) return;
+  $$("[data-nimm]", el).forEach((b) => b.addEventListener("click", async () => {
+    if (f.cv && f.cv_id !== b.dataset.nimm && !(await bestaetige("Die bisherige Anpassung (Vorschläge, manuelle Änderungen, Anschreiben) wird durch diesen Lebenslauf ersetzt. Fortfahren?", "Lebenslauf übernehmen"))) return;
     lauf("Lebenslauf wird übernommen …", () => api("/api/analyse/fall/cv_waehlen", { id: f.id, cv_id: b.dataset.nimm }),
       () => { AN.schritt = 3; AN.cvTab = "vorschlaege"; });
   }));
@@ -958,9 +959,11 @@ function pLebenslauf(f) {
   return `
     <div class="an-meta"><span class="chip neu">${esc(AN.cvListe?.find((c) => c.id === f.cv_id)?.name || "Arbeitskopie")}</span>
       <span class="muted small">Änderungen betreffen nur diese Analyse – die Bibliothek bleibt unverändert.</span></div>
-    <div class="tabs" style="margin-top:12px"><button class="tab ${AN.cvTab === "vorschlaege" ? "active" : ""}" data-cvtab="vorschlaege">KI-Vorschläge${v.length ? ` (${offen} offen)` : ""}</button>
-      <button class="tab ${AN.cvTab === "manuell" ? "active" : ""}" data-cvtab="manuell">Manuell bearbeiten</button></div>
+    <div class="tabs" role="tablist" aria-label="Lebenslauf-Ansicht" style="margin-top:12px"><button class="tab ${AN.cvTab === "vorschlaege" ? "active" : ""}" id="an-cvtab-vorschlaege" data-cvtab="vorschlaege" role="tab" aria-selected="${AN.cvTab === "vorschlaege"}" aria-controls="an-cv-inhalt" tabindex="${AN.cvTab === "vorschlaege" ? "0" : "-1"}">KI-Vorschläge${v.length ? ` (${offen} offen)` : ""}</button>
+      <button class="tab ${AN.cvTab === "manuell" ? "active" : ""}" id="an-cvtab-manuell" data-cvtab="manuell" role="tab" aria-selected="${AN.cvTab === "manuell"}" aria-controls="an-cv-inhalt" tabindex="${AN.cvTab === "manuell" ? "0" : "-1"}">Manuell bearbeiten</button></div>
+    <div id="an-cv-inhalt" role="tabpanel" aria-labelledby="an-cvtab-${AN.cvTab}">
     ${AN.cvTab === "vorschlaege" ? pVorschlaege(f, v) : cvEditor(f.cv)}
+    </div>
     <div class="an-fuss"><button class="btn btn-primary" id="an-weiter">Weiter: Anschreiben</button></div>`;
 }
 
@@ -1074,6 +1077,7 @@ function vLebenslauf(el, f) {
     AN.cvTab = b.dataset.cvtab;
     zeichnePanel();
   }));
+  tabTastatur($("[data-cvtab]", el)?.closest(".tabs"), "[data-cvtab]");
   $("#an-weiter", el)?.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq)) return;
     if (!(await cvJetztSpeichern())) {
@@ -1084,7 +1088,7 @@ function vLebenslauf(el, f) {
   });
   $("#an-vorschlaege", el)?.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
-    if (f.vorschlaege?.some((x) => x.status !== "offen") && !confirm("Neue Vorschläge ersetzen die bisherige Liste (bereits angenommene Änderungen bleiben im Lebenslauf). Fortfahren?")) return;
+    if (f.vorschlaege?.some((x) => x.status !== "offen") && !(await bestaetige("Neue Vorschläge ersetzen die bisherige Liste (bereits angenommene Änderungen bleiben im Lebenslauf). Fortfahren?", "Neue Vorschläge"))) return;
     lauf("Claude prüft den Lebenslauf gegen die Stelle … ca. 30–90 Sekunden.", () => api("/api/analyse/fall/vorschlaege", { id: f.id }));
   });
   const entscheide = async (id, ent) => {
@@ -1204,9 +1208,9 @@ function vAnschreiben(el, f) {
   const seq = AN.fallRouteSeq;
   $("#an-erzeugen", el)?.addEventListener("click", () => lauf("Claude schreibt das Anschreiben … ca. 20–60 Sekunden.",
     () => api("/api/analyse/fall/anschreiben", { id: f.id }), () => { AN.vorschauTab = "brief"; }));
-  $("#an-neu-erzeugen", el)?.addEventListener("click", () => {
+  $("#an-neu-erzeugen", el)?.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq)) return;
-    if ((f.anschreiben?.bearbeitet || AN.briefDirty) && !confirm("Dein manuell bearbeiteter Text wird überschrieben. Fortfahren?")) return;
+    if ((f.anschreiben?.bearbeitet || AN.briefDirty) && !(await bestaetige("Dein manuell bearbeiteter Text wird überschrieben. Fortfahren?", "Anschreiben neu erzeugen"))) return;
     clearTimeout(AN.saveTimer);
     clearTimeout(AN.rechtsTimer);
     lauf("Claude schreibt das Anschreiben neu …", () => api("/api/analyse/fall/anschreiben", { id: f.id }),
@@ -1383,7 +1387,7 @@ function vAbschluss(el, f) {
     }
   });
   $("#an-stamm", el)?.addEventListener("click", async () => {
-    if (!confirm("Den Master-Lebenslauf im Editor durch diese angepasste Version ersetzen? Der bisherige wird als lebenslauf.json.bak gesichert.")) return;
+    if (!(await bestaetige("Den Master-Lebenslauf im Editor durch diese angepasste Version ersetzen? Der bisherige wird als lebenslauf.json.bak gesichert.", "Als Stammdaten übernehmen"))) return;
     if (await sicher(() => api("/api/analyse/fall/stammdaten", { id: f.id }), "Als Stammdaten übernommen")) await ladeCv(true);
   });
 }

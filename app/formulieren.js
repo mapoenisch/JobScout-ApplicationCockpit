@@ -59,7 +59,7 @@ function foUebersicht() {
           <div class="muted small">${esc(x.firma || ({ neu: "Von Grund auf neu", basis: "Basis-CV ohne Stelle" }[x.modus] || "Entwurf umformulieren"))}</div></div>
           ${x.fertig ? '<span class="chip ok">Formuliert</span>' : '<span class="chip">In Arbeit</span>'}</div>
         <div class="an-fall-fuss"><span class="muted small">${fmtDatum(x.geaendert)}</span>
-          <button class="icon-btn mini klein" style="margin-left:auto" data-fo-loeschen="${esc(x.id)}" title="Entwurf löschen">${ICON.trash}</button></div>
+          <button class="icon-btn mini klein" style="margin-left:auto" data-fo-loeschen="${esc(x.id)}" title="Entwurf löschen" aria-label="Entwurf löschen">${ICON.trash}</button></div>
       </div>`).join("")}</div>` : ""}`;
   const v = $("#view");
   v.onclick = async (ev) => {
@@ -72,7 +72,7 @@ function foUebersicht() {
     const weg = ev.target.closest("[data-fo-loeschen]");
     if (weg) {
       ev.stopPropagation();
-      if (!confirm("Diesen Entwurf mit allen Antworten löschen? Bereits gespeicherte PDFs in den Unterlagen bleiben.")) return;
+      if (!(await bestaetige("Diesen Entwurf mit allen Antworten löschen? Bereits gespeicherte PDFs in den Unterlagen bleiben.", "Entwurf löschen", "Löschen"))) return;
       if (await sicher(() => api("/api/formulieren/loeschen", { id: weg.dataset.foLoeschen }), "Entwurf gelöscht")) renderFormulieren();
       return;
     }
@@ -97,9 +97,9 @@ function foOeffne(e) {
         <div class="zeile-main"><b id="fo-name"></b><span class="muted small" id="fo-stand"></span></div>
         <div class="balken"><span id="fo-balken"></span></div>
       </div>
-      <div class="cv-schritte fo" role="tablist">${foSchritte().map(([, name], i) =>
-        `<button type="button" data-fo-schritt="${i}" role="tab">${i + 1}. ${name}</button>`).join("")}</div>
-      <div id="fo-inhalt" class="card cv-inhalt"></div>
+      <div class="cv-schritte fo" role="tablist" aria-label="Formular-Schritte">${foSchritte().map(([, name], i) =>
+        `<button type="button" id="fo-tab-${i}" data-fo-schritt="${i}" role="tab" aria-controls="fo-inhalt" aria-selected="${FO.schritt === i}" tabindex="${FO.schritt === i ? "0" : "-1"}">${i + 1}. ${name}</button>`).join("")}</div>
+      <div id="fo-inhalt" class="card cv-inhalt" role="tabpanel" aria-labelledby="fo-tab-${FO.schritt}"></div>
       <div class="cv-nav"><button class="btn" id="fo-zurueck">Zurück</button><button class="btn btn-primary" id="fo-weiter"></button></div>
     </div>
     <div class="cv-vorschau-spalte">
@@ -112,6 +112,7 @@ function foOeffne(e) {
     </div>
   </div>`;
   $$("[data-fo-schritt]").forEach((b) => b.addEventListener("click", () => foGehe(+b.dataset.foSchritt)));
+  tabTastatur($(".cv-schritte.fo"), "[data-fo-schritt]");
   $("#fo-zurueck").onclick = () => foGehe(FO.schritt - 1);
   $("#fo-weiter").onclick = () => foGehe(FO.schritt + 1);
   $("#fo-pdf").onclick = foPdf;
@@ -197,7 +198,9 @@ function foZeichne() {
     const aktiv = +b.dataset.foSchritt === FO.schritt;
     b.classList.toggle("an", aktiv);
     b.setAttribute("aria-selected", aktiv);
+    b.tabIndex = aktiv ? 0 : -1;
   });
+  box.setAttribute("aria-labelledby", `fo-tab-${FO.schritt}`);
   box.innerHTML = `<div class="schritt-kopf"><h2>${name}</h2><span class="muted small">Schritt ${FO.schritt + 1} von ${foSchritte().length}</span></div>
     <p class="abschnitt-text">${foBasis() && FO_TEXT[`${id}_basis`] || FO_TEXT[id]}</p>
     ${FO.arbeit ? `<div class="fo-arbeit"><span class="spinner"></span><div>${esc(FO.arbeit)}</div></div>` : ""}
@@ -421,7 +424,7 @@ function foKpFelder() {
   const z = FO.e.kurzprofil_zeilen;
   return `${z.map((_, i) => `<div class="fo-kp-zeile">
       ${feld("f", `kurzprofil_zeilen.${i}.schlagwort`, i ? "" : "Schlagwort")}${feld("f", `kurzprofil_zeilen.${i}.fakt`, i ? "" : "Fakt", { zeilen: 2 })}
-      <button type="button" class="icon-btn mini klein" data-fo-kp-weg="${i}" title="Zeile entfernen" ${z.length <= 3 ? "disabled" : ""}>${ICON.trash}</button></div>`).join("")}`;
+      <button type="button" class="icon-btn mini klein" data-fo-kp-weg="${i}" title="Zeile entfernen" aria-label="Zeile entfernen" ${z.length <= 3 ? "disabled" : ""}>${ICON.trash}</button></div>`).join("")}`;
 }
 
 function foKpFertig() {
@@ -437,7 +440,7 @@ async function foKlick(ev) {
   const ds = b.dataset, box = $("#fo-inhalt");
   if (ds.foGehe !== undefined) return foGehe(+ds.foGehe);
   if (ds.foAusEditor !== undefined) {
-    if (FO.e.eingabe.stationen.length && !confirm("Die eingetragenen Stationen, Bildung und Kenntnisse ersetzen?")) return;
+    if (FO.e.eingabe.stationen.length && !(await bestaetige("Die eingetragenen Stationen, Bildung und Kenntnisse ersetzen?", "Aus Editor übernehmen"))) return;
     if (await foAktion("importieren", { aus_editor: true }, "Holt die Daten aus dem ATS-Editor …")) toast("Felder vorgefüllt");
   } else if (ds.foUrl !== undefined) {
     const url = $("#fo-url").value.trim();
@@ -469,7 +472,7 @@ async function foKlick(ev) {
     FO.e.kurzprofil_zeilen.splice(+ds.foKpWeg, 1);
     speichereSpaeter("formulieren"); foZeichne(); foPlaneVorschau();
   } else if (ds.foFormulieren !== undefined) {
-    if (FO.e.cv && !confirm("Den Lebenslauf neu formulieren? Deine Änderungen im Ergebnis gehen dabei verloren.")) return;
+    if (FO.e.cv && !(await bestaetige("Den Lebenslauf neu formulieren? Deine Änderungen im Ergebnis gehen dabei verloren.", "Lebenslauf neu formulieren"))) return;
     if (await foAktion("formulieren", {}, "Claude schreibt deinen Lebenslauf … das dauert meist 1–3 Minuten.")) await foAktion("pruefen", {}, "Faktencheck und Prüfbericht laufen …");
   } else if (ds.foPruefen !== undefined) {
     await foAktion("pruefen", {}, "Faktencheck und Prüfbericht laufen …");
@@ -483,7 +486,7 @@ async function foAenderung(ev) {
     return;
   }
   if (el.id === "fo-cv-datei" && el.files.length) {
-    if (FO.e.eingabe.stationen.length && !confirm("Die eingetragenen Stationen, Bildung und Kenntnisse ersetzen?")) { el.value = ""; return; }
+    if (FO.e.eingabe.stationen.length && !(await bestaetige("Die eingetragenen Stationen, Bildung und Kenntnisse ersetzen?", "Entwurf importieren"))) { el.value = ""; return; }
     const dateien = await Promise.all([...el.files].map(async (f) => ({ name: f.name, b64: await alsBase64(f) })));
     if (await foAktion("importieren", { dateien }, "Claude liest deinen Entwurf … das dauert meist 30–90 Sekunden.")) toast("Felder vorgefüllt, bitte kurz prüfen");
   } else if (el.id === "fo-stelle-datei" && el.files[0]) {
