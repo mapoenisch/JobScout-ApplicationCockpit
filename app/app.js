@@ -1586,7 +1586,9 @@ async function renderInterview() {
     pfad: "interview/coaching_state.md" }).catch((e) => toast(e.message, true)));
   $("#iv-sync").addEventListener("click", async () => {
     try {
+      clearTimeout(CV.saveTimer?.profil);   // kein veralteter Debounce-Save danach
       const r = await api("/api/interview/profil", { firma: aktiv });
+      if (r.profil) CV.profil = r.profil;   // Cache aktualisieren, sonst überschreibt ein späteres Speichern die Erkenntnisse
       toast(`Ins Profil übernommen: ${(r.geschrieben || []).join(", ")}`);
     } catch (e) {
       toast(e.message || "Übernehmen fehlgeschlagen", true);

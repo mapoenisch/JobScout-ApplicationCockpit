@@ -56,6 +56,20 @@ class CvGatesTest(unittest.TestCase):
             _e("unterstützte die Migration des CRM-Systems"))
         self.assertEqual(w, [])
 
+    def test_verb_drift_liest_kurzprofil_quellen_mit_zeile(self):
+        # kp_schreiben speichert {"zeile", "quelle"} – kein KeyError darauf
+        e = _e("")
+        e["kurzprofil"]["quellen"] = [
+            {"zeile": "unterstützte das Telefonteam", "quelle": "Antwort R1"}]
+        w = f._verb_drift_warnungen(_cv(["leitete das Telefonteam"]), e)
+        self.assertEqual(len(w), 1)
+        self.assertIn("Verb-Drift", w[0])
+
+    def test_verb_drift_vertraegt_alte_quellenform(self):
+        e = _e("")
+        e["kurzprofil"]["quellen"] = [{"schlagwort": "x", "fakt": "y"}]
+        self.assertEqual(f._verb_drift_warnungen(_cv(["baute etwas um"]), e), [])
+
     def test_unsichtbare_zeichen_werden_gemeldet(self):
         w = f._unicode_warnungen(_cv(["Baute\u200b das CRM um"]))
         self.assertTrue(any("Unsichtbare Zeichen" in x for x in w))

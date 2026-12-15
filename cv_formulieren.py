@@ -1046,7 +1046,15 @@ def _verb_drift_warnungen(c: dict, e: dict) -> list[str]:
         for x in e["eingabe"].get(gruppe) or []:
             quellen += _zeilen(x.get("notizen") or "")
     quellen += [a["antwort"] for a in e.get("antworten") or []]
-    quellen += [f"{q['schlagwort']} {q['fakt']}" for q in e["kurzprofil"].get("quellen") or []]
+    for q in e["kurzprofil"].get("quellen") or []:
+        # kp_schreiben speichert {"zeile", "quelle"}; ältere Entwürfe hatten
+        # {"schlagwort", "fakt"} – beides lesen, nie einen KeyError riskieren.
+        if isinstance(q, dict):
+            zeile = q.get("zeile") or f"{q.get('schlagwort', '')} {q.get('fakt', '')}".strip()
+        else:
+            zeile = str(q)
+        if zeile.strip():
+            quellen.append(zeile)
     quellen = [q for q in quellen if q.strip()]
     if not quellen:
         return []
