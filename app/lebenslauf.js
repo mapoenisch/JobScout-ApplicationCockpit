@@ -43,7 +43,7 @@ const ICON_CV = {
 
 /* ---------- Daten ---------- */
 async function ladeCv(neu = false) {
-  if (CV.profil && !neu) return true;
+  if (CV.profil && CV.cv && !neu) return true;
   const d = await sicher(() => api("/api/cv"));
   if (!d) return false;
   Object.assign(CV, { profil: d.profil, cv: d.lebenslauf, pdfs: d.pdfs, chrome: d.chrome, claude: d.claude });

@@ -1588,7 +1588,9 @@ async function renderInterview() {
     try {
       clearTimeout(CV.saveTimer?.profil);   // kein veralteter Debounce-Save danach
       const r = await api("/api/interview/profil", { firma: aktiv });
-      if (r.profil) CV.profil = r.profil;   // Cache aktualisieren, sonst überschreibt ein späteres Speichern die Erkenntnisse
+      // Nur in einen vollständig geladenen Cache schreiben: sonst hielte
+      // ladeCv() den Cache für fertig, obwohl CV.cv noch fehlt.
+      if (r.profil && CV.cv) CV.profil = r.profil;
       toast(`Ins Profil übernommen: ${(r.geschrieben || []).join(", ")}`);
     } catch (e) {
       toast(e.message || "Übernehmen fehlgeschlagen", true);
