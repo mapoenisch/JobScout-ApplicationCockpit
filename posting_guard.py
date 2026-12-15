@@ -41,6 +41,7 @@ Nutzung als Modul:
 from __future__ import annotations
 
 import argparse
+import html as html_mod
 import json
 import re
 import sys
@@ -78,21 +79,16 @@ BLOCK_TAGS = {
     "th", "tr", "ul",
 }
 
-ENTITY_MAP = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'", "nbsp": " "}
-_ENTITY_RE = re.compile(r"&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]{1,31});")
-
-
 def decode_entities(s: str) -> str:
-    def ersetze(m: re.Match) -> str:
-        e = m.group(1)
-        if e.startswith("#"):
-            try:
-                code = int(e[2:], 16) if e[1] in "xX" else int(e[1:], 10)
-            except ValueError:
-                return m.group(0)
-            return chr(code) if 0 <= code <= 0x10FFFF else m.group(0)
-        return ENTITY_MAP.get(e.lower(), m.group(0))
-    return _ENTITY_RE.sub(ersetze, s)
+    """Vollständiger HTML-Entity-Decoder (benannt + numerisch).
+
+    Der frühere Sechs-Zeilen-Ansatz kannte nur amp/lt/gt/quot/apos/nbsp –
+    deutsche Schreibweisen wie ``&uuml;``, ``&szlig;`` oder ``&ndash;``
+    blieben stehen, seit der Import den Guard-Text nicht mehr zusätzlich
+    durch ``_html_zu_text`` schickt. ``html.unescape`` kennt die komplette
+    HTML5-Entity-Liste; unbekannte Entities bleiben unverändert.
+    """
+    return html_mod.unescape(s).replace("\xa0", " ")
 
 
 ZERO_NUMBER_RE = re.compile(r"^(?:0(?:\.0+)?|\.0+)$")
