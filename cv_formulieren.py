@@ -114,7 +114,11 @@ def _lade(eid: str) -> dict:
     pfad = _ordner(eid) / "entwurf.json"
     if not pfad.exists():
         raise ValueError("Entwurf nicht gefunden")
-    return json.loads(pfad.read_text(encoding="utf-8"))
+    e = json.loads(pfad.read_text(encoding="utf-8"))
+    # Immer der aktuelle globale Stand: ein alter Entwurf darf keine
+    # veraltete Sperrliste anzeigen (sonst löscht „Freigeben“ den Falschen).
+    e["gesperrte_claims"] = _lade_gesperrte()
+    return e
 
 
 def _schreibe(e: dict):
@@ -1168,10 +1172,18 @@ def claim_sperren(daten: dict) -> dict:
 
 def claim_freigeben(daten: dict) -> dict:
     gesperrt = _lade_gesperrte()
-    try:
-        i = int(daten.get("index", -1))
-    except (TypeError, ValueError):
-        i = -1
+    aussage = _norm_aussage(daten.get("aussage") or "")
+    if aussage:
+        # Stabile Identität: die angezeigte Aussage, nicht die Listenposition.
+        i = next((n for n, x in enumerate(gesperrt)
+                  if _norm_aussage(x.get("aussage")) == aussage), -1)
+        if i < 0:
+            raise ValueError("Gesperrte Aussage nicht gefunden – Liste wurde inzwischen geändert")
+    else:   # Altaufruf ohne Aussage: Index bleibt als Fallback
+        try:
+            i = int(daten.get("index", -1))
+        except (TypeError, ValueError):
+            i = -1
     if not 0 <= i < len(gesperrt):
         raise ValueError("Gesperrte Aussage nicht gefunden")
     gesperrt.pop(i)

@@ -24,12 +24,16 @@ def _e(notizen="", antworten=None):
 class CvGatesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.gesperrt = Path(self.tmp.name) / "gesperrte_claims.json"
-        self.patch = patch.object(f, "GESPERRTE_DATEI", self.gesperrt)
-        self.patch.start()
+        self.d = Path(self.tmp.name)
+        self.gesperrt = self.d / "gesperrte_claims.json"
+        self.patches = [patch.object(f, "GESPERRTE_DATEI", self.gesperrt),
+                        patch.object(f, "ORDNER", self.d)]
+        for p in self.patches:
+            p.start()
 
     def tearDown(self):
-        self.patch.stop()
+        for p in self.patches:
+            p.stop()
         self.tmp.cleanup()
 
     def test_verb_drift_wird_gemeldet(self):
@@ -76,6 +80,28 @@ class CvGatesTest(unittest.TestCase):
         self.assertEqual(len(f._lade_gesperrte()), 1)
         f.claim_freigeben({"index": 0})
         self.assertEqual(f._lade_gesperrte(), [])
+
+    def test_freigeben_nutzt_stabile_identitaet_statt_index(self):
+        f.claim_sperren({"aussage": "A Aussage"})
+        f.claim_sperren({"aussage": "B Aussage"})
+        # Veralteter Snapshot: Index 0 zeigt auf A, angezeigt wurde aber B
+        f.claim_freigeben({"index": 0, "aussage": "B Aussage"})
+        self.assertEqual([x["aussage"] for x in f._lade_gesperrte()], ["A Aussage"])
+
+    def test_freigeben_unbekannter_aussage_laesst_liste_unveraendert(self):
+        f.claim_sperren({"aussage": "A Aussage"})
+        with self.assertRaises(ValueError):
+            f.claim_freigeben({"index": 0, "aussage": "gibt es nicht"})
+        self.assertEqual(len(f._lade_gesperrte()), 1)
+
+    def test_laden_zeigt_immer_die_aktuelle_sperrliste(self):
+        eid = "abcdef0123"
+        (self.d / eid).mkdir()
+        (self.d / eid / "entwurf.json").write_text(json.dumps(
+            {"id": eid, "gesperrte_claims": [{"aussage": "alt"}]}), encoding="utf-8")
+        self.gesperrt.write_text(json.dumps([{"aussage": "neu"}]), encoding="utf-8")
+        e = f._lade(eid)
+        self.assertEqual([x["aussage"] for x in e["gesperrte_claims"]], ["neu"])
 
 
 if __name__ == "__main__":

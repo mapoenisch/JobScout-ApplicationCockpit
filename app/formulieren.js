@@ -495,7 +495,9 @@ async function foKlick(ev) {
     if (!aussage) return toast("Bitte eine Aussage eintragen", true);
     if (await foAktion("claim_sperren", { aussage }, "Speichert …")) toast("Aussage gesperrt");
   } else if (ds.foClaimFrei !== undefined) {
-    if (await foAktion("claim_freigeben", { index: +ds.foClaimFrei }, "Speichert …")) toast("Aussage freigegeben");
+    const eintrag = (FO.e.gesperrte_claims || [])[+ds.foClaimFrei];
+    if (!eintrag) return toast("Aussage nicht mehr vorhanden – bitte aktualisieren", true);
+    if (await foAktion("claim_freigeben", { aussage: eintrag.aussage }, "Speichert …")) toast("Aussage freigegeben");
   }
 }
 
