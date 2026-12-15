@@ -44,3 +44,9 @@ formulieren/
 
 # Monatliche Kursempfehlungen aus dem Skill-Radar (persönliche Skill-Lücken)
 kurs_empfehlungen_*.md
+
+# Interview-Workspace (persönlicher Coach-Zustand)
+interview/
+
+# Statusverlauf der Bewerbungen (persönliche Daten)
+pipeline_status_log.csv

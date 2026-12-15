@@ -60,6 +60,7 @@ PROFIL_STANDARD = {
         "wunschrollen": [""], "verfuegbar_ab": "", "kuendigungsfrist": "",
         "gehaltswunsch": "", "arbeitsmodell": "", "reisebereitschaft": "",
         "fuehrerschein": "", "umzugsbereit": "",
+        "positionierung": "", "einwaende": "", "stories": "",
     },
     "sprachen": [{"sprache": "", "niveau": ""}],
     "staerken": [""],

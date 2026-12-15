@@ -1,0 +1,122 @@
+"""Tests für den Interview-Workspace (gemeinsamer Zustand + Profil-Rückfluss)."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import interview_coach as ic  # noqa: E402
+
+ZUSTAND = """# Coaching State — Test
+
+## Storybank
+| ID | Title | Primary Skill | Secondary Skill | Earned Secret | Strength | Use Count | Last Used |
+|----|-------|---------------|-----------------|---------------|----------|-----------|-----------|
+| S001 | Einwand am Telefon gelöst | Einwandbehandlung | Beratung | Erst zuhören, dann Zahl | 4 | 2 | 2026-12-01 |
+
+## Interview Loops (active)
+### SoftwareOne
+- Status: Interviewing
+- Concerns surfaced: Fehlende IT-Branche → Brücke über CRM-Praxis; kurze OBI-Station → Fokus auf Ergebnis
+- Prepared questions: Wie misst das Team Erfolg?
+
+### Andere GmbH
+- Status: Decoded
+
+## Positioning Statement
+- Date: 2026-12-02
+- Core statement: Ich verkaufe B2B-Software mit Handels-Handwerk und CRM-Disziplin.
+- Hook (10s): Vom Baustoffhandel in den Softwarevertrieb – mit Zahlen.
+
+## Session Log
+### Recent Sessions
+| Date | Commands Run | Key Outcomes |
+|------|--------------|--------------|
+| 2026-12-02 | decode, concerns | 4 Einwände gebaut |
+"""
+
+
+class InterviewCoachTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.zustand = self.d / "coaching_state.md"
+        self.zustand.write_text(ZUSTAND, encoding="utf-8")
+        self.laeufe = self.d / "coach_laeufe.json"
+        self.profil = self.d / "profil.json"
+        self.profil.write_text(json.dumps({"persoenlich": {"vorname": "Test"}}), encoding="utf-8")
+        self.tracker = self.d / "tracker.csv"
+        self.tracker.write_text("Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+                                "SoftwareOne;Presales;https://x;interview;;;;\n", encoding="utf-8-sig")
+        self.faelle = self.d / "faelle.json"
+        self.faelle.write_text("[]", encoding="utf-8")
+        self.patches = [
+            patch.object(ic, "ORDNER", self.d),
+            patch.object(ic, "ZUSTAND", self.zustand),
+            patch.object(ic, "LAEUFE", self.laeufe),
+            patch.object(ic, "TRACKER_PFAD", self.tracker),
+            patch.object(ic, "FAELLE_DATEI", self.faelle),
+        ]
+        import cv_editor
+        self.patches.append(patch.object(cv_editor, "PROFIL_PFAD", self.profil))
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def test_uebersicht_liest_firma_stories_und_positionierung(self):
+        u = ic.uebersicht("SoftwareOne")
+        z = u["zustand"]
+        self.assertIn("Fehlende IT-Branche", z["einwaende"])
+        self.assertEqual(len(z["stories"]), 1)
+        self.assertIn("Handels-Handwerk", z["positionierung"]["kern"])
+        self.assertEqual(z["sessions"][0]["Commands Run"], "decode, concerns")
+        self.assertEqual([f["firma"] for f in u["firmen"]], ["SoftwareOne"])
+
+    def test_sync_schreibt_positionierung_einwaende_stories(self):
+        r = ic.sync_ins_profil({"firma": "SoftwareOne"})
+        self.assertEqual(set(r["geschrieben"]), {"Positionierung", "Einwände", "Stories"})
+        profil = json.loads(self.profil.read_text(encoding="utf-8"))
+        self.assertIn("Handels-Handwerk", profil["beruf"]["positionierung"])
+        self.assertIn("Fehlende IT-Branche", profil["beruf"]["einwaende"])
+        self.assertIn("S001", profil["beruf"]["stories"])
+
+    def test_sync_ohne_erkenntnisse_meldet_fehler(self):
+        self.zustand.write_text("# Coaching State\n\n## Interview Loops (active)\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            ic.sync_ins_profil({"firma": "SoftwareOne"})
+
+    def test_prompt_enthaelt_befehl_kontext_und_zustand(self):
+        p = ic.baue_prompt("SoftwareOne", "Presales", "decode")
+        self.assertIn("references/commands/decode.md", p)
+        self.assertIn("interview/coaching_state.md", p)
+        self.assertIn("<<<DATEN PROJEKT-KONTEXT", p)
+
+    def test_erledigt_markiert_schritt(self):
+        gestartet = []
+
+        def starte_fn(prompt, kennung):
+            gestartet.append(kennung)
+            return {"prompt_datei": "x"}
+
+        ic.starte({"firma": "SoftwareOne", "position": "Presales",
+                   "schritt": "decode"}, starte_fn)
+        self.assertEqual(gestartet, ["coach_decode"])
+        laeufe = ic.lade_laeufe()
+        key = ic._norm_firma("SoftwareOne")
+        self.assertIn("gestartet", laeufe[key]["schritte"]["decode"])
+        ic.erledigt({"firma": "SoftwareOne", "schritt": "decode", "erledigt": True})
+        self.assertTrue(ic.lade_laeufe()[key]["schritte"]["decode"]["erledigt"])
+
+    def test_unbekannter_schritt(self):
+        with self.assertRaises(ValueError):
+            ic.baue_prompt("SoftwareOne", "", "gibtsnicht")
+
+
+if __name__ == "__main__":
+    unittest.main()

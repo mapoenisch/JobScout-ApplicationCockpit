@@ -1,0 +1,74 @@
+"""Tests für den append-only Statusverlauf und die Score-Kalibrierung."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pipeline_log  # noqa: E402
+
+TRACKER = ("Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+           "Alpha GmbH;SDR;https://jobs.example/alpha;interview;2026-01-01;2026-01-02;;;\n"
+           "Beta AG;AE;https://jobs.example/beta;beworben;2026-01-03;2026-01-04;;;\n")
+JOBS = ("Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n"
+        "NEU;82;SDR;Alpha GmbH;Leipzig;nein;;;https://jobs.example/alpha;Arbeitsagentur\n"
+        "NEU;41;AE;Beta AG;Dresden;nein;;;https://jobs.example/beta;Adzuna\n")
+
+
+class PipelineLogTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        self.tracker = d / "bewerbungen_tracker.csv"
+        self.jobs = d / "jobs_ranked.csv"
+        self.log = d / "pipeline_status_log.csv"
+        self.tracker.write_text(TRACKER, encoding="utf-8-sig")
+        self.jobs.write_text(JOBS, encoding="utf-8-sig")
+        self.patches = [patch.object(pipeline_log, "TRACKER_PFAD", self.tracker),
+                        patch.object(pipeline_log, "JOBS_PFAD", self.jobs),
+                        patch.object(pipeline_log, "LOG_PFAD", self.log)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def test_score_fuer_link_und_firma(self):
+        self.assertEqual(pipeline_log.score_fuer("Alpha GmbH", "https://jobs.example/alpha"), "82")
+        self.assertEqual(pipeline_log.score_fuer("Beta AG"), "41")
+        self.assertEqual(pipeline_log.score_fuer("Unbekannt"), "")
+
+    def test_log_uebergang_schreibt_nur_echte_wechsel(self):
+        pipeline_log.log_uebergang("Alpha GmbH", "SDR", "beworben", "interview")
+        pipeline_log.log_uebergang("Alpha GmbH", "SDR", "interview", "interview")
+        zeilen = pipeline_log.lade_log()
+        self.assertEqual(len(zeilen), 1)
+        self.assertEqual(zeilen[0]["Neu"], "interview")
+        self.assertEqual(zeilen[0]["Score"], "82")
+
+    def test_kalibrierung_nach_score_bereich(self):
+        k = pipeline_log.kalibrierung()
+        bereiche = {b["bereich"]: b for b in k["bereiche"]}
+        hoch = bereiche["70–100"]
+        self.assertEqual(hoch["bewerbungen"], 1)
+        self.assertEqual(hoch["interviews"], 1)
+        self.assertEqual(hoch["quote"], 100)
+        mittel = bereiche["30–49"]
+        self.assertEqual(mittel["bewerbungen"], 1)
+        self.assertEqual(mittel["rueckmeldungen"], 0)
+        self.assertEqual(mittel["quote"], 0)
+        self.assertTrue(self.log.exists())
+
+    def test_kalibrierung_zaehlt_rueckmeldung_aus_dem_log(self):
+        pipeline_log.log_uebergang("Beta AG", "AE", "beworben", "absage")
+        k = pipeline_log.kalibrierung()
+        mittel = next(b for b in k["bereiche"] if b["bereich"] == "30–49")
+        self.assertEqual(mittel["rueckmeldungen"], 1)
+        self.assertEqual(mittel["quote"], 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

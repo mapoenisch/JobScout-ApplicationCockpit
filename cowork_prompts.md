@@ -10,8 +10,10 @@ Die Prompt-Texte selbst liegen unverändert als eigene Dateien hier im
 Ordner:
 - `prompt_bewerbungs_workflow.txt`
 - `prompt_skill_gap_analyse.txt`
-- `prompt_interview_prep_template.txt` (mit Platzhaltern `__FIRMA__`,
-  `__POSITION__`, `__DATUM__`, `__NAME__`)
+
+Interview-Vorbereitung läuft seit dem Umbau über den **Interview-Workspace**
+im Cockpit (`#interview`, `interview_coach.py`, Skill
+`skills/interview-coach-cockpitversion/`) statt über eine Prompt-Vorlage.
 
 ## 1. Bewerbungs-Workflow
 

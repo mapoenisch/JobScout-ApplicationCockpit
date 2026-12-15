@@ -222,6 +222,11 @@ function zeichneProfil() {
           ${feld("p", "beruf.umzugsbereit", "Umzugsbereit", { ph: "ja / nein / Raum Leipzig" })}
         </div>
         <datalist id="pr-modelle"><option value="Remote"><option value="Hybrid"><option value="Vor Ort"><option value="Remote oder Hybrid"></datalist>`)}
+        ${abschnittCv("Interview-Coach", "Erkenntnisse aus dem Interview-Workspace – dort per Knopfdruck übernommen.", `<div class="form-grid">
+          ${feld("p", "beruf.positionierung", "Positionierung (Pitch)", { voll: true, zeilen: 3, ph: "Hook + Beleg + Brücke in 30–45 Sekunden" })}
+          ${feld("p", "beruf.einwaende", "Erwartete Einwände & Konter", { voll: true, zeilen: 4, ph: "Einwand → Gegenbeleg → Brücke" })}
+          ${feld("p", "beruf.stories", "Storybank (Kurzfassung)", { voll: true, zeilen: 3, ph: "S001: Titel (Earned Secret) · …" })}
+        </div>`)}
         ${abschnittCv("Sprachen", "", `${p.sprachen.map((s, i) => `<div class="sprach-zeile">
             ${feld("p", `sprachen.${i}.sprache`, i ? "" : "Sprache", { aria: "Sprache", ph: "z. B. Englisch" })}
             ${feld("p", `sprachen.${i}.niveau`, i ? "" : "Niveau", { aria: "Niveau", liste: "pr-niveaus" })}

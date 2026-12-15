@@ -7,7 +7,7 @@ Bündelt alle bestehenden Bausteine an einem Ort:
     - Bewerbungs-Workflow (Claude Code) für ausgewählte Stellen starten
     - Bewerbungs-Pipeline (bewerbungen_tracker.csv) als Kanban pflegen
     - Unterlagen im Ordner "bewerbungen" öffnen
-    - Interview-Prep per Formular starten
+    - Interview-Workspace (Interview-Coach) pro Firma starten
     - Scraping-Lauf (job_scout.py) und Skill-Radar (skill_radar.py) anstoßen
 
 Start:  python3 jobscout_app.py      (oder Doppelklick auf run_cockpit.command)
@@ -40,6 +40,8 @@ from urllib.parse import parse_qs, quote, urlparse
 import analyse
 import cv_editor
 import cv_formulieren
+import interview_coach
+import pipeline_log
 import unterlagen
 
 # ============================================================
@@ -167,7 +169,8 @@ def tracker_api() -> dict:
         r["faellig"] = followup_faellig(r)
         r["dokumente"] = dokumente_fuer(r["Firma"])
     return {"eintraege": rows, "statuswerte": STATUSWERTE,
-            "followup_tage": followup_tage()}
+            "followup_tage": followup_tage(),
+            "kalibrierung": pipeline_log.kalibrierung()}
 
 
 def lade_jobs() -> list[dict]:
@@ -333,16 +336,6 @@ def prompt_bewerbung(stellen: list[dict]) -> str:
         "----- WORKFLOW -----\n" + basis + bewerbungs_zusatz())
 
 
-def prompt_interview(firma: str, position: str, datum: str, name: str) -> str:
-    vorlage = (BASIS / "prompt_interview_prep_template.txt").read_text(
-        encoding="utf-8")
-    return (vorlage.replace("__FIRMA__", firma)
-                   .replace("__POSITION__", position)
-                   .replace("__DATUM__", datum)
-                   .replace("__NAME__", name or "unbekannt")
-            + cv_editor.workflow_hinweis())
-
-
 WORKFLOWS = {
     "bewerbung_komplett": ("Bewerbungs-Workflow (mit Auswahl im Terminal)",
                            lambda d: (BASIS / "prompt_bewerbungs_workflow.txt")
@@ -401,6 +394,7 @@ def tracker_aktion(daten: dict) -> dict:
             }
             rows.append(neu_eintrag)
             speichere_tracker(rows)
+            pipeline_log.log_uebergang(firma, neu_eintrag["Position"], "neu", status)
             return {"ok": True, "eintrag": neu_eintrag,
                     "followup_tage": followup_tage()}
 
@@ -408,6 +402,7 @@ def tracker_aktion(daten: dict) -> dict:
         if not 0 <= idx < len(rows):
             raise ValueError("Eintrag nicht gefunden")
         r = rows[idx]
+        alt_status = r.get("Status", "")
         # IDs sind Zeilenpositionen: Nach einem Löschen kann dieselbe ID auf
         # einen anderen Eintrag zeigen. Wer "pruefen" mitschickt (z. B. das
         # Rückgängig im Toast), bekommt einen Fehler statt einer Fremdänderung.
@@ -441,6 +436,9 @@ def tracker_aktion(daten: dict) -> dict:
         else:
             raise ValueError("Unbekannte Aktion")
         speichere_tracker(rows)
+        if r.get("Status") != alt_status:
+            pipeline_log.log_uebergang(r["Firma"], r["Position"], alt_status,
+                                       r["Status"])
     return {"ok": True, "eintrag": r, "followup_tage": followup_tage()}
 
 
@@ -888,6 +886,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(unterlagen.unterlagen_api())
             if url.path == "/api/analyse":
                 return self._json(analyse.uebersicht())
+            if url.path == "/api/interview":
+                return self._json(interview_coach.uebersicht(
+                    parse_qs(url.query).get("firma", [""])[0]))
             if url.path == "/api/analyse/fall":
                 return self._json(analyse.fall_lesen(
                     parse_qs(url.query).get("id", [""])[0]))
@@ -984,16 +985,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Keine Stellen ausgewählt")
                 return self._json(oeffne_claude_im_terminal(
                     prompt_bewerbung(stellen), "bewerbung"))
-            if pfad == "/api/claude/interview":
-                firma = (daten.get("firma") or "").strip()
-                position = (daten.get("position") or "").strip()
-                datum = (daten.get("datum") or "").strip()
-                if not (firma and position and datum):
-                    raise ValueError("Firma, Position und Datum ausfüllen")
-                return self._json(oeffne_claude_im_terminal(
-                    prompt_interview(firma, position, datum,
-                                     (daten.get("name") or "").strip()),
-                    "interview"))
+            if pfad == "/api/interview/start":
+                return self._json(interview_coach.starte(daten, oeffne_claude_im_terminal))
+            if pfad == "/api/interview/erledigt":
+                return self._json(interview_coach.erledigt(daten))
+            if pfad == "/api/interview/profil":
+                return self._json(interview_coach.sync_ins_profil(daten))
             if pfad == "/api/claude/workflow":
                 name = daten.get("name", "")
                 if name not in WORKFLOWS:

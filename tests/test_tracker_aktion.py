@@ -8,9 +8,18 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import jobscout_app as app  # noqa: E402
+import pipeline_log  # noqa: E402
 
 
 class TrackerAktionTest(unittest.TestCase):
+    def setUp(self):
+        # Status-Log isolieren: die Aktionen schreiben sonst in den echten Verlauf.
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        p = patch.object(pipeline_log, "LOG_PFAD", Path(self._tmp.name) / "status_log.csv")
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_neu_beworben_respektiert_versanddatum(self):
         with tempfile.TemporaryDirectory() as tmp:
             tracker = Path(tmp) / "bewerbungen_tracker.csv"

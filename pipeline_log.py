@@ -1,0 +1,170 @@
+"""pipeline_log.py – Append-only Statusverlauf für Bewerbungen + Kalibrierung.
+
+Der Tracker (bewerbungen_tracker.csv) kennt nur den AKTUELLEN Zustand. Damit
+JobScout aus Ergebnissen lernen kann, schreibt dieses Modul jeden
+Statuswechsel mit Zeitstempel, Firma/Position und – wenn bekannt – dem
+Job-Score fort:
+
+    pipeline_status_log.csv   (append-only, geht nie verloren)
+
+Aus dem Log und dem Tracker entsteht eine Kalibrierung: Wie oft kam bei
+welchem Score-Bereich tatsächlich eine Rückmeldung oder ein Interview? So
+lassen sich die Gewichte im Scoring an echten Rücklaufquoten ausrichten statt
+an Bauchgefühl.
+
+Idee aus career-ops (MIT) – status-log.tsv / calibrate.mjs / analyze-patterns.mjs.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+import threading
+from datetime import datetime
+from pathlib import Path
+
+BASIS = Path(__file__).resolve().parent
+LOG_PFAD = BASIS / "pipeline_status_log.csv"
+JOBS_PFAD = BASIS / "jobs_ranked.csv"
+TRACKER_PFAD = BASIS / "bewerbungen_tracker.csv"
+
+FELDER = ["Zeit", "Firma", "Position", "Alt", "Neu", "Score", "Quelle"]
+RUECKMELDUNG = ("interview", "absage", "angebot")
+
+_lock = threading.Lock()
+
+
+def _norm_firma(name: str) -> str:
+    return re.sub(r"[^a-z0-9äöüß]", "", (name or "").lower())
+
+
+def _norm_link(link: str) -> str:
+    link = (link or "").strip().lower()
+    link = re.sub(r"^https?://", "", link)
+    link = re.sub(r"[?#].*$", "", link)
+    return link.rstrip("/")
+
+
+def _lies(pfad: Path, felder: list[str]) -> list[dict]:
+    if not pfad.exists():
+        return []
+    with open(pfad, encoding="utf-8-sig", newline="") as f:
+        return [{k: (r.get(k) or "").strip() for k in felder}
+                for r in csv.DictReader(f, delimiter=";")]
+
+
+def lade_tracker() -> list[dict]:
+    return [r for r in _lies(TRACKER_PFAD, ["Firma", "Position", "Link", "Status",
+                                           "Beworben am", "Ergebnis"])
+            if "(zeile löschen)" not in (r.get("Firma") or "").lower()]
+
+
+def score_fuer(firma: str, link: str = "") -> str:
+    """Score aus jobs_ranked.csv – erst per Link, dann per Firmenname."""
+    jobs = _lies(JOBS_PFAD, ["Score", "Firma", "Link"])
+    if not jobs:
+        return ""
+    nl = _norm_link(link)
+    if nl:
+        for j in jobs:
+            if _norm_link(j["Link"]) == nl:
+                try:
+                    return str(int(float(j["Score"] or 0)))
+                except ValueError:
+                    return ""
+    nf = _norm_firma(firma)
+    treffer = []
+    for j in jobs:
+        if nf and _norm_firma(j["Firma"]) == nf:
+            try:
+                treffer.append(int(float(j["Score"] or 0)))
+            except ValueError:
+                pass
+    return str(max(treffer)) if treffer else ""
+
+
+def lade_log() -> list[dict]:
+    return _lies(LOG_PFAD, FELDER)
+
+
+def log_uebergang(firma: str, position: str, alt: str, neu: str,
+                  score: str | None = None, quelle: str = "cockpit") -> None:
+    """Einen Statuswechsel fortschreiben. Gleicher Status wird nicht geloggt."""
+    alt, neu = (alt or "").strip(), (neu or "").strip()
+    if not firma or alt == neu:
+        return
+    if score is None:
+        score = score_fuer(firma)
+    zeile = {"Zeit": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+             "Firma": firma, "Position": position or "", "Alt": alt or "neu",
+             "Neu": neu, "Score": score or "", "Quelle": quelle}
+    with _lock:
+        neu_anlegen = not LOG_PFAD.exists()
+        with open(LOG_PFAD, "a", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=FELDER, delimiter=";",
+                               lineterminator="\r\n")
+            if neu_anlegen:
+                w.writeheader()
+            w.writerow(zeile)
+
+
+def initialisiere_aus_tracker() -> None:
+    """Beim ersten Start den aktuellen Tracker-Stand als Basislinie übernehmen."""
+    if LOG_PFAD.exists():
+        return
+    for r in lade_tracker():
+        log_uebergang(r["Firma"], r["Position"], "neu", r["Status"] or "vorbereitet",
+                      score=score_fuer(r["Firma"], r.get("Link", "")), quelle="bestand")
+
+
+def _eimer(score: str) -> str:
+    try:
+        s = int(float(score))
+    except (TypeError, ValueError):
+        return "ohne Score"
+    if s >= 70:
+        return "70–100"
+    if s >= 50:
+        return "50–69"
+    if s >= 30:
+        return "30–49"
+    return "0–29"
+
+
+EIMER = ("70–100", "50–69", "30–49", "0–29", "ohne Score")
+
+
+def kalibrierung() -> dict:
+    """Score-Bereich → Bewerbungen, Rückmeldungen, Interviews, Quote."""
+    initialisiere_aus_tracker()
+    eintraege = lade_tracker()
+    log = lade_log()
+    rueck_log = {(e["Firma"].lower(), e["Position"].lower())
+                 for e in log if e["Neu"] in RUECKMELDUNG}
+    interview_log = {(e["Firma"].lower(), e["Position"].lower())
+                     for e in log if e["Neu"] in ("interview", "angebot")}
+    gruppen = {k: {"bereich": k, "bewerbungen": 0, "rueckmeldungen": 0,
+                   "interviews": 0} for k in EIMER}
+    for r in eintraege:
+        if not (r.get("Beworben am") or r.get("Status") == "beworben"):
+            continue
+        g = gruppen[_eimer(score_fuer(r["Firma"], r.get("Link", "")))]
+        g["bewerbungen"] += 1
+        schluessel = (r["Firma"].lower(), r["Position"].lower())
+        rueck = (r["Status"] in RUECKMELDUNG or bool(r.get("Ergebnis"))
+                 or schluessel in rueck_log)
+        interview = r["Status"] in ("interview", "angebot") or schluessel in interview_log
+        g["rueckmeldungen"] += bool(rueck)
+        g["interviews"] += bool(interview)
+    for g in gruppen.values():
+        g["quote"] = round(100 * g["rueckmeldungen"] / g["bewerbungen"]) \
+            if g["bewerbungen"] else None
+        g["interview_quote"] = round(100 * g["interviews"] / g["bewerbungen"]) \
+            if g["bewerbungen"] else None
+    phasen = {}
+    for e in log:
+        phasen[e["Neu"]] = phasen.get(e["Neu"], 0) + 1
+    return {"bereiche": list(gruppen.values()),
+            "gesamt": len(log),
+            "phasen": phasen,
+            "letzte": list(reversed(log))[:8]}

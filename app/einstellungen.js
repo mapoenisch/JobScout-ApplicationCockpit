@@ -117,7 +117,8 @@ async function renderEinstellungen() {
       <span class="ungespeichert" id="einst-status-unten" hidden>Ungespeicherte Änderungen</span>
       <button type="button" class="btn" id="einst-reset-unten">Standard wiederherstellen</button>
       <button type="button" class="btn btn-primary" id="einst-speichern-unten">Speichern</button>
-    </div>`;
+    </div>
+    <p class="muted small" style="margin-top:14px">Verwendete Fremdbausteine (alle MIT): <b>interview-coach-skill</b> von Noam Segal · <b>career-ops</b> von Santiago Fernández de Valderrama · <b>ai-job-search</b> von Mads Lorentzen. Details in <code>THIRD_PARTY_NOTICES.md</code>.</p>`;
   $("#einst-status-unten").hidden = !istUngespeichert();
   $("#einst-reset-unten").onclick = setzeZurueck;
   $("#einst-speichern-unten").onclick = speichere;

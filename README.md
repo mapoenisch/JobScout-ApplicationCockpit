@@ -71,8 +71,8 @@ Browser; anderer Port per `JOBSCOUT_PORT`). Das App-Icon liegt in `assets/`.
 - Stellen im Cockpit auswählen → Claude recherchiert die Firma und schreibt
   Lebenslauf und Anschreiben (Claude Code im Terminal)
 - Kanban-Pipeline mit Drag & Drop und Follow-up-Erinnerungen
-- Interview-Prep: Firmenrecherche, 10 wahrscheinliche Fragen mit
-  Antwortgerüst, Rückfragen, Checkliste
+- Interview-Workspace: Research, Decode, Einwände, Fragen, Storybank,
+  Mock/Drill, Debrief, Gehalt – pro Firma mit gemeinsamem Coach-Zustand
 
 **Analysieren & gezielt bewerben**
 - Analyse-Ebene: Stelle (automatisch gefunden, als Datei hochgeladen oder als
@@ -320,11 +320,17 @@ Sechs Reiter:
      Bilder werden auf A4 gesetzt, alles mit `pdfunite` zusammengeführt
 6. **Nach Bewerbung** – alle Dokumente nach Firma gruppiert mit Pipeline-Status
 
-### Interview-Prep
-- Formular mit Firma, Position, Datum und Gesprächspartner
-- Startet Claude Code im Terminal: Firmenrecherche, 10 wahrscheinliche
-  Fragen mit Antwortgerüst, eigene Rückfragen, Checkliste
-- Ergebnis als `Interview_Briefing_<Firma>.docx`
+### Interview-Workspace
+- Firma aus Tracker oder Analyse wählen (oder direkt eingeben)
+- Coach-Schritte pro Firma: Research → Decode → Einwände → Fragen →
+  Storybank → Mock/Drill → Debrief → Dank-Mail → Gehalt → Verhandlung
+- Jeder Schritt startet Claude Code im Terminal mit Skill, Befehl, JD-Kontext,
+  Profil und Lebenslauf; der gemeinsame Zustand liegt in
+  `interview/coaching_state.md`
+- Positionierung, Einwände und Stories lassen sich per Knopfdruck ins Profil
+  übernehmen (`profil.json` → Mein Profil → Interview-Coach)
+- Basis: `interview-coach-skill` (MIT, Noam Segal) – siehe
+  `THIRD_PARTY_NOTICES.md`
 
 ### Skill-Radar
 - Wertet alle gesammelten Stellenbeschreibungen aus (ab Score 20)
@@ -357,7 +363,7 @@ Sechs Reiter:
 
 ### Automatisierungen
 - Alle Bausteine auf einer Seite startbar: Job-Scraping, Skill-Radar,
-  Bewerbungs-Workflow, Skill-Gap-Analyse, Interview-Prep
+  Bewerbungs-Workflow, Skill-Gap-Analyse, Interview-Workspace
 - Live-Status und Log-Ausgabe laufender Aufgaben
 - Alles startet nur auf Klick, nichts läuft nach Zeitplan
 
@@ -373,7 +379,7 @@ Sechs Reiter:
 | `./run_job_scout.sh` | Suchlauf mit Logging nach `lauf.log` |
 | `./run_bewerbungs_workflow.sh` | Bewerbungs-Workflow mit Claude Code |
 | `./run_skill_gap_analyse.sh` | Skill-Gap-Analyse + Kurssuche mit Claude Code |
-| `run_interview_prep.command` | Interview-Prep per Doppelklick |
+| `run_interview_prep.command` | Interview-Workspace im Cockpit öffnen (Interview-Coach) |
 
 - **LinkedIn-Brücke** (`linkedin_bridge.py`): Claude ruft den LinkedIn-MCP-Server
   auf, die Treffer landen in `linkedin_treffer.json` und fließen beim nächsten
@@ -425,15 +431,23 @@ jobscout_app.py     HTTP-Server (Standardbibliothek) + API für das Cockpit
 cv_editor.py        Profil, Lebenslauf, PDF-Import/-Export, Datei-Umwandlung (Word/MD/Bild → PDF), Uploads
 unterlagen.py       Zeugnisse & Nachweise, Bewerbungsmappe
 analyse.py          Analyse-Ebene: Stellenanalyse, Lebenslauf-Bibliothek, Vergleich, Anschreiben
+posting_guard.py    Bereinigt Stellenanzeigen (verstecktes HTML, unsichtbare Zeichen, Prompt-Injection)
 cv_formulieren.py   Ebene „CV neu formulieren“: Rückfragen, Kurzprofil, Faktencheck, Prüfbericht, Basis-CV
+interview_coach.py  Interview-Workspace: Coach-Schritte pro Firma, gemeinsamer Zustand, Profil-Rückfluss
+pipeline_log.py     Append-only Statusverlauf der Bewerbungen + Score-Kalibrierung
 ops_summary.py      Rein lesende Betriebs-Kurzfassung über Pipeline, Jobs, Archiv und Kurse
 linkedin_bridge.py  Wandelt LinkedIn-Treffer aus einer Claude-Session in linkedin_treffer.json um
 ocr.swift           Texterkennung für Bilder/Scans (macOS Vision)
 start_cockpit.sh    Start der Desktop-App (JobScout.app)
 skills/             Claude-Skills, darunter die beiden Cockpit-Versionen samt render_cv.py
 app/                Frontend: index.html, app.css, app.js, analyse.js, einstellungen.js, lebenslauf.js, formulieren.js, fonts/
-tests/              Tests für BA-Remote-Suche, Job-Coach-Schema, „CV neu formulieren“ und Tracker-Aktionen
+tests/              Tests für BA-Remote-Suche, Job-Coach-Schema, „CV neu formulieren“, Tracker-Aktionen,
+                    posting_guard, Pipeline-Kalibrierung und Interview-Workspace
 ```
+
+Verwendete Fremdbausteine (MIT): interview-coach-skill (Noam Segal), career-ops
+(Santiago Fernández de Valderrama) und ai-job-search (Mads Lorentzen) – Details
+in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 **Produkt und Design:** [PRODUCT.md](PRODUCT.md) beschreibt Zweck und Zielgruppe,
 [DESIGN.md](DESIGN.md) das Design-System („Stempelkarte“ – Farben, Typografie,
