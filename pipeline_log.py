@@ -88,13 +88,19 @@ def lade_log() -> list[dict]:
 
 
 def log_uebergang(firma: str, position: str, alt: str, neu: str,
-                  score: str | None = None, quelle: str = "cockpit") -> None:
-    """Einen Statuswechsel fortschreiben. Gleicher Status wird nicht geloggt."""
+                  score: str | None = None, quelle: str = "cockpit",
+                  link: str = "") -> None:
+    """Einen Statuswechsel fortschreiben. Gleicher Status wird nicht geloggt.
+
+    ``link`` ist der Link der konkreten Bewerbung: Hat ein Arbeitgeber mehrere
+    Stellen im Ranking, liefert erst er den richtigen Score statt des
+    höchsten Firmen-Scores.
+    """
     alt, neu = (alt or "").strip(), (neu or "").strip()
     if not firma or alt == neu:
         return
     if score is None:
-        score = score_fuer(firma)
+        score = score_fuer(firma, link)
     zeile = {"Zeit": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
              "Firma": firma, "Position": position or "", "Alt": alt or "neu",
              "Neu": neu, "Score": score or "", "Quelle": quelle}

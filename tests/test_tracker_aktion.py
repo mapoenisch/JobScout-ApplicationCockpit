@@ -80,6 +80,24 @@ class TrackerAktionTest(unittest.TestCase):
         }
         self.assertTrue(app.followup_faellig(eintrag, heute=heute))
 
+    def test_statuswechsel_loggt_link_score(self):
+        jobs = Path(self._tmp.name) / "jobs.csv"
+        jobs.write_text(
+            "Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n"
+            "NEU;82;Sales Manager;Acme;Leipzig;nein;;;https://x/sales;BA\n"
+            "NEU;41;Engineer;Acme;Leipzig;nein;;;https://x/engineer;BA\n",
+            encoding="utf-8-sig")
+        tracker = Path(self._tmp.name) / "tracker.csv"
+        tracker.write_text(
+            "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+            "Acme;Engineer;https://x/engineer;beworben;;;;\n", encoding="utf-8-sig")
+        with patch.object(pipeline_log, "JOBS_PFAD", jobs), \
+                patch.object(app, "TRACKER_PFAD", tracker), \
+                patch.object(app, "followup_tage", return_value=12):
+            app.tracker_aktion({"aktion": "update", "id": 0, "Status": "interview"})
+        eintrag = pipeline_log.lade_log()[-1]
+        self.assertEqual((eintrag["Position"], eintrag["Score"]), ("Engineer", "41"))
+
 
 if __name__ == "__main__":
     unittest.main()

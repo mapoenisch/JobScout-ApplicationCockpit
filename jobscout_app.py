@@ -394,7 +394,8 @@ def tracker_aktion(daten: dict) -> dict:
             }
             rows.append(neu_eintrag)
             speichere_tracker(rows)
-            pipeline_log.log_uebergang(firma, neu_eintrag["Position"], "neu", status)
+            pipeline_log.log_uebergang(firma, neu_eintrag["Position"], "neu", status,
+                                       link=neu_eintrag.get("Link", ""))
             return {"ok": True, "eintrag": neu_eintrag,
                     "followup_tage": followup_tage()}
 
@@ -438,7 +439,7 @@ def tracker_aktion(daten: dict) -> dict:
         speichere_tracker(rows)
         if r.get("Status") != alt_status:
             pipeline_log.log_uebergang(r["Firma"], r["Position"], alt_status,
-                                       r["Status"])
+                                       r["Status"], link=r.get("Link", ""))
     return {"ok": True, "eintrag": r, "followup_tage": followup_tage()}
 
 

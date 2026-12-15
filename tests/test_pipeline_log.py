@@ -83,6 +83,25 @@ class PipelineLogTest(unittest.TestCase):
                     if b["bereich"] == "70–100")
         self.assertEqual(hoch["bewerbungen"], 1)
 
+    def test_log_uebergang_nutzt_den_link_score(self):
+        self.jobs.write_text(
+            "Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n"
+            "NEU;82;Sales Manager;Acme GmbH;Leipzig;nein;;;https://jobs.example/sales;Arbeitsagentur\n"
+            "NEU;41;Engineer;Acme GmbH;Leipzig;nein;;;https://jobs.example/engineer;Arbeitsagentur\n",
+            encoding="utf-8-sig")
+        pipeline_log.log_uebergang("Acme GmbH", "Engineer", "beworben", "interview",
+                                   link="https://jobs.example/engineer")
+        self.assertEqual(pipeline_log.lade_log()[0]["Score"], "41")
+
+    def test_log_uebergang_ohne_link_nimmt_firmenmaximum(self):
+        self.jobs.write_text(
+            "Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n"
+            "NEU;82;Sales Manager;Acme GmbH;Leipzig;nein;;;https://jobs.example/sales;Arbeitsagentur\n"
+            "NEU;41;Engineer;Acme GmbH;Leipzig;nein;;;https://jobs.example/engineer;Arbeitsagentur\n",
+            encoding="utf-8-sig")
+        pipeline_log.log_uebergang("Acme GmbH", "Engineer", "beworben", "interview")
+        self.assertEqual(pipeline_log.lade_log()[0]["Score"], "82")
+
     def test_verlaufs_score_fallback_ranking(self):
         self.assertEqual(pipeline_log._verlaufs_score([], "Beta AG", "AE"), "41")
 
