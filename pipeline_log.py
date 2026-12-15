@@ -134,6 +134,27 @@ def _eimer(score: str) -> str:
 EIMER = ("70–100", "50–69", "30–49", "0–29", "ohne Score")
 
 
+def _verlaufs_score(log: list[dict], firma: str, position: str = "",
+                    link: str = "") -> str:
+    """Score aus dem append-only Verlauf, erst danach aus dem aktuellen Ranking.
+
+    jobs_ranked.csv wird bei jedem Suchlauf neu geschrieben: Eine Stelle kann
+    verschwinden oder neu bewertet werden. Der im Log festgehaltene Score zur
+    Bewerbung bleibt dagegen stabil – sonst rutscht eine im Interview
+    erfasste Bewerbung nachträglich in einen anderen Kalibrierungs-Eimer.
+    """
+    nf = _norm_firma(firma)
+    np_ = (position or "").strip().lower()
+    passend = [e for e in log if _norm_firma(e.get("Firma")) == nf]
+    if np_:
+        genau = [e for e in passend if (e.get("Position") or "").strip().lower() == np_]
+        passend = genau or passend
+    for e in passend:
+        if (e.get("Score") or "").strip():
+            return e["Score"].strip()
+    return score_fuer(firma, link)
+
+
 def kalibrierung() -> dict:
     """Score-Bereich → Bewerbungen, Rückmeldungen, Interviews, Quote."""
     initialisiere_aus_tracker()
@@ -148,7 +169,8 @@ def kalibrierung() -> dict:
     for r in eintraege:
         if not (r.get("Beworben am") or r.get("Status") == "beworben"):
             continue
-        g = gruppen[_eimer(score_fuer(r["Firma"], r.get("Link", "")))]
+        g = gruppen[_eimer(_verlaufs_score(log, r["Firma"], r.get("Position", ""),
+                                          r.get("Link", "")))]
         g["bewerbungen"] += 1
         schluessel = (r["Firma"].lower(), r["Position"].lower())
         rueck = (r["Status"] in RUECKMELDUNG or bool(r.get("Ergebnis"))

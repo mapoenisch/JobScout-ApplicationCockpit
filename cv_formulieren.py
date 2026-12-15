@@ -254,8 +254,9 @@ def importieren(daten: dict) -> dict:
 def stelle_laden(daten: dict) -> dict:
     """Stellenanzeige aus URL oder Datei in das Textfeld holen."""
     url = (daten.get("url") or "").strip()
+    befund = None
     if url:
-        text = analyse._text_von_url(url)
+        text, befund = analyse._text_und_befund_von_url(url)
         if len(text) < 200:
             raise ValueError("Die Seite ließ sich nicht auslesen. Bitte den Anzeigentext einfügen.")
     else:
@@ -273,6 +274,10 @@ def stelle_laden(daten: dict) -> dict:
     def anwenden(e):
         e["stelle"]["text"] = text[:analyse.MAX_STELLEN_TEXT]
         e["stelle"]["url"] = url
+        if befund:
+            e["stelle"]["posting_guard"] = befund
+        else:
+            e["stelle"].pop("posting_guard", None)
     return {"ok": True, "entwurf": _aendere(daten.get("id"), anwenden)}
 
 

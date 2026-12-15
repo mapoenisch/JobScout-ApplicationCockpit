@@ -117,6 +117,30 @@ class InterviewCoachTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ic.baue_prompt("SoftwareOne", "", "gibtsnicht")
 
+    def test_rolle_bleibt_bei_mehreren_bewerbungen_pro_firma_eindeutig(self):
+        self.tracker.write_text(
+            "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+            "Acme GmbH;Sales Manager;https://x/1;beworben;;;;\n"
+            "Acme GmbH;Engineer;https://x/2;interview;;;;\n", encoding="utf-8-sig")
+        self.faelle.write_text(json.dumps([
+            {"id": "f1", "firma": "Acme GmbH", "titel": "Sales Manager",
+             "text": "SALES-JD mit vielen Vertriebsaufgaben"},
+            {"id": "f2", "firma": "Acme GmbH", "titel": "Engineer",
+             "text": "ENGINEER-JD mit technischen Aufgaben"},
+        ]), encoding="utf-8")
+        d = ic.kontext_daten("Acme GmbH", "Engineer")
+        self.assertEqual(d["position"], "Engineer")
+        self.assertEqual(d["fall"]["id"], "f2")
+        self.assertEqual(d["tracker"]["Link"], "https://x/2")
+        paare = [(x["firma"], x["position"]) for x in ic._firmen()]
+        self.assertIn(("Acme GmbH", "Engineer"), paare)
+        self.assertIn(("Acme GmbH", "Sales Manager"), paare)
+        u = ic.uebersicht("Acme GmbH", "Engineer")
+        self.assertEqual(u["aktiv_position"], "Engineer")
+        p = ic.baue_prompt("Acme GmbH", "Engineer", "decode")
+        self.assertIn("ENGINEER-JD", p)
+        self.assertNotIn("SALES-JD", p)
+
 
 if __name__ == "__main__":
     unittest.main()

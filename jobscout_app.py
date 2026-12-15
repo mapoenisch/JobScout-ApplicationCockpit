@@ -449,6 +449,8 @@ def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
     erlaubt |= {p.resolve() for p in cv_editor.UNTERLAGEN_DIR.rglob("*")
                 if p.is_file()}
     erlaubt |= {BEWERBUNGEN_DIR.resolve(), cv_editor.UNTERLAGEN_DIR.resolve()}
+    # Interview-Workspace: genau die Zustandsdatei, die der Tab anbietet
+    erlaubt |= {(BASIS / "interview" / "coaching_state.md").resolve()}
     erlaubt |= {(BASIS / n).resolve() for n in
                 ("Lebenslauf_Master.docx", "CV_Marc_Pönisch.pdf",
                  "jobs_report.html", "skill_report.html",
@@ -887,8 +889,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/analyse":
                 return self._json(analyse.uebersicht())
             if url.path == "/api/interview":
+                q = parse_qs(url.query)
                 return self._json(interview_coach.uebersicht(
-                    parse_qs(url.query).get("firma", [""])[0]))
+                    q.get("firma", [""])[0], q.get("position", [""])[0]))
             if url.path == "/api/analyse/fall":
                 return self._json(analyse.fall_lesen(
                     parse_qs(url.query).get("id", [""])[0]))

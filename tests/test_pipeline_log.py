@@ -69,6 +69,23 @@ class PipelineLogTest(unittest.TestCase):
         self.assertEqual(mittel["rueckmeldungen"], 1)
         self.assertEqual(mittel["quote"], 100)
 
+    def test_verlaufs_score_geht_vor_aktueller_ranking(self):
+        pipeline_log.log_uebergang("Alpha GmbH", "SDR", "neu", "beworben", score="77")
+        self.assertEqual(pipeline_log._verlaufs_score(
+            pipeline_log.lade_log(), "Alpha GmbH", "SDR"), "77")
+        # Stelle verschwindet aus dem Ranking – der geloggte Score bleibt
+        self.jobs.write_text(
+            "Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n",
+            encoding="utf-8-sig")
+        self.assertEqual(pipeline_log._verlaufs_score(
+            pipeline_log.lade_log(), "Alpha GmbH", "SDR"), "77")
+        hoch = next(b for b in pipeline_log.kalibrierung()["bereiche"]
+                    if b["bereich"] == "70–100")
+        self.assertEqual(hoch["bewerbungen"], 1)
+
+    def test_verlaufs_score_fallback_ranking(self):
+        self.assertEqual(pipeline_log._verlaufs_score([], "Beta AG", "AE"), "41")
+
 
 if __name__ == "__main__":
     unittest.main()

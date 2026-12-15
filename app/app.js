@@ -42,7 +42,7 @@ const state = {
   pipelineFilter: "alle", pipelineAnsicht: null, pipelineMarkiert: null,
   limit: 60, taskPollTimers: {}, routeSeq: 0,
   dialogSeq: 0, claudeDialogLauf: null,
-  ivFirma: "", ivDatum: "", ivPartner: "", ivLaeuft: null, ivDaten: null,
+  ivFirma: "", ivPosition: "", ivDatum: "", ivPartner: "", ivLaeuft: null, ivDaten: null,
   tasks: { scout: { status: "bereit", log: "" }, radar: { status: "bereit", log: "" } },
   followupTage: 12, ladeFehler: [],
 };
@@ -1471,17 +1471,21 @@ async function renderInterview() {
   setHeader("Interview-Workspace", "Vorbereitung, Übung und Nachbereitung pro Firma – auf Basis deiner analysierten Stellen",
     `<a class="btn" href="#pipeline">${ICON.plus}Zur Pipeline</a>`);
   const firma = state.ivFirma || "";
+  const position = state.ivPosition || "";
   const seq = state.ivSeq = (state.ivSeq || 0) + 1;
-  const d = await sicher(() => api(`/api/interview${firma ? `?firma=${encodeURIComponent(firma)}` : ""}`));
+  const d = await sicher(() => api(`/api/interview${firma ? `?firma=${encodeURIComponent(firma)}&position=${encodeURIComponent(position)}` : ""}`));
   if (!d || seq !== state.ivSeq || !(location.hash || "").startsWith("#interview")) return;
   state.ivDaten = d;
   const aktiv = d.aktiv || "";
+  const aktivPosition = d.aktiv_position || "";
   state.ivFirma = aktiv;
+  state.ivPosition = aktivPosition;
   const firmen = d.firmen || [];
-  const info = firmen.find((x) => x.firma === aktiv) || {};
+  const info = firmen.find((x) => x.firma === aktiv && (x.position || "") === aktivPosition)
+    || firmen.find((x) => x.firma === aktiv) || {};
   const optionen = firmen.slice();
-  if (aktiv && !optionen.some((x) => x.firma === aktiv)) {
-    optionen.unshift({ firma: aktiv, position: "", status: "", link: "", quelle: "manuell" });
+  if (aktiv && !optionen.some((x) => x.firma === aktiv && (x.position || "") === aktivPosition)) {
+    optionen.unshift({ firma: aktiv, position: aktivPosition, status: "", link: "", quelle: "manuell" });
   }
   const lauf = (d.laeufe || {})[ivNorm(aktiv)] || { schritte: {} };
   const schritteLauf = lauf.schritte || {};
@@ -1494,7 +1498,11 @@ async function renderInterview() {
           <div class="card-head"><h2>Firma &amp; Stelle</h2></div>
           <label class="feld voll">Aus Tracker oder Analyse
             <select id="iv-firma">
-              ${optionen.map((x) => `<option value="${esc(x.firma)}" ${x.firma === aktiv ? "selected" : ""}>${esc(x.firma)}${x.position ? ` – ${esc(x.position)}` : ""}${x.status ? ` (${esc(x.status)})` : ""}</option>`).join("")}
+              ${optionen.map((x) => {
+                const wert = JSON.stringify([x.firma, x.position || ""]);
+                const gewaehlt = x.firma === aktiv && (x.position || "") === aktivPosition;
+                return `<option value="${esc(wert)}" ${gewaehlt ? "selected" : ""}>${esc(x.firma)}${x.position ? ` – ${esc(x.position)}` : ""}${x.status ? ` (${esc(x.status)})` : ""}</option>`;
+              }).join("")}
               ${optionen.length ? "" : '<option value="">– keine Firma vorhanden –</option>'}
             </select></label>
           <div class="iv-frei">
@@ -1553,11 +1561,22 @@ async function renderInterview() {
       </div>
     </div>`;
   const neu = () => { if ((location.hash || "").startsWith("#interview")) renderInterview(); };
-  $("#iv-firma").addEventListener("change", (e) => { state.ivFirma = e.target.value; neu(); });
+  $("#iv-firma").addEventListener("change", (e) => {
+    try {
+      const [firma, position] = JSON.parse(e.target.value);
+      state.ivFirma = firma;
+      state.ivPosition = position || "";
+    } catch {
+      state.ivFirma = e.target.value;
+      state.ivPosition = "";
+    }
+    neu();
+  });
   $("#iv-firma-uebernehmen").addEventListener("click", () => {
     const wert = $("#iv-firma-frei").value.trim();
     if (!wert) return toast("Bitte eine Firma eingeben", true);
     state.ivFirma = wert;
+    state.ivPosition = "";
     neu();
   });
   $("#iv-datum").addEventListener("input", (e) => { state.ivDatum = e.target.value; });

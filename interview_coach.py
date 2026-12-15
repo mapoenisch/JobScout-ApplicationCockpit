@@ -324,18 +324,30 @@ def _faelle() -> list[dict]:
     return roh if isinstance(roh, list) else []
 
 
-def _passender_fall(firma: str, faelle: list[dict]) -> dict | None:
+def _passender_fall(firma: str, position: str = "",
+                    faelle: list[dict] | None = None) -> dict | None:
+    """Passende Analyse – erst exakt nach Firma+Position, dann nach Firma."""
+    faelle = _faelle() if faelle is None else faelle
     ziel = _norm_firma(firma)
     if not ziel:
         return None
-    for f in faelle:
-        if _norm_firma(f.get("firma") or "") == ziel:
-            return f
-    for f in faelle:
-        n = _norm_firma(f.get("firma") or "")
-        if n and (ziel in n or n in ziel):
-            return f
-    return None
+    kandidaten = [f for f in faelle if _norm_firma(f.get("firma") or "") == ziel]
+    if not kandidaten:
+        kandidaten = [f for f in faelle if _norm_firma(f.get("firma") or "")
+                      and (ziel in _norm_firma(f.get("firma") or "")
+                           or _norm_firma(f.get("firma") or "") in ziel)]
+    if not kandidaten:
+        return None
+    if position:
+        pz = _norm_firma(position)
+        for f in kandidaten:
+            if _norm_firma(f.get("titel") or "") == pz:
+                return f
+        for f in kandidaten:
+            n = _norm_firma(f.get("titel") or "")
+            if n and pz and (pz in n or n in pz):
+                return f
+    return kandidaten[0]
 
 
 def _kurzanalyse(a: dict) -> dict:
@@ -357,9 +369,17 @@ def _kurzanalyse(a: dict) -> dict:
 
 
 def kontext_daten(firma: str, position: str = "") -> dict:
-    tracker = next((r for r in _lade_tracker()
-                    if _norm_firma(r.get("Firma")) == _norm_firma(firma)), None)
-    fall = _passender_fall(firma, _faelle())
+    zeilen = [r for r in _lade_tracker()
+              if _norm_firma(r.get("Firma")) == _norm_firma(firma)]
+    tracker = None
+    if zeilen:
+        if position:
+            tracker = next((r for r in zeilen
+                            if _norm_firma(r.get("Position")) == _norm_firma(position)),
+                           zeilen[0])
+        else:
+            tracker = zeilen[0]
+    fall = _passender_fall(firma, position)
     p = cv.lade_profil()
     lv = cv.lade_lebenslauf()
     return {
@@ -568,6 +588,7 @@ def erledigt(daten: dict) -> dict:
 # ============================================================
 
 def _firmen() -> list[dict]:
+    faelle = _faelle()
     out, seen = [], set()
     for r in _lade_tracker():
         key = (_norm_firma(r["Firma"]), _norm_firma(r.get("Position")))
@@ -577,28 +598,35 @@ def _firmen() -> list[dict]:
         out.append({"firma": r["Firma"], "position": r.get("Position", ""),
                     "status": r.get("Status", ""), "link": r.get("Link", ""),
                     "quelle": "tracker"})
-    for f in _faelle():
+    for f in faelle:
         n = _norm_firma(f.get("firma") or "")
-        if not n or any(x["firma"] and _norm_firma(x["firma"]) == n for x in out):
+        p = _norm_firma(f.get("titel") or "")
+        if not n or any(_norm_firma(x["firma"]) == n
+                        and (not p or _norm_firma(x["position"]) == p)
+                        for x in out):
             continue
         out.append({"firma": f.get("firma", ""), "position": f.get("titel", ""),
-                    "status": "analyse", "link": "",
-                    "quelle": "analyse"})
+                    "status": "analyse", "link": "", "quelle": "analyse"})
+    for x in out:   # Analyse-ID mitgeben, damit die Auswahl eindeutig bleibt
+        f = _passender_fall(x["firma"], x["position"], faelle)
+        x["fall_id"] = f.get("id", "") if f else ""
     rang = {"interview": 0, "angebot": 0, "follow-up": 1, "beworben": 2,
             "vorbereitet": 3, "analyse": 3, "absage": 9}
     return sorted([x for x in out if x["firma"]],
-                  key=lambda x: (rang.get(x["status"], 5), x["firma"].lower()))
+                  key=lambda x: (rang.get(x["status"], 5), x["firma"].lower(),
+                                 x["position"].lower()))
 
 
-def uebersicht(firma: str = "") -> dict:
+def uebersicht(firma: str = "", position: str = "") -> dict:
     _ensure_zustand()
     firmen = _firmen()
     if not firma and firmen:
         firma = firmen[0]["firma"]
+        position = position or firmen[0]["position"]
     return {"schritte": SCHRITTE, "phasen": PHASEN, "firmen": firmen,
             "laeufe": lade_laeufe(),
             "zustand": zustand_uebersicht(firma) if firma else {},
-            "aktiv": firma}
+            "aktiv": firma, "aktiv_position": position}
 
 
 def sync_ins_profil(daten: dict) -> dict:
