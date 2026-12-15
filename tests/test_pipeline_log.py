@@ -102,6 +102,36 @@ class PipelineLogTest(unittest.TestCase):
         pipeline_log.log_uebergang("Acme GmbH", "Engineer", "beworben", "interview")
         self.assertEqual(pipeline_log.lade_log()[0]["Score"], "82")
 
+    def test_norm_link_behaelt_identitaets_query(self):
+        a = pipeline_log._norm_link("https://x/job?id=1&utm_source=newsletter")
+        c = pipeline_log._norm_link("https://x/job?utm_campaign=foo&id=1")
+        b = pipeline_log._norm_link("https://x/job?id=2")
+        self.assertEqual(a, c)
+        self.assertNotEqual(a, b)
+
+    def test_score_fuer_unterscheidet_query_parameter(self):
+        self.jobs.write_text(
+            "Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n"
+            "NEU;82;Sales Manager;Acme;Leipzig;nein;;;https://x/job?id=1;BA\n"
+            "NEU;41;Engineer;Acme;Leipzig;nein;;;https://x/job?id=2;BA\n",
+            encoding="utf-8-sig")
+        self.assertEqual(pipeline_log.score_fuer("Acme", "https://x/job?id=2"), "41")
+        self.assertEqual(pipeline_log.score_fuer("Acme", "https://x/job?id=1"), "82")
+
+    def test_verlaufs_score_leiht_nicht_von_anderer_position(self):
+        pipeline_log.log_uebergang("Acme GmbH", "Sales Manager", "beworben",
+                                   "interview", score="82")
+        self.jobs.write_text(
+            "Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n"
+            "NEU;41;Engineer;Acme GmbH;Leipzig;nein;;;https://x/engineer;BA\n",
+            encoding="utf-8-sig")
+        log = pipeline_log.lade_log()
+        self.assertEqual(pipeline_log._verlaufs_score(
+            log, "Acme GmbH", "Engineer", "https://x/engineer"), "41")
+        # exakte Position liest weiterhin den Verlaufs-Score
+        self.assertEqual(pipeline_log._verlaufs_score(
+            log, "Acme GmbH", "Sales Manager", "https://x/engineer"), "82")
+
     def test_verlaufs_score_fallback_ranking(self):
         self.assertEqual(pipeline_log._verlaufs_score([], "Beta AG", "AE"), "41")
 

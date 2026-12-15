@@ -38,11 +38,32 @@ def _norm_firma(name: str) -> str:
     return re.sub(r"[^a-z0-9äöüß]", "", (name or "").lower())
 
 
+# Query-Parameter, die eine Stelle NICHT identifizieren (Kampagnen/Tracking).
+_TRACKING_PARAM = re.compile(
+    r"^(?:utm_.+|ref|referrer|referer|source|src|gh_src|lever-source|"
+    r"lever-origin|origin|campaign|trk|tracking|fbclid|gclid|mc_cid|mc_eid)$",
+    re.I)
+
+
 def _norm_link(link: str) -> str:
+    """Link vereinheitlichen, ohne Stellen zu verwechseln.
+
+    Identitätsstiftende Query-Parameter (z. B. ``?id=1``) bleiben erhalten –
+    nur bekannte Tracking-Parameter fallen weg. Sonst würden
+    ``/job?id=1`` und ``/job?id=2`` denselben Score bekommen.
+    """
     link = (link or "").strip().lower()
     link = re.sub(r"^https?://", "", link)
-    link = re.sub(r"[?#].*$", "", link)
-    return link.rstrip("/")
+    pfad, _, fragment = link.partition("#")
+    pfad, _, query = pfad.partition("?")
+    teile = [t for t in query.split("&")
+             if t and not _TRACKING_PARAM.match(t.split("=", 1)[0])]
+    ziel = pfad.rstrip("/")
+    if teile:
+        ziel += "?" + "&".join(sorted(teile))
+    if fragment:
+        ziel += "#" + fragment
+    return ziel
 
 
 def _lies(pfad: Path, felder: list[str]) -> list[dict]:
@@ -153,8 +174,10 @@ def _verlaufs_score(log: list[dict], firma: str, position: str = "",
     np_ = (position or "").strip().lower()
     passend = [e for e in log if _norm_firma(e.get("Firma")) == nf]
     if np_:
-        genau = [e for e in passend if (e.get("Position") or "").strip().lower() == np_]
-        passend = genau or passend
+        # Nur exakt dieselbe Stelle: sonst würde der Score einer anderen
+        # Bewerbung beim selben Arbeitgeber „geborgt“.
+        passend = [e for e in passend
+                   if (e.get("Position") or "").strip().lower() == np_]
     for e in passend:
         if (e.get("Score") or "").strip():
             return e["Score"].strip()
