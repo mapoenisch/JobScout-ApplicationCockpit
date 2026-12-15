@@ -744,7 +744,10 @@ def _zoom_aus(html: str) -> float:
 
 def _seiten(pdf: Path) -> int:
     pdf = Path(pdf).resolve()
-    if not pdf.is_relative_to(BASIS.resolve()) or not pdf.is_file():
+    # Interne Renderings landen teils in temporären Ordnern (Vorschau, Mappe).
+    erlaubt = (pdf.is_relative_to(BASIS.resolve())
+               or pdf.is_relative_to(Path(tempfile.gettempdir()).resolve()))
+    if not erlaubt or not pdf.is_file():
         raise ValueError("PDF nicht gefunden")
     return max(1, len(re.findall(rb"/Type\s*/Page[^s]", pdf.read_bytes())))
 

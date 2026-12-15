@@ -1586,11 +1586,16 @@ async function renderInterview() {
     pfad: "interview/coaching_state.md" }).catch((e) => toast(e.message, true)));
   $("#iv-sync").addEventListener("click", async () => {
     try {
-      clearTimeout(CV.saveTimer?.profil);   // kein veralteter Debounce-Save danach
+      // Eine offene Profiländerung zuerst sichern – nicht verwerfen, sonst
+      // überschreibt der Sync den lokal editierten Stand mit dem alten von der Platte.
+      if (typeof CV !== "undefined" && CV.saveTimer?.profil) {
+        clearTimeout(CV.saveTimer.profil);
+        delete CV.saveTimer.profil;
+        await api("/api/profil", CV.profil);
+      }
       const r = await api("/api/interview/profil", { firma: aktiv });
-      // Nur in einen vollständig geladenen Cache schreiben: sonst hielte
-      // ladeCv() den Cache für fertig, obwohl CV.cv noch fehlt.
-      if (r.profil && CV.cv) CV.profil = r.profil;
+      // CV ist optional: lebenslauf.js lädt erst bei Profil-/Editor-Ansicht.
+      if (typeof CV !== "undefined" && r.profil && CV.cv) CV.profil = r.profil;
       toast(`Ins Profil übernommen: ${(r.geschrieben || []).join(", ")}`);
     } catch (e) {
       toast(e.message || "Übernehmen fehlgeschlagen", true);

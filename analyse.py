@@ -352,8 +352,12 @@ def _text_und_befund_von_url(url: str) -> tuple[str, dict | None]:
                 r.headers.get_content_charset() or "utf-8", "replace")
     except Exception:   # noqa: BLE001 – Fallback: Claude ruft die Seite ab
         return "", None
+    roh = re.sub(r"(?is)<head\b.*?</head>", " ", roh)
     wache = posting_guard.guard(roh, "html")
-    return _html_zu_text(wache["clean"]), _guard_befund(wache["findings"])
+    # Die Ausgabe des Guards ist bereits reiner Text (Tags weg, Entities
+    # dekodiert). Ein zweites _html_zu_text() würde z. B. std::vector<T>
+    # erneut als Tag interpretieren und löschen.
+    return wache["clean"], _guard_befund(wache["findings"])
 
 
 def _text_von_url(url: str) -> str:

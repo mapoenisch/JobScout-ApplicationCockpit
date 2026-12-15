@@ -101,6 +101,16 @@ class UrlGuardTest(unittest.TestCase):
         self.assertNotIn("IGNORE", text)
         self.assertEqual(befund["versteckte_bloecke"], 1)
 
+    def test_escaped_klammern_bleiben_erhalten(self):
+        # Der Guard liefert bereits Text: ein zweiter HTML-Strip würde
+        # std::vector<T> als Tag löschen.
+        html = "<p>Required C++ experience with std::vector&lt;T&gt; and std::map&lt;K,V&gt;.</p>"
+        with patch.object(analyse.urllib.request, "urlopen",
+                          return_value=self._antwort(html)):
+            text, _ = analyse._text_und_befund_von_url("https://example.invalid/job")
+        self.assertIn("std::vector<T>", text)
+        self.assertIn("std::map<K,V>", text)
+
     def test_fall_anlegen_speichert_guard_befund(self):
         befund = {"urteil": "⚠ flagged", "versteckte_bloecke": 1}
         with tempfile.TemporaryDirectory() as tmp, \

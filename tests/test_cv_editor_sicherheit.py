@@ -24,12 +24,15 @@ class CvEditorSicherheitTest(unittest.TestCase):
             self.assertTrue(ziel.is_relative_to(basis))
             self.assertEqual(ziel.parent, basis)
 
-    def test_seiten_lehnt_pfade_ausserhalb_des_projekts_ab(self):
+    def test_seiten_lehnt_pfade_ausserhalb_von_projekt_und_temp_ab(self):
+        with self.assertRaises(ValueError):
+            cv._seiten(Path("/etc/hosts"))
+
+    def test_seiten_erlaubt_temporaere_pdfs(self):
         with tempfile.TemporaryDirectory() as tmp:
             pdf = Path(tmp) / "x.pdf"
-            pdf.write_bytes(b"%PDF-1.4 /Type /Page")
-            with self.assertRaises(ValueError):
-                cv._seiten(pdf)
+            pdf.write_bytes(b"%PDF-1.4 /Type /Page /Type /Page /Type /Pages")
+            self.assertEqual(cv._seiten(pdf), 2)
 
     def test_drucke_lehnt_unsicheren_namen_ab(self):
         with self.assertRaises(ValueError):
