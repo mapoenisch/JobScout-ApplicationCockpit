@@ -184,15 +184,43 @@ def _verlaufs_score(log: list[dict], firma: str, position: str = "",
     return score_fuer(firma, link)
 
 
+def _app_schluessel(firma: str, position: str) -> tuple[str, str]:
+    return (_norm_firma(firma), (position or "").strip().lower())
+
+
+def _wirksame_eintraege(log: list[dict]) -> dict[tuple[str, str], list[dict]]:
+    """Verlauf je Bewerbung, ohne direkte Rückgängig-Paare.
+
+    Die Datei bleibt append-only (Audit). Für Auswertungen wird ein Paar
+    X→Y direkt gefolgt von Y→X als Rücknahme gewertet: beide Einträge fallen
+    aus der Wirkungskette, damit ein versehentlich gesetzter Interview-Status
+    die Quote nicht dauerhaft aufbläht.
+    """
+    pro_app: dict[tuple[str, str], list[dict]] = {}
+    for e in log:
+        kette = pro_app.setdefault(
+            _app_schluessel(e.get("Firma"), e.get("Position")), [])
+        if kette:
+            letzter = kette[-1]
+            if ((e.get("Neu") or "").strip() == (letzter.get("Alt") or "").strip()
+                    and (e.get("Alt") or "").strip() == (letzter.get("Neu") or "").strip()):
+                kette.pop()
+                continue
+        kette.append(e)
+    return pro_app
+
+
 def kalibrierung() -> dict:
     """Score-Bereich → Bewerbungen, Rückmeldungen, Interviews, Quote."""
     initialisiere_aus_tracker()
     eintraege = lade_tracker()
     log = lade_log()
-    rueck_log = {(e["Firma"].lower(), e["Position"].lower())
-                 for e in log if e["Neu"] in RUECKMELDUNG}
-    interview_log = {(e["Firma"].lower(), e["Position"].lower())
-                     for e in log if e["Neu"] in ("interview", "angebot")}
+    wirksam = _wirksame_eintraege(log)
+    rueck_log = {k for k, kette in wirksam.items()
+                 if any((e.get("Neu") or "") in RUECKMELDUNG for e in kette)}
+    interview_log = {k for k, kette in wirksam.items()
+                     if any((e.get("Neu") or "") in ("interview", "angebot")
+                            for e in kette)}
     gruppen = {k: {"bereich": k, "bewerbungen": 0, "rueckmeldungen": 0,
                    "interviews": 0} for k in EIMER}
     for r in eintraege:
@@ -201,7 +229,7 @@ def kalibrierung() -> dict:
         g = gruppen[_eimer(_verlaufs_score(log, r["Firma"], r.get("Position", ""),
                                           r.get("Link", "")))]
         g["bewerbungen"] += 1
-        schluessel = (r["Firma"].lower(), r["Position"].lower())
+        schluessel = _app_schluessel(r["Firma"], r["Position"])
         rueck = (r["Status"] in RUECKMELDUNG or bool(r.get("Ergebnis"))
                  or schluessel in rueck_log)
         interview = r["Status"] in ("interview", "angebot") or schluessel in interview_log

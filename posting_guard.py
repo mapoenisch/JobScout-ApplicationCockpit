@@ -219,7 +219,9 @@ def parse_style_declarations(style: str) -> dict:
             depth += 1
         elif ch == ")":
             depth = max(0, depth - 1)
-        if (ch not in (";", None)) or depth > 0:
+        if ch is None:
+            pass    # EOF: letzte Deklaration unten abschließen, auch bei offener Klammer
+        elif ch != ";" or depth > 0:
             buf += ch
             i += 1
             continue

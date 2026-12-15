@@ -66,6 +66,13 @@ class PostingGuardTest(unittest.TestCase):
         r = guard(html, "html")
         self.assertEqual(r["findings"]["hidden_urls"], ["https://boese.example/x"])
 
+    def test_fehlende_klammer_im_style_kippt_nicht(self):
+        # Browser-invalides CSS: offene Klammer bis zum Ende
+        html = '<p style="background:url(">Sales manager</p><p>Bewirb dich</p>'
+        r = guard(html, "html")
+        self.assertIn("Sales manager", r["clean"])
+        self.assertIn("Bewirb dich", r["clean"])
+
     def test_kurzbericht(self):
         r = guard("<p>Hallo</p>", "html")
         self.assertIn("clean", kurzbericht(r["findings"]))
