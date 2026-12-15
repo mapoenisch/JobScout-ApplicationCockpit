@@ -393,7 +393,9 @@ def _md_zu_html(text: str) -> str:
         z = re.sub(r"`([^`]+)`", r"<code>\1</code>", z)
         z = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", z)
         z = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", z)
-        return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", z)
+        # Zeichenklassen ohne Überschneidung mit den Trennern halten das
+        # Matching linear (sonst ReDoS bei vielen „[“ ohne „]“).
+        return re.sub(r"\[([^\[\]]+)\]\(([^()]+)\)", r"\1", z)
 
     aus, liste, absatz, code = [], None, [], False
 
@@ -415,8 +417,8 @@ def _md_zu_html(text: str) -> str:
         if code:
             aus.append(_html.escape(zeile))
             continue
-        h = re.match(r"^(#{1,6})\s+(.*)$", zeile)
-        li = re.match(r"^\s*([-*+]|\d+[.)])\s+(.*)$", zeile)
+        h = re.match(r"^(#{1,6})[ \t]+(.*)$", zeile)
+        li = re.match(r"([-*+]|\d+[.)])[ \t]+(.*)$", zeile.lstrip())
         if h:
             schliesse()
             aus.append(f"<h{len(h[1])}>{inline(h[2])}</h{len(h[1])}>")
@@ -678,7 +680,9 @@ def exportiere_pdf(daten: dict) -> dict:
     name = f"{_dateiname(daten.get('name') or '')}_Lebenslauf"   # Vorname_Nachname_Lebenslauf
     if zusatz:
         name += f"_{zusatz}"
-    ziel = BEWERBUNGEN_DIR / f"{name}.pdf"
+    ziel = (BEWERBUNGEN_DIR / f"{name}.pdf").resolve()
+    if not ziel.is_relative_to(BEWERBUNGEN_DIR.resolve()):
+        raise ValueError("Ungültiger Dateiname")
     seiten, zoom = _drucke_cv(chrome, html, ziel, bool(daten.get("eine_seite")))
     return {"ok": True, "pfad": str(ziel.relative_to(BASIS)), "seiten": seiten,
             "zoom": zoom, "datum": date.today().isoformat()}
@@ -739,6 +743,9 @@ def _zoom_aus(html: str) -> float:
 
 
 def _seiten(pdf: Path) -> int:
+    pdf = Path(pdf).resolve()
+    if not pdf.is_relative_to(BASIS.resolve()) or not pdf.is_file():
+        raise ValueError("PDF nicht gefunden")
     return max(1, len(re.findall(rb"/Type\s*/Page[^s]", pdf.read_bytes())))
 
 
@@ -747,6 +754,10 @@ def _ist_chrome_sandbox_fehler(stderr: bytes) -> bool:
 
 
 def _drucke(chrome: str, html: str, ziel: Path):
+    ziel = Path(ziel)
+    # Nur PDF-Namen ohne Steuer-/Sonderzeichen an Chrome weiterreichen.
+    if ziel.suffix.lower() != ".pdf" or not re.fullmatch(r"[\w.\- ()]+", ziel.name):
+        raise ValueError("Ungültiger Zielpfad")
     with tempfile.TemporaryDirectory() as tmp:
         quelle = Path(tmp) / "cv.html"
         quelle.write_text(html, encoding="utf-8")
@@ -773,10 +784,15 @@ def _drucke(chrome: str, html: str, ziel: Path):
 
 def _sicherer_name(name: str, endung: str, ordner: Path = ZERT_DIR) -> str:
     stamm = _dateiname(Path(name).stem) or "Dokument"
-    ziel = ordner / f"{stamm}{endung}"
+    basis = ordner.resolve()
+    ziel = (basis / f"{stamm}{endung}").resolve()
+    if not ziel.is_relative_to(basis):
+        raise ValueError("Ungültiger Dateiname")
     n = 2
     while ziel.exists():
-        ziel = ordner / f"{stamm}_{n}{endung}"
+        ziel = (basis / f"{stamm}_{n}{endung}").resolve()
+        if not ziel.is_relative_to(basis):
+            raise ValueError("Ungültiger Dateiname")
         n += 1
     return ziel.name
 

@@ -303,6 +303,9 @@ def oeffne_claude_im_terminal(prompt: str, kennung: str) -> dict:
     """Schreibt den Prompt in eine Datei und startet Claude Code damit in
     einem neuen Terminal-Fenster (wie die run_*-Skripte)."""
     LAUFZEIT_DIR.mkdir(exist_ok=True)
+    # Kennung ist Teil des Dateinamens: auf harmlose Zeichen begrenzen.
+    kennung = (re.sub(r"[^A-Za-z0-9_-]+", "_", kennung or "").strip("_")[:40]
+               or "prompt")
     datei = LAUFZEIT_DIR / f"prompt_{kennung}_{int(time.time())}.txt"
     datei.write_text(prompt, encoding="utf-8")
     shell = (f"cd {_shell_quote(str(BASIS))} && "
@@ -445,18 +448,25 @@ def tracker_aktion(daten: dict) -> dict:
 
 def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
     ziel = (BASIS / rel).resolve()
-    erlaubt = {p.resolve() for p in _alle_dokumente()}
-    erlaubt |= {p.resolve() for p in BASIS.glob("kurs_empfehlungen_*.md")}
-    erlaubt |= {p.resolve() for p in cv_editor.UNTERLAGEN_DIR.rglob("*")
+    if not ziel.is_relative_to(BASIS.resolve()):
+        raise ValueError("Datei nicht freigegeben")
+    erlaubt = {p.resolve(): p.resolve() for p in _alle_dokumente()}
+    erlaubt |= {p.resolve(): p.resolve() for p in BASIS.glob("kurs_empfehlungen_*.md")}
+    erlaubt |= {p.resolve(): p.resolve() for p in cv_editor.UNTERLAGEN_DIR.rglob("*")
                 if p.is_file()}
-    erlaubt |= {BEWERBUNGEN_DIR.resolve(), cv_editor.UNTERLAGEN_DIR.resolve()}
-    # Interview-Workspace: genau die Zustandsdatei, die der Tab anbietet
-    erlaubt |= {(BASIS / "interview" / "coaching_state.md").resolve()}
-    erlaubt |= {(BASIS / n).resolve() for n in
+    erlaubt |= {BEWERBUNGEN_DIR.resolve(): BEWERBUNGEN_DIR.resolve(),
+                cv_editor.UNTERLAGEN_DIR.resolve(): cv_editor.UNTERLAGEN_DIR.resolve()}
+    erlaubt |= {(BASIS / n).resolve(): (BASIS / n).resolve() for n in
                 ("Lebenslauf_Master.docx", "CV_Marc_Pönisch.pdf",
                  "jobs_report.html", "skill_report.html",
                  "bewerbungen_tracker.csv", "jobs_ranked.csv")}
-    if ziel not in erlaubt or not ziel.exists():
+    # Interview-Workspace: genau die Zustandsdatei, die der Tab anbietet
+    erlaubt |= {(BASIS / "interview" / "coaching_state.md").resolve():
+                (BASIS / "interview" / "coaching_state.md").resolve()}
+    # Nur kanonische Pfade aus der Freigabeliste weiterreichen – nie die
+    # Anfrage selbst an einen Prozess.
+    ziel = erlaubt.get(ziel)
+    if ziel is None or not ziel.exists():
         raise ValueError("Datei nicht freigegeben")
     subprocess.run(["open", "-R", str(ziel)] if im_finder
                    else ["open", str(ziel)], check=True)
@@ -902,8 +912,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", typ)
                 self.send_header("Content-Length", str(len(body)))
+                # Dateiname für den Header auf harmlose Zeichen begrenzen –
+                # keine Steuerzeichen, kein Response-Splitting.
+                name = re.sub(r"[^\w.\- ]+", "_", Path(rel).name) or "datei"
                 self.send_header("Content-Disposition", "attachment; filename*=UTF-8''"
-                                 + quote(Path(rel).name))
+                                 + quote(name))
                 self.end_headers()
                 return self.wfile.write(body)
             if url.path.startswith("/datei/"):

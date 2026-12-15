@@ -108,6 +108,10 @@ class CvGatesTest(unittest.TestCase):
             f.claim_freigeben({"index": 0, "aussage": "gibt es nicht"})
         self.assertEqual(len(f._lade_gesperrte()), 1)
 
+    def test_lade_lehnt_pfad_ids_ab(self):
+        with self.assertRaises(ValueError):
+            f._lade("../../etc")
+
     def test_laden_zeigt_immer_die_aktuelle_sperrliste(self):
         eid = "abcdef0123"
         (self.d / eid).mkdir()

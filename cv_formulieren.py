@@ -111,8 +111,8 @@ def _ordner(eid: str) -> Path:
 
 
 def _lade(eid: str) -> dict:
-    pfad = _ordner(eid) / "entwurf.json"
-    if not pfad.exists():
+    pfad = (_ordner(eid) / "entwurf.json").resolve()
+    if not pfad.is_relative_to(ORDNER.resolve()) or not pfad.exists():
         raise ValueError("Entwurf nicht gefunden")
     e = json.loads(pfad.read_text(encoding="utf-8"))
     # Immer der aktuelle globale Stand: ein alter Entwurf darf keine

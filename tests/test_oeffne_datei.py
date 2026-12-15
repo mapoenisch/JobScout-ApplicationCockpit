@@ -21,6 +21,16 @@ class OeffneDateiTest(unittest.TestCase):
             self.assertTrue(r["ok"])
             run.assert_called_once()
 
+    def test_pfad_ausserhalb_des_projekts_wird_abgelehnt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            basis = Path(tmp)
+            (basis / "interview").mkdir()
+            with patch.object(app, "BASIS", basis), \
+                    patch.object(app.subprocess, "run") as run:
+                with self.assertRaises(ValueError):
+                    app.oeffne_datei("../../etc/hosts")
+            run.assert_not_called()
+
     def test_andere_interview_dateien_bleiben_gesperrt(self):
         with tempfile.TemporaryDirectory() as tmp:
             basis = Path(tmp)
