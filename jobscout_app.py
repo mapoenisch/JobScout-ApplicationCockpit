@@ -7,7 +7,7 @@ Bündelt alle bestehenden Bausteine an einem Ort:
     - Bewerbungs-Workflow (Claude Code) für ausgewählte Stellen starten
     - Bewerbungs-Pipeline (bewerbungen_tracker.csv) als Kanban pflegen
     - Unterlagen im Ordner "bewerbungen" öffnen
-    - Interview-Prep per Formular starten
+    - Interview-Workspace (Interview-Coach) pro Firma starten
     - Scraping-Lauf (job_scout.py) und Skill-Radar (skill_radar.py) anstoßen
 
 Start:  python3 jobscout_app.py      (oder Doppelklick auf run_cockpit.command)
@@ -40,6 +40,8 @@ from urllib.parse import parse_qs, quote, urlparse
 import analyse
 import cv_editor
 import cv_formulieren
+import interview_coach
+import pipeline_log
 import unterlagen
 
 # ============================================================
@@ -167,7 +169,8 @@ def tracker_api() -> dict:
         r["faellig"] = followup_faellig(r)
         r["dokumente"] = dokumente_fuer(r["Firma"])
     return {"eintraege": rows, "statuswerte": STATUSWERTE,
-            "followup_tage": followup_tage()}
+            "followup_tage": followup_tage(),
+            "kalibrierung": pipeline_log.kalibrierung()}
 
 
 def lade_jobs() -> list[dict]:
@@ -300,6 +303,9 @@ def oeffne_claude_im_terminal(prompt: str, kennung: str) -> dict:
     """Schreibt den Prompt in eine Datei und startet Claude Code damit in
     einem neuen Terminal-Fenster (wie die run_*-Skripte)."""
     LAUFZEIT_DIR.mkdir(exist_ok=True)
+    # Kennung ist Teil des Dateinamens: auf harmlose Zeichen begrenzen.
+    kennung = (re.sub(r"[^A-Za-z0-9_-]+", "_", kennung or "").strip("_")[:40]
+               or "prompt")
     datei = LAUFZEIT_DIR / f"prompt_{kennung}_{int(time.time())}.txt"
     datei.write_text(prompt, encoding="utf-8")
     shell = (f"cd {_shell_quote(str(BASIS))} && "
@@ -331,16 +337,6 @@ def prompt_bewerbung(stellen: list[dict]) -> str:
         "(Ausschreibung lesen, Homepage-Recherche, Lebenslauf + "
         "Anschreiben, Tracker-Eintrag):\n\n"
         "----- WORKFLOW -----\n" + basis + bewerbungs_zusatz())
-
-
-def prompt_interview(firma: str, position: str, datum: str, name: str) -> str:
-    vorlage = (BASIS / "prompt_interview_prep_template.txt").read_text(
-        encoding="utf-8")
-    return (vorlage.replace("__FIRMA__", firma)
-                   .replace("__POSITION__", position)
-                   .replace("__DATUM__", datum)
-                   .replace("__NAME__", name or "unbekannt")
-            + cv_editor.workflow_hinweis())
 
 
 WORKFLOWS = {
@@ -401,6 +397,8 @@ def tracker_aktion(daten: dict) -> dict:
             }
             rows.append(neu_eintrag)
             speichere_tracker(rows)
+            pipeline_log.log_uebergang(firma, neu_eintrag["Position"], "neu", status,
+                                       link=neu_eintrag.get("Link", ""))
             return {"ok": True, "eintrag": neu_eintrag,
                     "followup_tage": followup_tage()}
 
@@ -408,6 +406,7 @@ def tracker_aktion(daten: dict) -> dict:
         if not 0 <= idx < len(rows):
             raise ValueError("Eintrag nicht gefunden")
         r = rows[idx]
+        alt_status = r.get("Status", "")
         # IDs sind Zeilenpositionen: Nach einem Löschen kann dieselbe ID auf
         # einen anderen Eintrag zeigen. Wer "pruefen" mitschickt (z. B. das
         # Rückgängig im Toast), bekommt einen Fehler statt einer Fremdänderung.
@@ -441,21 +440,35 @@ def tracker_aktion(daten: dict) -> dict:
         else:
             raise ValueError("Unbekannte Aktion")
         speichere_tracker(rows)
+        if r.get("Status") != alt_status:
+            pipeline_log.log_uebergang(
+                r["Firma"], r["Position"], alt_status, r["Status"],
+                link=r.get("Link", ""),
+                quelle="rueckgaengig" if daten.get("rueckgaengig") else "cockpit")
     return {"ok": True, "eintrag": r, "followup_tage": followup_tage()}
 
 
 def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
     ziel = (BASIS / rel).resolve()
-    erlaubt = {p.resolve() for p in _alle_dokumente()}
-    erlaubt |= {p.resolve() for p in BASIS.glob("kurs_empfehlungen_*.md")}
-    erlaubt |= {p.resolve() for p in cv_editor.UNTERLAGEN_DIR.rglob("*")
+    if not ziel.is_relative_to(BASIS.resolve()):
+        raise ValueError("Datei nicht freigegeben")
+    erlaubt = {p.resolve(): p.resolve() for p in _alle_dokumente()}
+    erlaubt |= {p.resolve(): p.resolve() for p in BASIS.glob("kurs_empfehlungen_*.md")}
+    erlaubt |= {p.resolve(): p.resolve() for p in cv_editor.UNTERLAGEN_DIR.rglob("*")
                 if p.is_file()}
-    erlaubt |= {BEWERBUNGEN_DIR.resolve(), cv_editor.UNTERLAGEN_DIR.resolve()}
-    erlaubt |= {(BASIS / n).resolve() for n in
+    erlaubt |= {BEWERBUNGEN_DIR.resolve(): BEWERBUNGEN_DIR.resolve(),
+                cv_editor.UNTERLAGEN_DIR.resolve(): cv_editor.UNTERLAGEN_DIR.resolve()}
+    erlaubt |= {(BASIS / n).resolve(): (BASIS / n).resolve() for n in
                 ("Lebenslauf_Master.docx", "CV_Marc_Pönisch.pdf",
                  "jobs_report.html", "skill_report.html",
                  "bewerbungen_tracker.csv", "jobs_ranked.csv")}
-    if ziel not in erlaubt or not ziel.exists():
+    # Interview-Workspace: genau die Zustandsdatei, die der Tab anbietet
+    erlaubt |= {(BASIS / "interview" / "coaching_state.md").resolve():
+                (BASIS / "interview" / "coaching_state.md").resolve()}
+    # Nur kanonische Pfade aus der Freigabeliste weiterreichen – nie die
+    # Anfrage selbst an einen Prozess.
+    ziel = erlaubt.get(ziel)
+    if ziel is None or not ziel.exists():
         raise ValueError("Datei nicht freigegeben")
     subprocess.run(["open", "-R", str(ziel)] if im_finder
                    else ["open", str(ziel)], check=True)
@@ -888,6 +901,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(unterlagen.unterlagen_api())
             if url.path == "/api/analyse":
                 return self._json(analyse.uebersicht())
+            if url.path == "/api/interview":
+                q = parse_qs(url.query)
+                return self._json(interview_coach.uebersicht(
+                    q.get("firma", [""])[0], q.get("position", [""])[0]))
             if url.path == "/api/analyse/fall":
                 return self._json(analyse.fall_lesen(
                     parse_qs(url.query).get("id", [""])[0]))
@@ -897,8 +914,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", typ)
                 self.send_header("Content-Length", str(len(body)))
+                # Dateiname für den Header auf harmlose Zeichen begrenzen –
+                # keine Steuerzeichen, kein Response-Splitting.
+                name = re.sub(r"[^\w.\- ]+", "_", Path(rel).name) or "datei"
                 self.send_header("Content-Disposition", "attachment; filename*=UTF-8''"
-                                 + quote(Path(rel).name))
+                                 + quote(name))
                 self.end_headers()
                 return self.wfile.write(body)
             if url.path.startswith("/datei/"):
@@ -984,16 +1004,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Keine Stellen ausgewählt")
                 return self._json(oeffne_claude_im_terminal(
                     prompt_bewerbung(stellen), "bewerbung"))
-            if pfad == "/api/claude/interview":
-                firma = (daten.get("firma") or "").strip()
-                position = (daten.get("position") or "").strip()
-                datum = (daten.get("datum") or "").strip()
-                if not (firma and position and datum):
-                    raise ValueError("Firma, Position und Datum ausfüllen")
-                return self._json(oeffne_claude_im_terminal(
-                    prompt_interview(firma, position, datum,
-                                     (daten.get("name") or "").strip()),
-                    "interview"))
+            if pfad == "/api/interview/start":
+                return self._json(interview_coach.starte(daten, oeffne_claude_im_terminal))
+            if pfad == "/api/interview/erledigt":
+                return self._json(interview_coach.erledigt(daten))
+            if pfad == "/api/interview/profil":
+                return self._json(interview_coach.sync_ins_profil(daten))
             if pfad == "/api/claude/workflow":
                 name = daten.get("name", "")
                 if name not in WORKFLOWS:

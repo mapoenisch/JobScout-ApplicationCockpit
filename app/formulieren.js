@@ -386,7 +386,21 @@ function foPruefungHtml() {
   return `${w.length ? `<div class="card-innen"><div class="abschnitt-kopf"><h2>Hinweise</h2></div><ul class="fo-warnungen">${w.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
     ${k ? `<div class="card-innen"><div class="abschnitt-kopf"><h2>Schlüsselbegriffe: ${k.gefunden} von ${k.gesamt}</h2></div>
       ${k.fehlend.length ? `<div class="kw-liste">${k.fehlend.map((x) => `<span class="chip bad">${esc(x)}</span>`).join("")}</div>
-      <p class="muted small">Fehlende Begriffe kommen nur hinein, wenn du sie belegen kannst.</p>` : ""}</div>` : ""}`;
+      <p class="muted small">Fehlende Begriffe kommen nur hinein, wenn du sie belegen kannst.</p>` : ""}</div>` : ""}
+    ${foGesperrtHtml()}`;
+}
+
+function foGesperrtHtml() {
+  const g = FO.e.gesperrte_claims || [];
+  return `<div class="card-innen"><div class="abschnitt-kopf"><h2>Gesperrte Aussagen</h2></div>
+    <p class="muted small">Einmal abgelehnte Aussagen tauchen in keinem neuen Entwurf mehr auf – auch nicht umformuliert.</p>
+    ${g.length ? `<ul class="fo-warnungen">${g.map((x, i) => `<li>${esc(x.aussage)} <span class="muted small">(${esc(x.grund || "gesperrt")})</span>
+      <button type="button" class="btn btn-sm" data-fo-claim-frei="${i}">Freigeben</button></li>`).join("")}</ul>`
+      : `<div class="muted small">Keine gesperrten Aussagen.</div>`}
+    <div class="knopf-reihe" style="margin-top:8px">
+      <input id="fo-claim-neu" placeholder="Aussage sperren, z. B. „Team von 10 geleitet“" style="flex:1">
+      <button type="button" class="btn btn-sm" data-fo-claim-sperren>Sperren</button></div>
+  </div>`;
 }
 
 function foAnalyseHtml(a) {
@@ -476,6 +490,14 @@ async function foKlick(ev) {
     if (await foAktion("formulieren", {}, "Claude schreibt deinen Lebenslauf … das dauert meist 1–3 Minuten.")) await foAktion("pruefen", {}, "Faktencheck und Prüfbericht laufen …");
   } else if (ds.foPruefen !== undefined) {
     await foAktion("pruefen", {}, "Faktencheck und Prüfbericht laufen …");
+  } else if (ds.foClaimSperren !== undefined) {
+    const aussage = $("#fo-claim-neu").value.trim();
+    if (!aussage) return toast("Bitte eine Aussage eintragen", true);
+    if (await foAktion("claim_sperren", { aussage }, "Speichert …")) toast("Aussage gesperrt");
+  } else if (ds.foClaimFrei !== undefined) {
+    const eintrag = (FO.e.gesperrte_claims || [])[+ds.foClaimFrei];
+    if (!eintrag) return toast("Aussage nicht mehr vorhanden – bitte aktualisieren", true);
+    if (await foAktion("claim_freigeben", { aussage: eintrag.aussage }, "Speichert …")) toast("Aussage freigegeben");
   }
 }
 

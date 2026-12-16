@@ -815,6 +815,7 @@ function vStelle(el, f) {
 const MODELL_CHIP = { remote: "ok", hybrid: "info", "vor Ort": "warn", unklar: "" };
 const GEWICHT_CHIP = { hoch: "bad", mittel: "warn", niedrig: "" };
 const PASSUNG_CHIP = { passt: "ok", teilweise: "warn", "passt nicht": "bad", unklar: "" };
+const KONFIDENZ_CHIP = { hoch: "ok", mittel: "info", niedrig: "warn", unklar: "warn" };
 
 function liste(arr, leer = "–") {
   return arr?.length ? `<ul class="an-liste">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="muted small">${leer}</div>`;
@@ -831,6 +832,9 @@ function pAnalyse(f) {
     ["Start", k.start], ["Urlaub", k.urlaub], ["Bewerbungsfrist", k.bewerbungsfrist], ["Ansprechpartner", k.ansprechpartner]].filter(([, v]) => v);
   return `
     <div class="an-meta">${[a.rolle, a.firma, a.ort, a.branche, a.senioritaet].filter(Boolean).map((x) => `<span class="chip neu">${esc(x)}</span>`).join("")}</div>
+    ${f.posting_guard ? `<div class="hinweis ${String(f.posting_guard.urteil || "").startsWith("⚠") ? "" : "info"}" style="margin:10px 0">
+      ${ICON.bell}<div><b>Anzeige geprüft (posting_guard)</b>
+      <div class="muted small">${esc(f.posting_guard.urteil || "")}${f.posting_guard.versteckte_bloecke ? ` · ${f.posting_guard.versteckte_bloecke} versteckte HTML-Blöcke entfernt` : ""}${(f.posting_guard.anweisungszeilen || []).length ? ` · ${f.posting_guard.anweisungszeilen.length} anweisungsförmige Zeile(n)` : ""}${(f.posting_guard.manipulation || []).length ? ` · ${f.posting_guard.manipulation.length} Manipulationszeichen` : ""}</div></div></div>` : ""}
     ${a.zusammenfassung ? `<p class="an-lead">${esc(a.zusammenfassung)}</p>` : ""}
 
     <h3 class="an-h">Arbeitsmodell &amp; Konditionen</h3>
@@ -858,6 +862,16 @@ function pAnalyse(f) {
     ${a.keywords.length ? `<h3 class="an-h">ATS-Schlüsselbegriffe</h3><div class="an-meta">${a.keywords.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : ""}
     ${a.ton ? `<h3 class="an-h">Tonalität der Anzeige</h3><p style="margin:0">${esc(a.ton)}</p>` : ""}
     ${a.warnsignale.length ? `<div class="hinweis" style="margin-top:14px">${ICON.bell}<div><b>Auffälligkeiten</b>${liste(a.warnsignale)}</div></div>` : ""}
+    ${(a.subtext || []).length ? `<h3 class="an-h">Subtext – was zwischen den Zeilen steht</h3>
+      <div class="an-subtext">${a.subtext.map((s) => `<div class="an-subtext-zeile">
+        <div class="an-prio-kopf"><b>${esc(s.signal)}</b>
+          <span class="chip ${KONFIDENZ_CHIP[s.konfidenz] || ""}">${esc(s.konfidenz || "unklar")}</span></div>
+        <div>${esc(s.deutung)}</div>
+        ${s.beleg ? `<div class="muted small">Beleg: ${esc(s.beleg)}</div>` : ""}
+        ${s.rueckfrage ? `<div class="muted small">Rückfrage: ${esc(s.rueckfrage)}</div>` : ""}
+      </div>`).join("")}</div>` : ""}
+    ${(a.verifikationsfragen || []).length ? `<h3 class="an-h">Beim Recruiter klären</h3>
+      <ol class="an-prio">${a.verifikationsfragen.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}
     <div class="an-fuss"><button class="btn" id="an-analysieren">${ICON.refresh}Neu analysieren</button>
       <button class="btn btn-primary" id="an-weiter">Weiter: Lebensläufe vergleichen</button></div>`;
 }

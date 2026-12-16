@@ -41,7 +41,8 @@ const state = {
   stellenFilterMehrOffen: false,
   pipelineFilter: "alle", pipelineAnsicht: null, pipelineMarkiert: null,
   limit: 60, taskPollTimers: {}, routeSeq: 0,
-  dialogSeq: 0, claudeDialogLauf: null, interviewStartLaeuft: false,
+  dialogSeq: 0, claudeDialogLauf: null,
+  ivFirma: "", ivPosition: "", ivDatum: "", ivPartner: "", ivLaeuft: null, ivDaten: null,
   tasks: { scout: { status: "bereit", log: "" }, radar: { status: "bereit", log: "" } },
   followupTage: 12, ladeFehler: [],
 };
@@ -184,6 +185,7 @@ async function ladeAlles() {
     state.tracker = tracker.eintraege;
     state.statuswerte = tracker.statuswerte;
     state.followupTage = tracker.followup_tage ?? state.followupTage;
+    state.kalibrierung = tracker.kalibrierung || null;
   } else if (status?.followup_tage) {
     state.followupTage = status.followup_tage;
   }
@@ -1109,7 +1111,7 @@ async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung 
   toast(text, false, {
     label: "Rückgängig",
     fn: () => trackerUpdate({
-      aktion: "update", id: r.id, ...vorher,
+      aktion: "update", id: r.id, ...vorher, rueckgaengig: true,
       pruefen: { Firma: r.Firma, Position: r.Position, Link: r.Link, "Erstellt am": r["Erstellt am"] },
     }, `${r.Firma}: zurückgesetzt`),
   });
@@ -1117,6 +1119,20 @@ async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung 
 }
 
 const PIPE_PRIMAER = ["beworben", "interview"];
+
+function kalibrierungHtml() {
+  const k = state.kalibrierung;
+  if (!k) return "";
+  const zeilen = (k.bereiche || []).filter((b) => b.bewerbungen);
+  return `<details class="card kal-card">
+    <summary><b>Kalibrierung – Score vs. Rücklauf</b> <span class="muted small">${k.gesamt ? `${k.gesamt} Statuswechsel im Verlauf` : "noch kein Verlauf"}</span></summary>
+    ${zeilen.length ? `<div class="kal-tabelle">
+      <div class="kal-kopf"><span>Score</span><span>Bewerbungen</span><span>Rückmeldung</span><span>Quote</span><span>Interview</span></div>
+      ${zeilen.map((b) => `<div class="kal-zeile"><span class="chip">${b.bereich}</span><span>${b.bewerbungen}</span><span>${b.rueckmeldungen}</span><b>${b.quote === null ? "–" : b.quote + " %"}</b><span>${b.interviews}${b.interview_quote !== null ? ` (${b.interview_quote} %)` : ""}</span></div>`).join("")}
+    </div>` : `<div class="muted small" style="padding:8px 2px">Noch keine beworbenen Stellen – die Kalibrierung füllt sich, sobald Bewerbungen raus sind.</div>`}
+    <p class="muted small" style="margin:8px 0 0">Jeder Statuswechsel landet append-only in <code>pipeline_status_log.csv</code>. So siehst du, ab welchem Score Einladungen kommen, und kannst die Gewichte in den Einstellungen daran ausrichten.</p>
+  </details>`;
+}
 
 function renderPipeline({ fokus = null, sprung = true } = {}) {
   const statuswerte = state.statuswerte.length ? state.statuswerte
@@ -1175,6 +1191,7 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
         <button type="button" data-pipe-ansicht="liste" class="${ansicht === "liste" ? "an" : ""}" aria-pressed="${ansicht === "liste"}">Liste</button>
       </div>
     </div>
+    ${kalibrierungHtml()}
     ${ansicht === "liste" ? `
       <div class="card">
         <div class="liste pipe-liste">${gezeigte.length ? gezeigte.map(pipelineZeile).join("")
@@ -1448,97 +1465,173 @@ function docZeile(doc) {
 /* ================================================================
    INTERVIEW-PREP
    ================================================================ */
+const ivNorm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9äöüß]/g, "");
+
 async function renderInterview() {
-  setHeader("Interview-Prep", "Firmenrecherche, 10 wahrscheinliche Fragen mit Antwortgerüst, Rückfragen und Checkliste");
-  const kandidaten = state.tracker.filter((r) => !["absage"].includes(r.Status));
-  const d = await sicher(() => api("/api/dokumente")) || { gruppen: {} };
-  const briefings = Object.values(d.gruppen).flat().filter((x) => x.name.startsWith("Interview_Briefing"));
+  setHeader("Interview-Workspace", "Vorbereitung, Übung und Nachbereitung pro Firma – auf Basis deiner analysierten Stellen",
+    `<a class="btn" href="#pipeline">${ICON.plus}Zur Pipeline</a>`);
+  const firma = state.ivFirma || "";
+  const position = state.ivPosition || "";
+  const seq = state.ivSeq = (state.ivSeq || 0) + 1;
+  const d = await sicher(() => api(`/api/interview${firma ? `?firma=${encodeURIComponent(firma)}&position=${encodeURIComponent(position)}` : ""}`));
+  if (!d || seq !== state.ivSeq || !(location.hash || "").startsWith("#interview")) return;
+  state.ivDaten = d;
+  const aktiv = d.aktiv || "";
+  const aktivPosition = d.aktiv_position || "";
+  state.ivFirma = aktiv;
+  state.ivPosition = aktivPosition;
+  const firmen = d.firmen || [];
+  const info = firmen.find((x) => x.firma === aktiv && (x.position || "") === aktivPosition)
+    || firmen.find((x) => x.firma === aktiv) || {};
+  const optionen = firmen.slice();
+  if (aktiv && !optionen.some((x) => x.firma === aktiv && (x.position || "") === aktivPosition)) {
+    optionen.unshift({ firma: aktiv, position: aktivPosition, status: "", link: "", quelle: "manuell" });
+  }
+  const lauf = (d.laeufe || {})[ivNorm(aktiv)] || { schritte: {} };
+  const schritteLauf = lauf.schritte || {};
+  const z = d.zustand || {};
+  const pos = z.positionierung || {};
   $("#view").innerHTML = `
-    <div class="grid grid-2">
-      <div class="card">
-        <div class="card-head"><h2>Einladung erhalten? Vorbereitung starten</h2></div>
-        <form id="iv-form" class="form-grid">
-          <label class="feld voll">Aus dem Tracker übernehmen
-            <select id="iv-vorlage"><option value="">– manuell eingeben –</option>
-              ${kandidaten.map((r) => `<option value="${r.id}">${esc(r.Firma)} – ${esc(r.Position)}</option>`).join("")}
+    <div class="iv-layout">
+      <div class="iv-spalte">
+        <div class="card">
+          <div class="card-head"><h2>Firma &amp; Stelle</h2></div>
+          <label class="feld voll">Aus Tracker oder Analyse
+            <select id="iv-firma">
+              ${optionen.map((x) => {
+                const wert = JSON.stringify([x.firma, x.position || ""]);
+                const gewaehlt = x.firma === aktiv && (x.position || "") === aktivPosition;
+                return `<option value="${esc(wert)}" ${gewaehlt ? "selected" : ""}>${esc(x.firma)}${x.position ? ` – ${esc(x.position)}` : ""}${x.status ? ` (${esc(x.status)})` : ""}</option>`;
+              }).join("")}
+              ${optionen.length ? "" : '<option value="">– keine Firma vorhanden –</option>'}
             </select></label>
-          <label class="feld">Firma<input name="firma" required></label>
-          <label class="feld">Position<input name="position" required></label>
-          <label class="feld">Gesprächsdatum<input name="datum_tag" type="date" required></label>
-          <label class="feld">Uhrzeit (optional)<input name="datum_uhr" type="time"></label>
-          <label class="feld voll">Gesprächspartner<input name="name" placeholder="leer = unbekannt"></label>
-        </form>
-        <div class="iv-fuss">
-          <span class="muted small">Ergebnis: <code>Interview_Briefing_[Firma].docx</code>, Tracker-Status → Interview</span>
-          <button class="btn btn-primary" id="iv-start">${ICON.term}Mit Claude vorbereiten</button>
+          <div class="iv-frei">
+            <input id="iv-firma-frei" placeholder="oder Firma direkt eingeben" value="${firmen.some((x) => x.firma === aktiv) ? "" : esc(aktiv)}">
+            <button type="button" class="btn btn-sm" id="iv-firma-uebernehmen">Übernehmen</button>
+          </div>
+          ${info.status || info.link ? `<div class="an-meta" style="margin-top:8px">
+            ${info.status ? `<span class="chip">${esc(info.status)}</span>` : ""}
+            ${info.link ? `<a class="chip neu" href="${esc(info.link)}" target="_blank" rel="noopener">Anzeige</a>` : ""}
+            ${info.quelle === "analyse" ? `<span class="chip ok">aus Analyse</span>` : ""}</div>` : ""}
+          <div class="form-grid" style="margin-top:10px">
+            <label class="feld">Gesprächsdatum<input id="iv-datum" type="date" value="${esc(state.ivDatum || "")}"></label>
+            <label class="feld">Gesprächspartner<input id="iv-partner" placeholder="optional" value="${esc(state.ivPartner || "")}"></label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Coach-Schritte</h2><span class="muted small">${aktiv ? esc(aktiv) : "keine Firma"}</span></div>
+          ${d.phasen.map((phase) => `<div class="iv-phase"><div class="iv-phase-titel">${phase}</div>
+            ${d.schritte.filter((s) => s.phase === phase).map((s) => {
+              const l = schritteLauf[s.id] || {};
+              return `<div class="iv-schritt">
+                <div class="zeile-main"><b>${s.titel}</b><div class="muted small">${s.text}</div>
+                  ${l.gestartet ? `<div class="muted small">Gestartet: ${esc(l.gestartet)}${l.erledigt ? " · erledigt" : ""}</div>` : ""}</div>
+                <button class="btn btn-sm iv-start-btn" data-iv-start="${s.id}" ${!aktiv || state.ivLaeuft ? "disabled" : ""}>Starten</button>
+                <button class="icon-btn mini" title="${l.erledigt ? "Als offen markieren" : "Als erledigt markieren"}" aria-label="Erledigt umschalten" data-iv-erledigt="${s.id}" ${!aktiv ? "disabled" : ""}>${l.erledigt ? "✓" : "○"}</button>
+              </div>`;
+            }).join("")}
+          </div>`).join("")}
         </div>
       </div>
-      <div class="card">
-        <div class="card-head"><h2>Vorhandene Briefings</h2></div>
-        ${briefings.length ? briefings.map(docZeile).join("") : '<div class="leer">Noch keine Interview-Briefings.</div>'}
-        <div class="card-head" style="margin:18px 0 8px"><h2>Was im Briefing steckt</h2></div>
-        <ol class="schritte">
-          <li>Firmenprofil auf einer Seite (mit Quellen)</li>
-          <li>10 Fragen inkl. Quereinsteiger-, Kaltakquise- und Rollenspielfrage</li>
-          <li>Antwortgerüste nach STAR – nur aus deinem Lebenslauf</li>
-          <li>5 starke Rückfragen an die Firma</li>
-          <li>Organisatorische Checkliste</li>
-        </ol>
+      <div class="iv-spalte">
+        <div class="card">
+          <div class="card-head"><h2>Gemeinsamer Zustand</h2>
+            <button class="btn btn-sm" id="iv-oeffnen">Öffnen</button></div>
+          <p class="muted small" style="margin:0 0 8px">interview/coaching_state.md${z.aktualisiert ? ` · Stand ${esc(z.aktualisiert)}` : ""}</p>
+          ${pos.kern ? `<div class="iv-block"><div class="an-sub">Positionierung</div><p style="margin:0">${esc(pos.kern)}</p>${pos.hook ? `<p class="muted small" style="margin:4px 0 0">Hook: ${esc(pos.hook)}</p>` : ""}</div>` : ""}
+          ${z.einwaende ? `<div class="iv-block"><div class="an-sub">Erwartete Einwände</div><div class="iv-text">${esc(z.einwaende)}</div></div>` : ""}
+          ${z.loop ? `<div class="iv-block"><div class="an-sub">Interview-Loop: ${esc(aktiv)}</div><div class="iv-text">${esc(z.loop)}</div></div>` : ""}
+          ${(z.stories || []).length ? `<div class="iv-block"><div class="an-sub">Storybank (${z.stories.length})</div>
+            ${z.stories.slice(0, 8).map((s) => `<div class="iv-story"><b>${esc(s.id)}</b> ${esc(s.titel)}${s.skill ? ` <span class="chip">${esc(s.skill)}</span>` : ""}${s.secret ? `<div class="muted small">Earned Secret: ${esc(s.secret)}</div>` : ""}</div>`).join("")}</div>` : ""}
+          ${!pos.kern && !z.loop && !(z.stories || []).length ? `<div class="leer">Noch keine Coaching-Daten. Starte links mit „Research“ oder „Decode“ – der Coach schreibt den Zustand hier fort.</div>` : ""}
+          <div class="knopf-reihe" style="margin-top:10px">
+            <button class="btn btn-sm" id="iv-aktualisieren">${ICON.refresh}Aktualisieren</button>
+            <button class="btn btn-sm btn-primary" id="iv-sync" ${aktiv ? "" : "disabled"}>${ICON.spark}Erkenntnisse ins Profil</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Letzte Coach-Sessions</h2></div>
+          ${(z.sessions || []).length ? `<div class="iv-sessions">${z.sessions.map((s) => `<div class="iv-session"><span class="muted small">${esc(s.Date || "")}</span><div><b>${esc(s["Commands Run"] || "")}</b><div class="muted small">${esc(s["Key Outcomes"] || "")}</div></div></div>`).join("")}</div>` : '<div class="muted small">Noch keine Session im Zustand vermerkt.</div>'}
+        </div>
+        <div class="card iv-quellen">
+          <div class="card-head"><h2>Verwendete Bausteine</h2></div>
+          <p>Interview-Coaching basiert auf <b>interview-coach-skill</b> von Noam Segal (MIT). Posting-Guard, Verb-Drift-Check und Status-Kalibrierung sind Versatzstücke aus <b>career-ops</b> von Santiago Fernández de Valderrama (MIT); der Posting-Guard geht auf <b>ai-job-search</b> von Mads Lorentzen (MIT) zurück.</p>
+          <p class="muted small" style="margin:6px 0 0">Lizenz- und Quellenangaben: <code>THIRD_PARTY_NOTICES.md</code> im Projektordner.</p>
+        </div>
       </div>
     </div>`;
-  const form = $("#iv-form");
-  const vorlage = $("#iv-vorlage");
-  let manuell = { firma: "", position: "" };
-  const merkeManuell = () => {
-    if (vorlage.value === "") {
-      manuell = { firma: form.firma.value, position: form.position.value };
-    }
-  };
-  form.firma.addEventListener("input", merkeManuell);
-  form.position.addEventListener("input", merkeManuell);
-  vorlage.addEventListener("change", (e) => {
-    const val = e.target.value;
-    if (!val) {
-      form.firma.value = manuell.firma;
-      form.position.value = manuell.position;
-      return;
-    }
-    const r = state.tracker.find((x) => x.id === +val);
-    form.firma.value = r ? r.Firma : "";
-    form.position.value = r ? r.Position : "";
-  });
-  const startBtn = $("#iv-start");
-  startBtn.dataset.standardHtml = startBtn.innerHTML;
-  const setzeIvLauf = (btn, aktiv) => {
-    if (!btn) return;
-    btn.disabled = aktiv;
-    if (aktiv) {
-      btn.setAttribute("aria-busy", "true");
-      btn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
-    } else {
-      btn.removeAttribute("aria-busy");
-      btn.innerHTML = btn.dataset.standardHtml || `${ICON.term}Mit Claude vorbereiten`;
-    }
-  };
-  if (state.interviewStartLaeuft) setzeIvLauf(startBtn, true);
-  startBtn.addEventListener("click", async () => {
-    if (state.interviewStartLaeuft || !form.reportValidity()) return;
-    state.interviewStartLaeuft = true;
-    setzeIvLauf(startBtn, true);
-    const daten = Object.fromEntries(new FormData(form));
-    const datum = `${fmtDatumText(daten.datum_tag)}${daten.datum_uhr ? `, ${daten.datum_uhr} Uhr` : ""}`;
+  const neu = () => { if ((location.hash || "").startsWith("#interview")) renderInterview(); };
+  $("#iv-firma").addEventListener("change", (e) => {
     try {
-      await api("/api/claude/interview", {
-        firma: daten.firma, position: daten.position, datum, name: daten.name,
-      });
-      toast("Interview-Prep läuft im Terminal");
+      const [firma, position] = JSON.parse(e.target.value);
+      state.ivFirma = firma;
+      state.ivPosition = position || "";
+    } catch {
+      state.ivFirma = e.target.value;
+      state.ivPosition = "";
+    }
+    neu();
+  });
+  $("#iv-firma-uebernehmen").addEventListener("click", () => {
+    const wert = $("#iv-firma-frei").value.trim();
+    if (!wert) return toast("Bitte eine Firma eingeben", true);
+    state.ivFirma = wert;
+    state.ivPosition = "";
+    neu();
+  });
+  $("#iv-datum").addEventListener("input", (e) => { state.ivDatum = e.target.value; });
+  $("#iv-partner").addEventListener("input", (e) => { state.ivPartner = e.target.value; });
+  $("#iv-aktualisieren").addEventListener("click", neu);
+  $("#iv-oeffnen").addEventListener("click", () => api("/api/oeffnen", {
+    pfad: "interview/coaching_state.md" }).catch((e) => toast(e.message, true)));
+  $("#iv-sync").addEventListener("click", async () => {
+    try {
+      // Eine offene Profiländerung zuerst sichern – nicht verwerfen, sonst
+      // überschreibt der Sync den lokal editierten Stand mit dem alten von der Platte.
+      if (typeof CV !== "undefined" && CV.saveTimer?.profil) {
+        clearTimeout(CV.saveTimer.profil);
+        delete CV.saveTimer.profil;
+        await api("/api/profil", CV.profil);
+      }
+      const r = await api("/api/interview/profil", { firma: aktiv });
+      // CV ist optional: lebenslauf.js lädt erst bei Profil-/Editor-Ansicht.
+      if (typeof CV !== "undefined" && r.profil && CV.cv) CV.profil = r.profil;
+      toast(`Ins Profil übernommen: ${(r.geschrieben || []).join(", ")}`);
     } catch (e) {
-      toast(e.message || "Interview-Prep konnte nicht gestartet werden", true);
-    } finally {
-      state.interviewStartLaeuft = false;
-      setzeIvLauf($("#iv-start"), false);
+      toast(e.message || "Übernehmen fehlgeschlagen", true);
     }
   });
+  $$("[data-iv-start]").forEach((b) => b.addEventListener("click", async () => {
+    if (state.ivLaeuft) return;
+    const schritt = b.dataset.ivStart;
+    state.ivLaeuft = schritt;
+    b.disabled = true;
+    b.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
+    try {
+      await api("/api/interview/start", {
+        firma: aktiv, position: info.position || "", schritt,
+        datum: state.ivDatum || "", gespraechspartner: state.ivPartner || "",
+      });
+      toast("Coach läuft im Terminal");
+    } catch (e) {
+      toast(e.message || "Coach konnte nicht gestartet werden", true);
+    } finally {
+      state.ivLaeuft = null;
+      neu();
+    }
+  }));
+  $$("[data-iv-erledigt]").forEach((b) => b.addEventListener("click", async () => {
+    const schritt = b.dataset.ivErledigt;
+    const l = schritteLauf[schritt] || {};
+    try {
+      const r = await api("/api/interview/erledigt", {
+        firma: aktiv, position: info.position || "", schritt, erledigt: !l.erledigt });
+      if (r.laeufe) state.ivLaeufe = r.laeufe;
+      neu();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }));
 }
 
 /* ================================================================
@@ -1628,9 +1721,9 @@ function renderAutomationen() {
         "Follow-ups prüfen, Top-Stellen zeigen, Firma recherchieren, Lebenslauf + Anschreiben erstellen, Tracker ergänzen. Tipp: Stellen vorher unter „Stellen“ auswählen.",
         `<a class="btn btn-primary" href="#stellen">${ICON.brief}Stellen auswählen</a>
          <button class="btn" data-workflow="bewerbung_komplett">${ICON.term}Kompletter Ablauf</button>`)}
-      ${autoKarte(ICON.chat, "warn", "Interview-Prep", "Claude Code · prompt_interview_prep_template.txt",
-        "Briefing-Dokument mit Firmenprofil, 10 Fragen, STAR-Antwortgerüsten, Rückfragen und Checkliste.",
-        `<a class="btn btn-primary" href="#interview">${ICON.chat}Formular öffnen</a>`)}
+      ${autoKarte(ICON.chat, "warn", "Interview-Workspace", "interview-coach-skill + JobScout-Daten",
+        "Pro Firma: Research → Decode → Einwände → Fragen → Storybank → Mock/Drill → Debrief → Gehalt. Der Coach liest deine analysierten Stellen und schreibt den gemeinsamen Zustand fort.",
+        `<a class="btn btn-primary" href="#interview">${ICON.chat}Workspace öffnen</a>`)}
       ${autoKarte(ICON.star, "info", "Skill-Radar", "skill_radar.py",
         "Misst die Marktnachfrage je Skill über alle gesammelten Stellen und zeigt Lücken samt Trend.",
         `<button class="btn btn-primary" data-task="radar">${ICON.refresh}Neu berechnen</button>
