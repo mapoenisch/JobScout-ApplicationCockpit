@@ -134,6 +134,22 @@ class InterviewCoachTest(unittest.TestCase):
         self.assertNotIn("SALES-JD", p)
         self.assertNotIn("ENGINEER-JD", p)
 
+    def test_explizite_position_ohne_tracker_leiht_sich_keine_andere_bewerbung(self):
+        self.tracker.write_text(
+            "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+            "Acme GmbH;Sales Manager;https://x/sales;beworben;2026-01-01;2026-01-02;;;Sales-Notiz\n",
+            encoding="utf-8-sig")
+        self.faelle.write_text(json.dumps([
+            {"id": "f2", "firma": "Acme GmbH", "titel": "Engineer",
+             "text": "ENGINEER-JD"}]), encoding="utf-8")
+        d = ic.kontext_daten("Acme GmbH", "Engineer")
+        self.assertEqual(d["tracker"], {})
+        self.assertEqual(d["fall"]["id"], "f2")
+        block = ic._kontext_block(d)
+        self.assertNotIn("https://x/sales", block)
+        self.assertNotIn("Sales-Notiz", block)
+        self.assertIn("ENGINEER-JD", block)
+
     def test_rolle_bleibt_bei_mehreren_bewerbungen_pro_firma_eindeutig(self):
         self.tracker.write_text(
             "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"

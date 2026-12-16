@@ -377,9 +377,11 @@ def kontext_daten(firma: str, position: str = "") -> dict:
     tracker = None
     if zeilen:
         if position:
+            # Explizit gewählte Rolle: lieber kein Tracker-Eintrag als der
+            # einer anderen Bewerbung desselben Arbeitgebers.
             tracker = next((r for r in zeilen
                             if _norm_firma(r.get("Position")) == _norm_firma(position)),
-                           zeilen[0])
+                           None)
         else:
             tracker = zeilen[0]
     fall = _passender_fall(firma, position)
