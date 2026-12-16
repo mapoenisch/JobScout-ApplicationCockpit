@@ -1910,6 +1910,21 @@ document.addEventListener("click", (e) => {
 });
 setzeThema(document.documentElement.dataset.themeWahl || "auto", false);
 
+/* Kurze In-App-Hilfe: Begriffe erklären, Details bleiben im README. */
+$("#hilfe-btn")?.addEventListener("click", () => {
+  dialog(`
+    <div class="dialog-body">
+      <h2>Hilfe</h2>
+      <p class="muted" style="margin:0">Kurz erklärt, was die wichtigsten Begriffe bedeuten. Die vollständige Anleitung steht in der README.md im Projektordner.</p>
+      <p style="margin:0"><b>Score und Trefferwörter</b><br>Der Score (0–100) bewertet eine Anzeige gegen dein Profil. Daneben stehen immer die Wörter, die die Bewertung tragen – kein Score ohne Begründung.</p>
+      <p style="margin:0"><b>Wiedervorlage</b><br>Nach dem Bewerben zählt JobScout die eingestellte Frist in Tagen. Fällige Wiedervorlagen erscheinen als Badge in der Leiste und als Link auf dem Dashboard. Ob ein Follow-up geplant oder erledigt ist, pflegst du im Tracker nach.</p>
+      <p style="margin:0"><b>Pipeline und Stempelkarte</b><br>Jede Bewerbung ist eine Zeile auf der Stempelkarte: Erstellt, Beworben, Wiedervorlage, Ergebnis. Absagen werden rot gestempelt und bleiben sichtbar stehen.</p>
+      <p style="margin:0"><b>Unterlagen</b><br>Lebenslauf und Anschreiben entstehen aus profil.json und deinen bestätigten Eingaben – nichts wird erfunden. Jede Angabe wird vor dem Export geprüft.</p>
+      <p style="margin:0"><b>Alles bleibt lokal</b><br>Das Cockpit läuft nur auf deinem Rechner (127.0.0.1). Profil, Tracker und Unterlagen liegen im Projektordner – keine Cloud, keine Konten.</p>
+    </div>
+    <div class="dialog-foot"><button class="btn" data-schliessen>Schließen</button></div>`);
+});
+
 /* ---------- Globale Klicks ---------- */
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-merken],[data-gruende],[data-analyse],[data-task],[data-workflow],[data-oeffnen],[data-finder],[data-raus],[data-nachgefasst],[data-bearbeiten],[data-docs],[data-zur-auswahl],[data-dash-unterlagen],[data-dash-leeren]");

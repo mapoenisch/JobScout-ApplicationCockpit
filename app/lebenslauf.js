@@ -181,7 +181,7 @@ function zeichneProfil() {
       <div class="zeile-main"><h2>${esc([p.persoenlich.vorname, p.persoenlich.nachname].filter(Boolean).join(" ") || "Dein Name")}</h2>
         <div class="muted">${esc(p.persoenlich.titel || "Deine berufliche Überschrift")}</div></div>
       <div class="quote"><b id="pr-quote">${quote} %</b><span class="muted small">vollständig</span>
-        <div class="balken"><span id="pr-balken" style="width:${quote}%"></span></div></div>
+        <div class="balken"><span id="pr-balken" style="--wert:${quote}"></span></div></div>
     </div>
     <div class="profil-grid">
       <div class="einst-spalte">
@@ -245,7 +245,7 @@ function zeichneProfil() {
   verdrahteEingaben(root, () => {
     const q = profilVollstaendig();
     $("#pr-quote").textContent = `${q} %`;
-    $("#pr-balken").style.width = `${q}%`;
+    $("#pr-balken").style.setProperty("--wert", q);
   });
   verdrahteListen(root, zeichneProfil);
 }
@@ -509,7 +509,7 @@ function zeichneFortschritt() {
   if ($("#cv-name")) {
     $("#cv-name").textContent = name || "Neuer Lebenslauf";
     $("#cv-quote-text").textContent = `${q} % vollständig`;
-    $("#cv-balken").style.width = `${q}%`;
+    $("#cv-balken").style.setProperty("--wert", q);
   }
 }
 
@@ -592,7 +592,7 @@ function atsHtml(ats) {
   const klasse = ats.score >= 80 ? "ok" : ats.score >= 60 ? "warn" : "bad";
   return `<div class="abschnitt-kopf"><h2>ATS-Score: ${ats.score}/100</h2>
       <button type="button" class="btn btn-sm" id="ats-toggle">Details</button></div>
-    <div class="balken ats-${klasse}"><span style="width:${ats.score}%"></span></div>
+    <div class="balken ats-${klasse}"><span style="--wert:${ats.score}"></span></div>
     ${ats.keywords ? `<div class="kw-box"><div class="muted small">Schlüsselbegriffe aus der Anzeige</div>
       <div class="kw-liste">${ats.keywords.alle.map((w) => `<span class="chip ${ats.keywords.fehlt.includes(w) ? "bad" : "ok"}">${esc(w)}</span>`).join("")}</div></div>` : ""}
     <div id="ats-details">${ats.regeln.map((x) => `<div class="ats-regel">
