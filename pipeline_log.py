@@ -54,7 +54,7 @@ def _norm_link(link: str) -> str:
     bekannte Tracking-Parameter fallen weg.
     """
     link = (link or "").strip()
-    m = re.match(r"^https?://([^/?#]*)(.*)$", link, re.I)
+    m = re.match(r"^https?://([^/?#]*)((?:[/?#].*)?)$", link, re.I)
     host, rest = (m.group(1).lower(), m.group(2)) if m else ("", link)
     pfad, _, fragment = rest.partition("#")
     pfad, _, query = pfad.partition("?")

@@ -38,6 +38,15 @@ class CvEditorSicherheitTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cv._drucke("/bin/echo", "<html></html>", Path("/tmp/x;rm -rf.pdf"))
 
+    def test_sicher_in_lehnt_ausbruch_und_nachbarordner_ab(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            basis = Path(tmp) / "a"
+            basis.mkdir()
+            for boese in (f"{basis}/../x", f"{tmp}/ab/x", str(basis), "/etc/hosts"):
+                with self.assertRaises(ValueError):
+                    cv.sicher_in(boese, basis)
+            self.assertEqual(cv.sicher_in(basis / "x", basis), basis.resolve() / "x")
+
 
 if __name__ == "__main__":
     unittest.main()
