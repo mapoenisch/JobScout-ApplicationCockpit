@@ -172,9 +172,11 @@ h1, h2, h3 { margin: 0; font-weight: 500; }
 .sidebar .btn-soft { background: transparent; border-color: var(--rail-line); color: var(--rail-strong); }
 .sidebar .btn-soft:hover { background: var(--rail-2); border-color: var(--rail-2); }
 .thema-wahl { width: 100%; border-color: var(--rail-line); }
-.thema-wahl button { flex: 1; background: transparent; border-left-color: var(--rail-line); color: var(--rail-muted); padding: 6px 8px; }
+.thema-wahl button { flex: 1; background: transparent; border-left-color: var(--rail-line); color: var(--rail-muted); padding: 6px 8px; transition: color .15s ease; }
 .thema-wahl button:hover { color: var(--rail-strong); }
 .thema-wahl button.an { background: var(--rail-2); color: var(--rail-strong); }
+.hilfe-link { justify-self: start; border: 0; background: none; padding: 0; color: var(--rail-muted); font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.hilfe-link:hover { color: var(--rail-strong); }
 .sidebar :focus-visible { outline-color: var(--rail-strong) !important; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rail-muted); flex: none; }
 .dot.ok { background: var(--rail-ok); }
@@ -308,7 +310,7 @@ label.feld :is(input, select, textarea) { width: 100%; max-width: 100%; min-widt
 .iv-frei input { flex: 1; min-width: 0; }
 .iv-phase { margin-top: 14px; }
 .iv-phase:first-of-type { margin-top: 4px; }
-.iv-phase-titel { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+.iv-phase-titel { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
 .iv-schritt { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px dashed var(--line); }
 .iv-schritt:last-child { border-bottom: 0; }
 .iv-schritt .zeile-main { flex: 1; min-width: 0; }
@@ -400,7 +402,7 @@ label.feld :is(input, select, textarea) { width: 100%; max-width: 100%; min-widt
 .kanban.kanban-einzel { grid-template-columns: minmax(0, 560px); }
 .spalte { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-height: 200px; }
 .spalte-kopf { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1.5px solid var(--rule); }
-#view-title:focus { outline: none; }
+#view-title:focus:not(:focus-visible) { outline: none; }
 .spalte-kopf .zahl { margin-left: auto; color: var(--ink); font: 500 13px var(--mono); }
 .spalte-kopf .farbe { width: 9px; height: 9px; border-radius: var(--radius-mark); background: var(--muted); flex: none; }
 .spalte[data-status="beworben"] .spalte-kopf .farbe { background: var(--ink); }
@@ -550,6 +552,10 @@ pre.log { background: var(--surface-2); border: 1px solid var(--line); border-ra
   .stempelkarte td.wer { grid-column: 1 / -1; }
   .stempelkarte td[data-feld]::before { content: attr(data-feld); display: block; font: 500 12px var(--mono); color: var(--rule); margin-bottom: 2px; }
   .stempelkarte td.tage { grid-column: 1 / -1; }
+  /* Funktionstexte bleiben auf dem Telefon lesbar (DESIGN.md-Untergrenze 11.5px) */
+  .small, .stempel, .kpi-label, .zaehler small, .zaehler span, .stempelkarte .wer span, .stempelkarte .wer .stempel-firma,
+  .top-stelle .ort, .zeile-meta, .karte-pos, .an-h, .an-schritt, .cv-schritte button, .segment button,
+  .dauer small, .btn-sm, label.feld, label.check { font-size: 13px; }
 }
 @media (max-width: 460px) {
   .kpi { padding: 12px; gap: 8px; align-items: flex-start; }
@@ -557,7 +563,7 @@ pre.log { background: var(--surface-2); border: 1px solid var(--line); border-ra
   .kpi-label { overflow-wrap: anywhere; }
   .job-vorschau .zeile { flex-wrap: wrap; }
   .job-vorschau .zeile-main { flex-basis: calc(100% - 60px); }
-  .auswahl-firmen { display: none; }
+  .auswahl-firmen { flex-basis: 100%; min-width: 0; }
   .dialog-foot { flex-direction: column-reverse; align-items: stretch; }
   .dialog-foot .btn { width: 100%; margin-right: 0 !important; }
 }
@@ -646,7 +652,7 @@ pre.log { background: var(--surface-2); border: 1px solid var(--line); border-ra
 .quote { width: 190px; display: grid; gap: 2px; text-align: right; }
 .quote b { font-size: 20px; }
 .quote .balken, .cv-fortschritt .balken, #ats-box .balken { height: 7px; margin: 6px 0 0; }
-.quote .balken span, .cv-fortschritt .balken span, #ats-box .balken span { background: var(--accent); border-radius: 99px; transition: width 250ms var(--ease-out); }
+.quote .balken span, .cv-fortschritt .balken span, #ats-box .balken span { width: 100%; background: var(--accent); border-radius: 99px; transform-origin: left center; transform: scaleX(calc(var(--wert, 0) / 100)); transition: transform 250ms var(--ease-out); }
 #ats-box .ats-ok span { background: var(--ok); } #ats-box .ats-warn span { background: var(--warn); } #ats-box .ats-bad span { background: var(--bad); }
 .profil-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .profil-grid .einst-spalte { display: grid; gap: 18px; }
@@ -787,7 +793,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
 .an-cv-aktion { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; }
 .an-cv-aktion .dropzone { flex: 1; min-width: 240px; padding: 18px 14px; }
 .an-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
-.an-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width 250ms var(--ease-out); }
+.an-bar i { display: block; height: 100%; width: 100%; background: var(--accent); border-radius: 99px; transform-origin: left center; transform: scaleX(calc(var(--wert, 0) / 100)); transition: transform 250ms var(--ease-out); }
 .an-bar.gross { height: 8px; }
 .an-spin { width: 16px; height: 16px; border: 2.5px solid var(--line); border-top-color: var(--info); border-radius: 50%; animation: an-dreh .6s linear infinite; flex: none; }
 @keyframes an-dreh { to { transform: rotate(360deg); } }

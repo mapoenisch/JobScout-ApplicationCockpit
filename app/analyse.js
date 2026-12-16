@@ -217,7 +217,7 @@ function zeichneFallListe() {
         </div>
         <button type="button" class="btn btn-sm btn-danger an-fall-del" data-fall-loeschen="${f.id}" title="Analyse löschen" aria-label="Analyse löschen: ${esc(f.titel)}">${ICON.trash}</button>
       </div>
-      <div class="an-bar"><i style="width:${f.fortschritt}%"></i></div>
+      <div class="an-bar"><i style="--wert:${f.fortschritt}"></i></div>
       <div class="an-fall-fuss">
         <span class="chip">${esc(AN_QUELLE[f.quelle] || f.quelle)}</span>
         <span class="chip info">Schritt ${f.schritt + 1}: ${AN_SCHRITTE[f.schritt][1]}</span>
@@ -578,7 +578,7 @@ function zeichneFall({ fokusSchritt = null } = {}) {
         <div class="card an-kopf">
           <input type="text" id="an-titel" value="${esc(f.titel)}" aria-label="Titel der Stelle" maxlength="160">
           <span class="an-prozent">${p}% erledigt</span>
-          <div class="an-bar gross"><i style="width:${p}%"></i></div>
+          <div class="an-bar gross"><i style="--wert:${p}"></i></div>
         </div>
         <nav class="card an-schritte" aria-label="Analyseschritte">${AN_SCHRITTE.map(([k, l], i) => {
           const aktiv = AN.schritt === i;
