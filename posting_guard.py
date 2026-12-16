@@ -513,6 +513,12 @@ _IMPLIZIT_SCHLIESST: dict[str, set[str]] = {
 }
 
 
+def _umbruch(visible: list[str]) -> None:
+    """Zeilenumbruch anfügen, ohne Leerzeilen zu stapeln."""
+    if visible and not visible[-1].endswith("\n"):
+        visible.append("\n")
+
+
 def clean_html(markup: str, findings: dict) -> str:
     findings["hidden_blocks"] = []
     findings["hiddenUrls"] = []
@@ -576,9 +582,11 @@ def clean_html(markup: str, findings: dict) -> str:
                         break
                     if stack[i]["tag"] == offen:
                         if offen in BLOCK_TAGS:
-                            visible.append("\n")
+                            _umbruch(visible)
                         del stack[i:]
                         break
+            if tag in BLOCK_TAGS:
+                _umbruch(visible)   # Block beginnt auf neuer Zeile
             hide = attrs_hidden(raw_attrs)
             stack.append({"tag": tag, "hidden": hide})
             if hide:
@@ -591,7 +599,7 @@ def clean_html(markup: str, findings: dict) -> str:
                     del stack[i:]
                     break
             if tag in BLOCK_TAGS:
-                visible.append("\n")
+                _umbruch(visible)
 
     for m in re.finditer(r"""https?://[^\s<>"')\]]+""", collected_hidden["text"]):
         findings["hiddenUrls"].append(m.group(0))

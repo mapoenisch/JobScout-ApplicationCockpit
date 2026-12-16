@@ -49,6 +49,11 @@ class PostingGuardTest(unittest.TestCase):
         self.assertIn(flagge, r["clean"])
         self.assertEqual(r["findings"]["tag_chars_removed"], 0)
 
+    def test_blockelemente_trennen_text(self):
+        r = guard("<div><strong>Requirements</strong><ul><li>Python experience</li></ul></div>",
+                  "html")
+        self.assertEqual(r["clean"], "Requirements\nPython experience")
+
     def test_implizites_schliessen_bleibt_in_der_liste(self):
         html = ("<ul><li hidden>Hidden outer<ul><li>Hidden nested</li></ul>"
                 "Hidden tail</li><li>Visible</li></ul>")
