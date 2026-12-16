@@ -18,6 +18,7 @@ Stellenanzeigen statt Leads.
 
 ## Inhalt
 
+- [Neu in Version 2.0](#neu-in-version-20)
 - [Schnellstart](#schnellstart)
 - [Funktionen im Überblick](#funktionen-im-überblick)
 - [Jobquellen](#jobquellen)
@@ -26,6 +27,27 @@ Stellenanzeigen statt Leads.
 - [Dateien & Datenschutz](#dateien--datenschutz)
 - [Architektur & Tech-Stack](#architektur--tech-stack)
 - [Tests](#tests)
+
+---
+
+## Neu in Version 2.0
+
+- **Interview-Workspace:** 12 Coach-Schritte pro Firma, von der Recherche bis
+  zur Gehaltsverhandlung ([Details](#interview-workspace))
+- **Tiefere Stellenanalyse:** sechs Blickwinkel, Angabe zur Sicherheit jeder
+  Aussage und Rückfragen an Recruiter
+- **Schutz vor manipulierten Anzeigen:** versteckter Text und an die KI
+  gerichtete Anweisungen werden vor der Übergabe an Claude entfernt
+- **Ehrlicher Lebenslauf:** Warnung, wenn aus „unterstützte“ ein „leitete“
+  wird, und eine Liste gesperrter Aussagen
+- **Score vs. Rücklauf:** die Pipeline zeigt, ob hoch bewertete Stellen auch
+  öfter antworten
+- **Darstellung** umschaltbar: Auto, Hell oder Dunkel
+- Überarbeitete Bedienung (Tastatur, Kontraste, Mobilansicht, Animationen)
+- Alle gemeldeten CodeQL-Sicherheitshinweise behoben
+
+Alle Änderungen stehen in den
+[Releases](https://github.com/mapoenisch/JobScout-ApplicationCockpit/releases).
 
 ---
 
@@ -142,7 +164,9 @@ Das Cockpit (`jobscout_app.py`) ist eine lokale Weboberfläche ohne
 Zusatzpakete („Stempelkarte“-Design mit lokal eingebundenen Schriften *Archivo*
 und *Spline Sans Mono* – ohne externe Font-Anfragen). Es lauscht nur auf
 `127.0.0.1` und nimmt schreibende Anfragen nur mit dem Header `X-JobScout: 1`
-an (Schutz gegen fremde Webseiten).
+an (Schutz gegen fremde Webseiten). Dateizugriffe sind auf den Projektordner
+(und Zwischendateien im Temp-Ordner) beschränkt. Die Darstellung lässt sich in
+der Seitenleiste zwischen `Auto`, `Hell` und `Dunkel` umschalten.
 
 ### Dashboard
 - Begrüßung mit Datum, Stand des letzten Suchlaufs und Hinweisbanner bei
@@ -199,6 +223,8 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 - „Als beworben markieren“ setzt Bewerbungsdatum und Wiedervorlage (Standard
   12 Tage, unter Einstellungen anpassbar); fällige Wiedervorlagen werden
   hervorgehoben und lassen sich per „Nachgefasst“ festhalten
+- Karte **Score vs. Rücklauf:** wertet den Statusverlauf
+  (`pipeline_status_log.csv`) nach Score aus
 
 ### Mein Profil
 
@@ -471,7 +497,7 @@ Schriften (*Archivo*, *Spline Sans Mono*) · Poppler (`pdftotext`, `pdftoppm`,
 python3 -m unittest discover -s tests
 ```
 
-Die 38 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
+Die 109 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
 werden simuliert (inkl. Fallback-Stub, falls `requests` in der aktiven
 Python-Umgebung nicht installiert ist), und der PDF-Export-Test nutzt Google
 Chrome headless (mit automatischem `--no-sandbox`-Fallback in verschachtelten
