@@ -427,18 +427,19 @@ def _md_zu_html(text: str) -> str:
         if code:
             aus.append(_html.escape(zeile))
             continue
-        h = re.match(r"^(#{1,6})[ \t](.*)$", zeile)
-        li = re.match(r"([-*+]|\d+[.)])[ \t](.*)$", zeile.lstrip())
+        h = re.match(r"(#{1,6})[ \t]", zeile)
+        rest = zeile.lstrip()
+        li = re.match(r"([-*+]|\d{1,9}[.)])[ \t]", rest)
         if h:
             schliesse()
-            aus.append(f"<h{len(h[1])}>{inline(h[2].lstrip())}</h{len(h[1])}>")
+            aus.append(f"<h{len(h[1])}>{inline(zeile[h.end():].lstrip())}</h{len(h[1])}>")
         elif li:
             art = "ol" if li[1][0].isdigit() else "ul"
             if liste != art:
                 schliesse()
                 aus.append(f"<{art}>")
                 liste = art
-            aus.append(f"<li>{inline(li[2])}</li>")
+            aus.append(f"<li>{inline(rest[li.end():].lstrip())}</li>")
         elif not zeile.strip():
             schliesse()
         elif re.match(r"^\s*([-*_]\s*){3,}$", zeile):
