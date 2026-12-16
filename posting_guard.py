@@ -575,17 +575,38 @@ def verdict(f: dict) -> str:
     return "✅ clean"
 
 
+# Bekannte HTML-Elemente – nur sie lösen die automatische HTML-Erkennung aus.
+# Sonst würde technische Notation wie std::vector<T> als Markup gestrippt.
+HTML_TAGS = frozenset({
+    "a", "abbr", "address", "article", "aside", "b", "base", "blockquote", "body",
+    "br", "button", "caption", "code", "col", "dd", "details", "div", "dl", "dt",
+    "em", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3",
+    "h4", "h5", "h6", "head", "header", "hr", "html", "i", "iframe", "img",
+    "input", "label", "li", "link", "main", "meta", "nav", "noscript", "ol",
+    "option", "p", "pre", "script", "section", "select", "small", "source",
+    "span", "strong", "style", "summary", "svg", "table", "tbody", "td",
+    "template", "textarea", "tfoot", "th", "thead", "title", "tr", "u", "ul",
+    "video", "wbr",
+})
+_TAG_VERMUTUNG_RE = re.compile(
+    r"<\s*/?\s*([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^>]*)?>")
+
+
+def _html_vermutung(raw: str) -> bool:
+    return any(m.group(1).lower() in HTML_TAGS
+               for m in _TAG_VERMUTUNG_RE.finditer(raw[:2000]))
+
+
 def guard(raw: str, mode: str | None = None) -> dict:
     """Bereinigt eine Stellenanzeige und liefert ``{"clean", "findings"}``.
 
-    ``mode``: "html" oder "text"; ohne Angabe wird HTML an den ersten Tags
-    erkannt. Das Ergebnis ist beratend – der Aufrufer entscheidet, was er mit
-    den Befunden macht.
+    ``mode``: "html" oder "text"; ohne Angabe wird HTML nur an bekannten
+    HTML-Elementen erkannt (nicht an jeder spitzen Klammer). Das Ergebnis ist
+    beratend – der Aufrufer entscheidet, was er mit den Befunden macht.
     """
     findings = {"hidden_blocks": [], "hiddenUrls": []}
     if mode is None:
-        mode = "html" if re.search(
-            r"<\s*/?\s*[a-z][a-z0-9-]*(?:\s[^>]*)?>", raw[:2000], re.I) else "text"
+        mode = "html" if _html_vermutung(raw) else "text"
     visible_text = clean_html(raw, findings) if mode == "html" else raw
     ergebnis = scan_text(visible_text, findings)
     f = ergebnis["findings"]

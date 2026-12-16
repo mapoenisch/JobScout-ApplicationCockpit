@@ -49,6 +49,17 @@ class PostingGuardTest(unittest.TestCase):
         self.assertIn(flagge, r["clean"])
         self.assertEqual(r["findings"]["tag_chars_removed"], 0)
 
+    def test_technische_notation_wird_nicht_als_html_geparst(self):
+        text = "Experience with std::vector<T> and std::map<K,V> required."
+        r = guard(text)
+        self.assertEqual(r["findings"]["mode"], "text")
+        self.assertEqual(r["clean"], text)
+
+    def test_echtes_html_wird_weiter_erkannt(self):
+        r = guard("<p>Hallo</p>")
+        self.assertEqual(r["findings"]["mode"], "html")
+        self.assertEqual(r["clean"], "Hallo")
+
     def test_deutsche_entities_werden_dekodiert(self):
         r = guard("<p>Vertrieb f&uuml;r Gro&szlig;kunden &ndash; M&uuml;nchen</p>", "html")
         self.assertEqual(r["clean"], "Vertrieb für Großkunden – München")

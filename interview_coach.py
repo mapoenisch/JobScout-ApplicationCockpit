@@ -347,6 +347,9 @@ def _passender_fall(firma: str, position: str = "",
             n = _norm_firma(f.get("titel") or "")
             if n and pz and (pz in n or n in pz):
                 return f
+        # Explizit gewählte Rolle ohne passende Analyse: lieber keine als
+        # eine fremde Stelle (sonst coacht die Session die falsche Bewerbung).
+        return None
     return kandidaten[0]
 
 
