@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import html as htmlmod
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -185,9 +186,8 @@ def baue_mappe(daten: dict) -> dict:
     erlaubt = _erlaubt()
     cv.BEWERBUNGEN_DIR.mkdir(exist_ok=True)
     zusatz = cv._dateiname(daten.get("firma") or "") or date.today().isoformat()
-    ausgabe = (cv.BEWERBUNGEN_DIR / f"Bewerbungsmappe_{zusatz}.pdf").resolve()
-    if not ausgabe.is_relative_to(cv.BEWERBUNGEN_DIR.resolve()):
-        raise ValueError("Ungültiger Dateiname")
+    ausgabe = cv.sicher_in(os.path.join(cv.BEWERBUNGEN_DIR, f"Bewerbungsmappe_{zusatz}.pdf"),
+                           cv.BEWERBUNGEN_DIR)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         pdfs, inhalt = [], []

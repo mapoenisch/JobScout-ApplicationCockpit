@@ -380,6 +380,16 @@ def word_zu_pdf(quelle: Path, ziel: Path):
     _drucke(chrome, html, ziel)
 
 
+def sicher_in(pfad, *basen) -> Path:
+    """Kanonischer Pfad, der innerhalb einer der Basen liegen muss. Bewusst mit
+    realpath + startswith: diese Prüfung erkennt auch CodeQL."""
+    ziel = os.path.realpath(pfad)
+    praefixe = tuple(os.path.join(os.path.realpath(b), "") for b in basen)
+    if not ziel.startswith(praefixe):
+        raise ValueError("Pfad nicht erlaubt")
+    return Path(ziel)
+
+
 TEXT_ENDUNGEN = (".md", ".markdown", ".txt")
 BILD_SIGNATUREN = {b"\x89PNG": "png", b"\xff\xd8\xff": "jpeg"}
 
@@ -417,18 +427,19 @@ def _md_zu_html(text: str) -> str:
         if code:
             aus.append(_html.escape(zeile))
             continue
-        h = re.match(r"^(#{1,6})[ \t]+(.*)$", zeile)
-        li = re.match(r"([-*+]|\d+[.)])[ \t]+(.*)$", zeile.lstrip())
+        h = re.match(r"(#{1,6})[ \t]", zeile)
+        rest = zeile.lstrip()
+        li = re.match(r"([-*+]|\d{1,9}[.)])[ \t]", rest)
         if h:
             schliesse()
-            aus.append(f"<h{len(h[1])}>{inline(h[2])}</h{len(h[1])}>")
+            aus.append(f"<h{len(h[1])}>{inline(zeile[h.end():].lstrip())}</h{len(h[1])}>")
         elif li:
             art = "ol" if li[1][0].isdigit() else "ul"
             if liste != art:
                 schliesse()
                 aus.append(f"<{art}>")
                 liste = art
-            aus.append(f"<li>{inline(li[2])}</li>")
+            aus.append(f"<li>{inline(rest[li.end():].lstrip())}</li>")
         elif not zeile.strip():
             schliesse()
         elif re.match(r"^\s*([-*_]\s*){3,}$", zeile):
@@ -680,9 +691,7 @@ def exportiere_pdf(daten: dict) -> dict:
     name = f"{_dateiname(daten.get('name') or '')}_Lebenslauf"   # Vorname_Nachname_Lebenslauf
     if zusatz:
         name += f"_{zusatz}"
-    ziel = (BEWERBUNGEN_DIR / f"{name}.pdf").resolve()
-    if not ziel.is_relative_to(BEWERBUNGEN_DIR.resolve()):
-        raise ValueError("Ungültiger Dateiname")
+    ziel = sicher_in(os.path.join(BEWERBUNGEN_DIR, f"{name}.pdf"), BEWERBUNGEN_DIR)
     seiten, zoom = _drucke_cv(chrome, html, ziel, bool(daten.get("eine_seite")))
     return {"ok": True, "pfad": str(ziel.relative_to(BASIS)), "seiten": seiten,
             "zoom": zoom, "datum": date.today().isoformat()}
@@ -743,11 +752,9 @@ def _zoom_aus(html: str) -> float:
 
 
 def _seiten(pdf: Path) -> int:
-    pdf = Path(pdf).resolve()
     # Interne Renderings landen teils in temporären Ordnern (Vorschau, Mappe).
-    erlaubt = (pdf.is_relative_to(BASIS.resolve())
-               or pdf.is_relative_to(Path(tempfile.gettempdir()).resolve()))
-    if not erlaubt or not pdf.is_file():
+    pdf = sicher_in(pdf, BASIS, tempfile.gettempdir())
+    if not pdf.is_file():
         raise ValueError("PDF nicht gefunden")
     return max(1, len(re.findall(rb"/Type\s*/Page[^s]", pdf.read_bytes())))
 
@@ -761,14 +768,16 @@ def _drucke(chrome: str, html: str, ziel: Path):
     # Nur PDF-Namen ohne Steuer-/Sonderzeichen an Chrome weiterreichen.
     if ziel.suffix.lower() != ".pdf" or not re.fullmatch(r"[\w.\- ()]+", ziel.name):
         raise ValueError("Ungültiger Zielpfad")
+    ziel = sicher_in(ziel, BASIS, tempfile.gettempdir())
     with tempfile.TemporaryDirectory() as tmp:
         quelle = Path(tmp) / "cv.html"
         quelle.write_text(html, encoding="utf-8")
-        if ziel.exists():
-            ziel.unlink()
+        # Chrome bekommt nur den festen Temp-Pfad, nie den Namen aus der Anfrage.
+        ausgabe = Path(tmp) / "ausgabe.pdf"
+        ziel.unlink(missing_ok=True)
         cmd = [chrome, "--headless=new", "--disable-gpu", "--no-first-run",
                "--no-default-browser-check", f"--user-data-dir={tmp}/profil",
-               "--no-pdf-header-footer", f"--print-to-pdf={ziel}",
+               "--no-pdf-header-footer", f"--print-to-pdf={ausgabe}",
                quelle.as_uri()]
         r = subprocess.run(cmd, capture_output=True, timeout=90)
         # In verschachtelten Sandbox-Umgebungen scheitert Chromes eigene Prozess-Sandbox/Crashpad;
@@ -776,6 +785,8 @@ def _drucke(chrome: str, html: str, ziel: Path):
         if r.returncode != 0 and _ist_chrome_sandbox_fehler(r.stderr):
             r = subprocess.run([cmd[0], "--no-sandbox", *cmd[1:]],
                                capture_output=True, timeout=90)
+        if r.returncode == 0 and ausgabe.exists():
+            shutil.move(ausgabe, ziel)
     if r.returncode != 0 or not ziel.exists():
         raise RuntimeError("PDF-Export fehlgeschlagen: "
                            + r.stderr.decode("utf-8", "replace").strip()[-300:])
@@ -787,15 +798,10 @@ def _drucke(chrome: str, html: str, ziel: Path):
 
 def _sicherer_name(name: str, endung: str, ordner: Path = ZERT_DIR) -> str:
     stamm = _dateiname(Path(name).stem) or "Dokument"
-    basis = ordner.resolve()
-    ziel = (basis / f"{stamm}{endung}").resolve()
-    if not ziel.is_relative_to(basis):
-        raise ValueError("Ungültiger Dateiname")
+    ziel = sicher_in(os.path.join(ordner, f"{stamm}{endung}"), ordner)
     n = 2
     while ziel.exists():
-        ziel = (basis / f"{stamm}_{n}{endung}").resolve()
-        if not ziel.is_relative_to(basis):
-            raise ValueError("Ungültiger Dateiname")
+        ziel = sicher_in(os.path.join(ordner, f"{stamm}_{n}{endung}"), ordner)
         n += 1
     return ziel.name
 

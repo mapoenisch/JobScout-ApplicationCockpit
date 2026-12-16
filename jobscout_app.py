@@ -306,7 +306,8 @@ def oeffne_claude_im_terminal(prompt: str, kennung: str) -> dict:
     # Kennung ist Teil des Dateinamens: auf harmlose Zeichen begrenzen.
     kennung = (re.sub(r"[^A-Za-z0-9_-]+", "_", kennung or "").strip("_")[:40]
                or "prompt")
-    datei = LAUFZEIT_DIR / f"prompt_{kennung}_{int(time.time())}.txt"
+    datei = cv_editor.sicher_in(
+        os.path.join(LAUFZEIT_DIR, f"prompt_{kennung}_{int(time.time())}.txt"), LAUFZEIT_DIR)
     datei.write_text(prompt, encoding="utf-8")
     shell = (f"cd {_shell_quote(str(BASIS))} && "
              f"claude \"$(cat {_shell_quote(str(datei))})\"")
@@ -449,9 +450,10 @@ def tracker_aktion(daten: dict) -> dict:
 
 
 def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
-    ziel = (BASIS / rel).resolve()
-    if not ziel.is_relative_to(BASIS.resolve()):
-        raise ValueError("Datei nicht freigegeben")
+    try:
+        ziel = cv_editor.sicher_in(os.path.join(BASIS, rel), BASIS)
+    except ValueError as e:
+        raise ValueError("Datei nicht freigegeben") from e
     erlaubt = {p.resolve(): p.resolve() for p in _alle_dokumente()}
     erlaubt |= {p.resolve(): p.resolve() for p in BASIS.glob("kurs_empfehlungen_*.md")}
     erlaubt |= {p.resolve(): p.resolve() for p in cv_editor.UNTERLAGEN_DIR.rglob("*")
@@ -918,7 +920,7 @@ class Handler(BaseHTTPRequestHandler):
                 # keine Steuerzeichen, kein Response-Splitting.
                 name = re.sub(r"[^\w.\- ]+", "_", Path(rel).name) or "datei"
                 self.send_header("Content-Disposition", "attachment; filename*=UTF-8''"
-                                 + quote(name))
+                                 + quote(name).replace("\r", "").replace("\n", ""))
                 self.end_headers()
                 return self.wfile.write(body)
             if url.path.startswith("/datei/"):
