@@ -1111,7 +1111,7 @@ async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung 
   toast(text, false, {
     label: "Rückgängig",
     fn: () => trackerUpdate({
-      aktion: "update", id: r.id, ...vorher,
+      aktion: "update", id: r.id, ...vorher, rueckgaengig: true,
       pruefen: { Firma: r.Firma, Position: r.Position, Link: r.Link, "Erstellt am": r["Erstellt am"] },
     }, `${r.Firma}: zurückgesetzt`),
   });

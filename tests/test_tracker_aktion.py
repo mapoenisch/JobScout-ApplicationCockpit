@@ -98,6 +98,18 @@ class TrackerAktionTest(unittest.TestCase):
         eintrag = pipeline_log.lade_log()[-1]
         self.assertEqual((eintrag["Position"], eintrag["Score"]), ("Engineer", "41"))
 
+    def test_rueckgaengig_wird_als_solches_geloggt(self):
+        tracker = Path(self._tmp.name) / "tracker.csv"
+        tracker.write_text(
+            "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+            "Acme;Engineer;https://x/engineer;interview;;;;\n", encoding="utf-8-sig")
+        with patch.object(app, "TRACKER_PFAD", tracker):
+            app.tracker_aktion({"aktion": "update", "id": 0, "Status": "beworben",
+                                "rueckgaengig": True})
+        eintrag = pipeline_log.lade_log()[-1]
+        self.assertEqual((eintrag["Alt"], eintrag["Neu"], eintrag["Quelle"]),
+                         ("interview", "beworben", "rueckgaengig"))
+
 
 if __name__ == "__main__":
     unittest.main()

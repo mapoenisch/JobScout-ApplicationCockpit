@@ -139,10 +139,23 @@ class PipelineLogTest(unittest.TestCase):
             encoding="utf-8-sig")
         pipeline_log.initialisiere_aus_tracker()
         pipeline_log.log_uebergang("Alpha GmbH", "SDR", "beworben", "interview")
-        pipeline_log.log_uebergang("Alpha GmbH", "SDR", "interview", "beworben")
+        pipeline_log.log_uebergang("Alpha GmbH", "SDR", "interview", "beworben",
+                                   quelle="rueckgaengig")
         hoch = next(b for b in pipeline_log.kalibrierung()["bereiche"]
                     if b["bereich"] == "70–100")
         self.assertEqual((hoch["rueckmeldungen"], hoch["interviews"]), (0, 0))
+
+    def test_nachgefasst_nach_interview_loescht_das_interview_nicht(self):
+        self.tracker.write_text(
+            "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+            "Alpha GmbH;SDR;https://jobs.example/alpha;follow-up;2026-01-01;2026-01-02;;;\n",
+            encoding="utf-8-sig")
+        pipeline_log.initialisiere_aus_tracker()
+        pipeline_log.log_uebergang("Alpha GmbH", "SDR", "beworben", "interview")
+        pipeline_log.log_uebergang("Alpha GmbH", "SDR", "interview", "follow-up")
+        hoch = next(b for b in pipeline_log.kalibrierung()["bereiche"]
+                    if b["bereich"] == "70–100")
+        self.assertEqual((hoch["rueckmeldungen"], hoch["interviews"]), (1, 1))
 
     def test_echtes_interview_bleibt_auch_nach_absage_gezaehlt(self):
         self.tracker.write_text(

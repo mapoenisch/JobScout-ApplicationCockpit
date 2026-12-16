@@ -204,8 +204,13 @@ def _wirksame_eintraege(log: list[dict]) -> dict[tuple[str, str], list[dict]]:
             _app_schluessel(e.get("Firma"), e.get("Position")), [])
         if kette:
             letzter = kette[-1]
+            # Nur ein EXPLIZITES Rückgängig (Marker aus dem Undo-Toast) nimmt
+            # den vorigen Eintrag zurück. Ein normales „nachgefasst“ erzeugt
+            # dieselbe Umkehr (interview → follow-up) und darf ein echtes
+            # Interview nicht aus der Wirkungskette löschen.
             if ((e.get("Neu") or "").strip() == (letzter.get("Alt") or "").strip()
-                    and (e.get("Alt") or "").strip() == (letzter.get("Neu") or "").strip()):
+                    and (e.get("Alt") or "").strip() == (letzter.get("Neu") or "").strip()
+                    and (e.get("Quelle") or "").strip() == "rueckgaengig"):
                 kette.pop()
                 continue
         kette.append(e)

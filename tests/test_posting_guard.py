@@ -49,6 +49,14 @@ class PostingGuardTest(unittest.TestCase):
         self.assertIn(flagge, r["clean"])
         self.assertEqual(r["findings"]["tag_chars_removed"], 0)
 
+    def test_implizites_schliessen_bleibt_in_der_liste(self):
+        html = ("<ul><li hidden>Hidden outer<ul><li>Hidden nested</li></ul>"
+                "Hidden tail</li><li>Visible</li></ul>")
+        r = guard(html, "html")
+        self.assertIn("Visible", r["clean"])
+        self.assertNotIn("Hidden nested", r["clean"])
+        self.assertNotIn("Hidden tail", r["clean"])
+
     def test_implizit_geschlossene_absaetze_erben_kein_hidden(self):
         r = guard("<p hidden>Tracking text<p>Sales Manager<p>Requirements: CRM experience",
                   "html")

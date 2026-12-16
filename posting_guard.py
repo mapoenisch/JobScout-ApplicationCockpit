@@ -484,6 +484,19 @@ def _split_html_tags(markup: str) -> list[str]:
     return tokens
 
 
+# Grenzen der HTML-Scopes: Ein implizites Schließen darf eine Liste oder
+# Tabelle nicht verlassen – sonst beendet ein verschachteltes <li> das äußere.
+_SKOPP_GRENZEN: dict[str, set[str]] = {
+    "p": {"button", "table", "td", "th", "caption", "template"},
+    "li": {"ul", "ol", "menu"},
+    "dt": {"dl"}, "dd": {"dl"},
+    "option": {"select", "datalist", "optgroup"},
+    "tr": {"table", "template"}, "td": {"table", "template"},
+    "th": {"table", "template"},
+    "thead": {"table", "template"}, "tbody": {"table", "template"},
+    "tfoot": {"table", "template"},
+}
+
 _TAG_RE = re.compile(r"^<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9-]*)([\s\S]*)>$")
 
 # HTML erlaubt weggelassene End-Tags. Ein neues Element schließt daher offene
@@ -554,9 +567,13 @@ def clean_html(markup: str, findings: dict) -> str:
                 visible.append("\n")
             continue
         if not closing:
-            # Offene Elemente, die dieses Tag in HTML implizit beendet, zuerst schließen.
+            # Offene Elemente, die dieses Tag in HTML implizit beendet, zuerst
+            # schließen – aber nie über eine Scope-Grenze (Liste/Tabelle) hinweg.
             for offen in _IMPLIZIT_SCHLIESST.get(tag, ()):
+                grenzen = _SKOPP_GRENZEN.get(offen, ())
                 for i in range(len(stack) - 1, -1, -1):
+                    if stack[i]["tag"] in grenzen:
+                        break
                     if stack[i]["tag"] == offen:
                         if offen in BLOCK_TAGS:
                             visible.append("\n")

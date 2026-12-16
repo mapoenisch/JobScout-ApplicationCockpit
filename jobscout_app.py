@@ -441,8 +441,10 @@ def tracker_aktion(daten: dict) -> dict:
             raise ValueError("Unbekannte Aktion")
         speichere_tracker(rows)
         if r.get("Status") != alt_status:
-            pipeline_log.log_uebergang(r["Firma"], r["Position"], alt_status,
-                                       r["Status"], link=r.get("Link", ""))
+            pipeline_log.log_uebergang(
+                r["Firma"], r["Position"], alt_status, r["Status"],
+                link=r.get("Link", ""),
+                quelle="rueckgaengig" if daten.get("rueckgaengig") else "cockpit")
     return {"ok": True, "eintrag": r, "followup_tage": followup_tage()}
 
 
