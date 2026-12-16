@@ -223,13 +223,18 @@ def kalibrierung() -> dict:
                             for e in kette)}
     gruppen = {k: {"bereich": k, "bewerbungen": 0, "rueckmeldungen": 0,
                    "interviews": 0} for k in EIMER}
+    # Status, die belegen, dass die Bewerbung den Vorbereitungsstand verlassen hat –
+    # auch ohne „Beworben am“ (der Tracker erlaubt solche Einträge direkt).
+    fortschritt = {"beworben", "follow-up", "interview", "absage", "angebot"}
     for r in eintraege:
-        if not (r.get("Beworben am") or r.get("Status") == "beworben"):
+        schluessel = _app_schluessel(r["Firma"], r["Position"])
+        verlauf = any((e.get("Neu") or "") in fortschritt
+                      for e in wirksam.get(schluessel, []))
+        if not (r.get("Beworben am") or r.get("Status") in fortschritt or verlauf):
             continue
         g = gruppen[_eimer(_verlaufs_score(log, r["Firma"], r.get("Position", ""),
                                           r.get("Link", "")))]
         g["bewerbungen"] += 1
-        schluessel = _app_schluessel(r["Firma"], r["Position"])
         rueck = (r["Status"] in RUECKMELDUNG or bool(r.get("Ergebnis"))
                  or schluessel in rueck_log)
         interview = r["Status"] in ("interview", "angebot") or schluessel in interview_log

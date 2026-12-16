@@ -156,6 +156,24 @@ class PipelineLogTest(unittest.TestCase):
                     if b["bereich"] == "70–100")
         self.assertEqual((hoch["rueckmeldungen"], hoch["interviews"]), (1, 1))
 
+    def test_bewerbung_ohne_datum_aber_mit_status_zaehlt(self):
+        self.tracker.write_text(
+            "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+            "Alpha GmbH;SDR;https://jobs.example/alpha;interview;;;;\n",
+            encoding="utf-8-sig")
+        hoch = next(b for b in pipeline_log.kalibrierung()["bereiche"]
+                    if b["bereich"] == "70–100")
+        self.assertEqual((hoch["bewerbungen"], hoch["rueckmeldungen"],
+                          hoch["interviews"]), (1, 1, 1))
+
+    def test_vorbereitet_ohne_datum_zaehlt_nicht(self):
+        self.tracker.write_text(
+            "Firma;Position;Link;Status;Erstellt am;Beworben am;Follow-up am;Ergebnis;Notizen\n"
+            "Alpha GmbH;SDR;https://jobs.example/alpha;vorbereitet;;;;\n",
+            encoding="utf-8-sig")
+        k = pipeline_log.kalibrierung()
+        self.assertEqual(sum(b["bewerbungen"] for b in k["bereiche"]), 0)
+
     def test_verlaufs_score_fallback_ranking(self):
         self.assertEqual(pipeline_log._verlaufs_score([], "Beta AG", "AE"), "41")
 
