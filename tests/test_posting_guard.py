@@ -49,6 +49,13 @@ class PostingGuardTest(unittest.TestCase):
         self.assertIn(flagge, r["clean"])
         self.assertEqual(r["findings"]["tag_chars_removed"], 0)
 
+    def test_implizit_geschlossene_absaetze_erben_kein_hidden(self):
+        r = guard("<p hidden>Tracking text<p>Sales Manager<p>Requirements: CRM experience",
+                  "html")
+        self.assertIn("Sales Manager", r["clean"])
+        self.assertIn("Requirements", r["clean"])
+        self.assertNotIn("Tracking", r["clean"])
+
     def test_technische_notation_wird_nicht_als_html_geparst(self):
         text = "Experience with std::vector<T> and std::map<K,V> required."
         r = guard(text)

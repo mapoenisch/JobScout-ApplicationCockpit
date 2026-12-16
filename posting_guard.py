@@ -486,6 +486,19 @@ def _split_html_tags(markup: str) -> list[str]:
 
 _TAG_RE = re.compile(r"^<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9-]*)([\s\S]*)>$")
 
+# HTML erlaubt weggelassene End-Tags. Ein neues Element schließt daher offene
+# Vorgänger implizit – sonst erbt sichtbarer Inhalt den hidden-Zustand eines
+# nie geschlossenen Elements (z. B. <p hidden>Text<p>Sichtbar …).
+_IMPLIZIT_SCHLIESST: dict[str, set[str]] = {
+    **{t: {"p"} for t in BLOCK_TAGS | {"p", "menu", "details", "dialog", "summary"}},
+    "li": {"li"},
+    "dt": {"dt", "dd"}, "dd": {"dt", "dd"},
+    "option": {"option"}, "optgroup": {"option", "optgroup"},
+    "tr": {"tr", "td", "th"}, "td": {"td", "th"}, "th": {"td", "th"},
+    "thead": {"thead", "tbody", "tfoot"}, "tbody": {"thead", "tbody", "tfoot"},
+    "tfoot": {"thead", "tbody", "tfoot"},
+}
+
 
 def clean_html(markup: str, findings: dict) -> str:
     findings["hidden_blocks"] = []
@@ -541,6 +554,14 @@ def clean_html(markup: str, findings: dict) -> str:
                 visible.append("\n")
             continue
         if not closing:
+            # Offene Elemente, die dieses Tag in HTML implizit beendet, zuerst schließen.
+            for offen in _IMPLIZIT_SCHLIESST.get(tag, ()):
+                for i in range(len(stack) - 1, -1, -1):
+                    if stack[i]["tag"] == offen:
+                        if offen in BLOCK_TAGS:
+                            visible.append("\n")
+                        del stack[i:]
+                        break
             hide = attrs_hidden(raw_attrs)
             stack.append({"tag": tag, "hidden": hide})
             if hide:

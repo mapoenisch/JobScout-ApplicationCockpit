@@ -48,17 +48,19 @@ _TRACKING_PARAM = re.compile(
 def _norm_link(link: str) -> str:
     """Link vereinheitlichen, ohne Stellen zu verwechseln.
 
-    Identitätsstiftende Query-Parameter (z. B. ``?id=1``) bleiben erhalten –
-    nur bekannte Tracking-Parameter fallen weg. Sonst würden
-    ``/job?id=1`` und ``/job?id=2`` denselben Score bekommen.
+    Nur Schema/Host sind case-insensitiv. Pfad, Query-Werte und Fragment
+    bleiben in ihrer Schreibweise: ``?jobId=AbC`` und ``?jobId=aBc`` sind
+    verschiedene Stellen. Identitätsstiftende Parameter bleiben erhalten,
+    bekannte Tracking-Parameter fallen weg.
     """
-    link = (link or "").strip().lower()
-    link = re.sub(r"^https?://", "", link)
-    pfad, _, fragment = link.partition("#")
+    link = (link or "").strip()
+    m = re.match(r"^https?://([^/?#]*)(.*)$", link, re.I)
+    host, rest = (m.group(1).lower(), m.group(2)) if m else ("", link)
+    pfad, _, fragment = rest.partition("#")
     pfad, _, query = pfad.partition("?")
     teile = [t for t in query.split("&")
              if t and not _TRACKING_PARAM.match(t.split("=", 1)[0])]
-    ziel = pfad.rstrip("/")
+    ziel = (host + pfad).rstrip("/")
     if teile:
         ziel += "?" + "&".join(sorted(teile))
     if fragment:

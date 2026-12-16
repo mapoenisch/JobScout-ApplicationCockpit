@@ -174,6 +174,23 @@ class PipelineLogTest(unittest.TestCase):
         k = pipeline_log.kalibrierung()
         self.assertEqual(sum(b["bewerbungen"] for b in k["bereiche"]), 0)
 
+    def test_norm_link_behaelt_grossschreibung_in_pfad_und_query(self):
+        a = pipeline_log._norm_link("https://x/job?jobId=AbC")
+        b = pipeline_log._norm_link("https://x/job?jobId=aBc")
+        self.assertNotEqual(a, b)
+        # Host bleibt case-insensitiv
+        self.assertEqual(pipeline_log._norm_link("https://X/job?jobId=AbC"),
+                         pipeline_log._norm_link("https://x/job?jobId=AbC"))
+
+    def test_score_fuer_respektiert_case_im_query(self):
+        self.jobs.write_text(
+            "Neu;Score;Titel;Firma;Ort;Remote;Veröffentlicht;Gründe;Link;Quelle\n"
+            "NEU;82;Sales;Acme;Leipzig;nein;;;https://x/job?jobId=AbC;BA\n"
+            "NEU;41;Engineer;Acme;Leipzig;nein;;;https://x/job?jobId=aBc;BA\n",
+            encoding="utf-8-sig")
+        self.assertEqual(pipeline_log.score_fuer("Acme", "https://x/job?jobId=aBc"), "41")
+        self.assertEqual(pipeline_log.score_fuer("Acme", "https://x/job?jobId=AbC"), "82")
+
     def test_verlaufs_score_fallback_ranking(self):
         self.assertEqual(pipeline_log._verlaufs_score([], "Beta AG", "AE"), "41")
 
