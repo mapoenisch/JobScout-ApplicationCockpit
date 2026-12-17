@@ -120,6 +120,16 @@ class LebenslaufImportLokalTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._import("aus", IMPORT_ANTWORT)
 
+    def test_zu_lange_unterlagen_werden_abgelehnt(self):
+        # Kein stilles Kürzen: lieber klar ablehnen, als Dokumente und
+        # spätere Abschnitte ungesehen wegzulassen (Review-Befund PR #18).
+        with mock.patch.object(lokale_ki, "chat_json") as chat, \
+             self.assertRaises(RuntimeError) as fehler:
+            cv_editor.strukturiere_mit_lokal(
+                "x" * (cv_editor.MAX_LOKAL_ZEICHEN + 1))
+        chat.assert_not_called()
+        self.assertIn("einzeln", str(fehler.exception))
+
     def test_ungueltige_antwort_wird_abgelehnt(self):
         with self.assertRaises(RuntimeError):
             self._import("lokal", {"profil": {}, "lebenslauf": {}})
@@ -154,6 +164,14 @@ class UnsichereAngabenTest(unittest.TestCase):
         out = cv_editor.unsichere_angaben(
             {"eintrag": {"start": "05/2020"}}, "Beginn im Jahr 2020")
         self.assertEqual(out, [])
+
+    def test_alle_unsicheren_angaben_werden_zurueckgegeben(self):
+        # Kein stilles Limit: auch jenseits von 40 Einträgen muss die
+        # Prüfliste vollständig sein (Review-Befund PR #18).
+        daten = {f"feld{i}": f"beleg{i}" for i in range(50)}
+        out = cv_editor.unsichere_angaben(daten, "Das Dokument nennt nichts dergleichen.")
+        self.assertEqual(len(out), 50)
+        self.assertEqual({x["pfad"] for x in out}, set(daten))
 
     def test_schema_aus_vorlage(self):
         s = cv_editor.schema_aus_vorlage({"a": "", "b": [""], "c": True})

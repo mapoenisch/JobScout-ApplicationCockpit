@@ -738,9 +738,24 @@ def _pruefe_import(daten: dict) -> tuple[dict, dict]:
     return profil, lebenslauf
 
 
+MAX_LOKAL_ZEICHEN = 20000
+
+
 def strukturiere_mit_lokal(text: str) -> dict:
+    """Strukturiert den Dokumenttext mit dem lokalen Modell.
+
+    Das lokale Modell hat ein festes Textbudget. Zu lange Unterlagen werden
+    bewusst abgelehnt statt still gekürzt – sonst fehlen ganze Dokumente oder
+    spätere Abschnitte, obwohl sie als Quelle aufgeführt werden.
+    """
+    if len(text) > MAX_LOKAL_ZEICHEN:
+        raise RuntimeError(
+            f"Die Unterlagen sind zusammen zu lang für das lokale Modell "
+            f"({len(text)} Zeichen, höchstens {MAX_LOKAL_ZEICHEN}). Bitte die "
+            f"Dateien einzeln importieren oder unter Einstellungen → KI den "
+            f"Claude-Modus wählen.")
     antwort = lokale_ki.chat_json(
-        IMPORT_PROMPT_LOKAL.replace("{TEXT}", text[:20000]), _import_schema())
+        IMPORT_PROMPT_LOKAL.replace("{TEXT}", text), _import_schema())
     profil, lebenslauf = _pruefe_import(antwort)
     return {"profil": profil, "lebenslauf": lebenslauf}
 
@@ -804,8 +819,6 @@ def unsichere_angaben(daten, text: str, pfade=None,
             continue
         if not _belegt(wert, texte, feld in ("start", "ende", "datum")):
             out.append({"pfad": pfad, "wert": wert[:160]})
-        if len(out) >= 40:
-            break
     return out
 
 
