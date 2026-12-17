@@ -521,16 +521,38 @@ def als_pdf_bytes(roh: bytes, name: str = "Dokument") -> bytes:
         return ziel.read_bytes()
 
 
+# Obergrenze gegen endlose Scans – ein Lebenslauf oder Zeugnis bleibt weit darunter.
+MAX_OCR_SEITEN = 30
+
+
+def _ocr_werkzeuge() -> list[str]:
+    """Fehlende Werkzeuge für die macOS-Texterkennung, verständlich benannt."""
+    fehlt = []
+    if not Path(__file__).with_name("ocr.swift").exists() or not shutil.which("swift"):
+        fehlt.append("swift (macOS-Entwicklerwerkzeuge)")
+    if not _werkzeug("pdftoppm", ["/opt/homebrew/bin/pdftoppm",
+                                 "/usr/local/bin/pdftoppm"]):
+        fehlt.append("pdftoppm (brew install poppler)")
+    return fehlt
+
+
 def _ocr_pdf(pdf: Path) -> str:
-    """Texterkennung für Scans/Bilder-PDFs (macOS Vision, erste 3 Seiten)."""
-    skript = Path(__file__).with_name("ocr.swift")
-    tool = shutil.which("pdftoppm") or "/opt/homebrew/bin/pdftoppm"
-    if not skript.exists() or not Path(tool).exists() or not shutil.which("swift"):
+    """Texterkennung für Scans/Bilder-PDFs (macOS Vision, alle Seiten bis
+    zur Obergrenze MAX_OCR_SEITEN)."""
+    if _ocr_werkzeuge():
         return ""
+    skript = Path(__file__).with_name("ocr.swift")
+    tool = _werkzeug("pdftoppm", ["/opt/homebrew/bin/pdftoppm",
+                                 "/usr/local/bin/pdftoppm"])
     teile = []
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([tool, "-png", "-r", "200", "-l", "3", str(pdf), f"{tmp}/s"],
-                       capture_output=True, timeout=90)
+        # -l ist nur die Obergrenze: pdftoppm endet ohnehin am Dokumentende.
+        # So hängt die Seitengrenze nicht an _seiten(), das Seiten in
+        # komprimierten Objekt-Streams nicht zählt und Scans sonst auf
+        # die erste Seite kürzt.
+        subprocess.run([tool, "-png", "-r", "200", "-l", str(MAX_OCR_SEITEN),
+                        str(pdf), f"{tmp}/s"],
+                       capture_output=True, timeout=300)
         for bild in sorted(Path(tmp).glob("s*.png")):
             r = subprocess.run(["swift", str(skript), str(bild)],
                                capture_output=True, timeout=180)
@@ -556,6 +578,10 @@ def pdf_text(pdf: Path) -> str:
     if len(text) < 40:
         text = re.sub(r"\n{3,}", "\n\n", _ocr_pdf(pdf)).strip()   # Scan/Bild -> OCR
     if len(text) < 40:
+        fehlt = _ocr_werkzeuge()
+        if fehlt:
+            raise RuntimeError("Im PDF ist kaum Text und die Texterkennung "
+                               "fehlt – bitte installieren: " + ", ".join(fehlt))
         raise RuntimeError("Im PDF/Bild konnte kaum Text erkannt werden. "
                            "Bitte ein PDF mit echtem Text oder ein schärferes Bild nehmen.")
     return text[:60000]
@@ -592,12 +618,61 @@ Schema:
 """
 
 
+IMPORT_PROMPT_LOKAL = """Du bekommst den Rohtext eines oder mehrerer Lebenslauf-Dokumente
+(per pdftotext oder macOS-Texterkennung extrahiert, Layout teils zerschossen).
+Strukturiere ihn als JSON-Objekt mit den Schlüsseln "profil" und "lebenslauf".
+
+Regeln:
+- Erfinde NICHTS. Nur übernehmen, was im Text steht. Fehlendes = "" bzw. [].
+- Repariere offensichtliche Extraktionsfehler bei Umlauten, Ligaturen und
+  getrennten Wörtern, aber ändere keine Inhalte.
+- Datumsformat MM/JJJJ oder JJJJ; laufende Stationen: ende = "heute".
+- Berufliche Stationen -> "erfahrung" (rolle, firma, ort, start, ende, punkte).
+- Ausbildung/Studium/Weiterbildung -> "bildung" (abschluss, institution, ort,
+  start, ende, punkte).
+- Skills in sinnvolle Gruppen mit "eintraege"; Sprachen in "profil.sprachen".
+- Kontaktdaten -> "profil.kontakt", persönliche Daten -> "profil.persoenlich".
+- Antworte AUSSCHLIESSLICH mit dem JSON-Objekt, ohne Markdown, ohne Text davor
+  oder danach.
+
+----- DOKUMENT-TEXT -----
+{TEXT}
+"""
+
+
 def _schema_beispiel() -> str:
     profil = _kopie(PROFIL_STANDARD)
     cv = {k: v for k, v in _kopie(LEBENSLAUF_STANDARD).items()
           if k not in ("design", "zielstelle")}
     return json.dumps({"profil": profil, "lebenslauf": cv},
                       ensure_ascii=False, indent=1)
+
+
+def schema_aus_vorlage(vorlage):
+    """JSON-Schema aus einer Standardvorlage ableiten (für Ollama `format`)."""
+    if isinstance(vorlage, dict):
+        return {"type": "object",
+                "properties": {k: schema_aus_vorlage(v)
+                               for k, v in vorlage.items()},
+                "required": list(vorlage)}
+    if isinstance(vorlage, list):
+        return {"type": "array",
+                "items": schema_aus_vorlage(vorlage[0]) if vorlage
+                else {"type": "string"}}
+    if isinstance(vorlage, bool):
+        return {"type": "boolean"}
+    if isinstance(vorlage, (int, float)):
+        return {"type": "number"}
+    return {"type": "string"}
+
+
+def _import_schema() -> dict:
+    cv = {k: v for k, v in LEBENSLAUF_STANDARD.items()
+          if k not in ("design", "zielstelle")}
+    return {"type": "object",
+            "properties": {"profil": schema_aus_vorlage(PROFIL_STANDARD),
+                           "lebenslauf": schema_aus_vorlage(cv)},
+            "required": ["profil", "lebenslauf"]}
 
 
 def _kopie(x):
@@ -641,6 +716,124 @@ def strukturiere_mit_claude(text: str) -> dict:
     }
 
 
+def _hat_inhalt(wert) -> bool:
+    if isinstance(wert, dict):
+        return any(_hat_inhalt(v) for v in wert.values())
+    if isinstance(wert, list):
+        return any(_hat_inhalt(v) for v in wert)
+    return bool(str(wert or "").strip())
+
+
+def _pruefe_import(daten: dict) -> tuple[dict, dict]:
+    """Prüft die Modellantwort und bringt sie in die Cockpit-Form."""
+    if (not isinstance(daten, dict) or not isinstance(daten.get("profil"), dict)
+            or not isinstance(daten.get("lebenslauf"), dict)):
+        raise RuntimeError("Das Modell hat keine gültige JSON-Antwort geliefert "
+                           "– bitte erneut versuchen.")
+    profil = normalisiere(daten["profil"], PROFIL_STANDARD)
+    lebenslauf = normalisiere(daten["lebenslauf"], LEBENSLAUF_STANDARD)
+    if not (_hat_inhalt(daten["profil"]) or _hat_inhalt(daten["lebenslauf"])):
+        raise RuntimeError("Das Modell hat keine verwertbaren Angaben erkannt – "
+                           "bitte manuell prüfen oder erneut versuchen.")
+    return profil, lebenslauf
+
+
+MAX_LOKAL_ZEICHEN = 20000
+
+
+def strukturiere_mit_lokal(text: str) -> dict:
+    """Strukturiert den Dokumenttext mit dem lokalen Modell.
+
+    Das lokale Modell hat ein festes Textbudget. Zu lange Unterlagen werden
+    bewusst abgelehnt statt still gekürzt – sonst fehlen ganze Dokumente oder
+    spätere Abschnitte, obwohl sie als Quelle aufgeführt werden.
+    """
+    if len(text) > MAX_LOKAL_ZEICHEN:
+        raise RuntimeError(
+            f"Die Unterlagen sind zusammen zu lang für das lokale Modell "
+            f"({len(text)} Zeichen, höchstens {MAX_LOKAL_ZEICHEN}). Bitte die "
+            f"Dateien einzeln importieren oder unter Einstellungen → KI den "
+            f"Claude-Modus wählen.")
+    antwort = lokale_ki.chat_json(
+        IMPORT_PROMPT_LOKAL.replace("{TEXT}", text), _import_schema())
+    profil, lebenslauf = _pruefe_import(antwort)
+    return {"profil": profil, "lebenslauf": lebenslauf}
+
+
+# ---- Unsichere Angaben: im Quelltext nicht belegbare Werte markieren ----
+
+_IMPORT_FELDER = ("rolle", "firma", "ort", "start", "ende", "abschluss",
+                  "institution", "name", "aussteller", "datum")
+
+
+def _vergleichstext(text: str) -> str:
+    """Kleinschreibung ohne Satzzeichen/Leerraum – für den Belegvergleich."""
+    return re.sub(r"[^0-9a-zäöüß]+", "", str(text or "").lower())
+
+
+def _schreibweisen(text: str) -> set[str]:
+    """Umlaut-Varianten: „Müller“, „Mueller“ und „Muller“ sollen sich finden."""
+    basis = _vergleichstext(text)
+    ausgeschrieben = basis
+    for alt, neu in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        ausgeschrieben = ausgeschrieben.replace(alt, neu)
+    zusammengezogen = basis
+    for alt, neu in (("ae", "a"), ("oe", "o"), ("ue", "u"), ("ss", "s")):
+        zusammengezogen = zusammengezogen.replace(alt, neu)
+    return {v for v in (basis, ausgeschrieben, zusammengezogen) if v}
+
+
+def _belegt(wert: str, texte: set[str], jahr_genuegt: bool) -> bool:
+    if jahr_genuegt:
+        jahr = re.search(r"(?:19|20)\d{2}", wert)
+        if jahr and any(jahr.group(0) in t for t in texte):
+            return True
+    return any(v in t for v in _schreibweisen(wert) if len(v) >= 3
+               for t in texte)
+
+
+def _pfade(daten, prefix=""):
+    if isinstance(daten, dict):
+        for k, v in daten.items():
+            yield from _pfade(v, f"{prefix}.{k}" if prefix else k)
+    elif isinstance(daten, list):
+        for i, v in enumerate(daten):
+            yield from _pfade(v, f"{prefix}.{i}")
+    elif isinstance(daten, str) and daten.strip():
+        yield prefix, daten.strip()
+
+
+def unsichere_angaben(daten, text: str, pfade=None,
+                      felder: tuple = ()) -> list[dict]:
+    """Werte, die sich im Quelltext nicht belegen lassen – als Hinweise vor
+    der Übernahme. `pfade` filtert Feldpfade, `felder` die letzte Stufe."""
+    texte = _schreibweisen(text)
+    out = []
+    for pfad, wert in _pfade(daten):
+        if len(wert) < 3:
+            continue
+        if pfade is not None and not pfade(pfad):
+            continue
+        feld = pfad.split(".")[-1]
+        if felder and feld not in felder:
+            continue
+        if not _belegt(wert, texte, feld in ("start", "ende", "datum")):
+            out.append({"pfad": pfad, "wert": wert[:160]})
+    return out
+
+
+def _belegpflichtig_import(pfad: str) -> bool:
+    """Nur Angaben, die wörtlich aus dem Dokument stammen sollten – keine
+    freien Zusammenfassungen oder Skill-Gruppen."""
+    teile = pfad.split(".")
+    if teile[0] == "profil" and len(teile) > 2:
+        return teile[1] in ("persoenlich", "kontakt")
+    if teile[0] == "lebenslauf" and len(teile) > 3:
+        return (teile[1] in ("erfahrung", "bildung", "zertifikate")
+                and teile[3] in _IMPORT_FELDER)
+    return False
+
+
 def importiere_pdfs(daten: dict) -> dict:
     """daten = {"dateien": [{"name", "b64"}], "pfade": ["CV.pdf", …]}"""
     texte = []
@@ -669,8 +862,18 @@ def importiere_pdfs(daten: dict) -> dict:
     if not texte:
         raise ValueError("Keine PDF ausgewählt")
     gesamt = "\n\n".join(f"===== DOKUMENT: {n} =====\n{t}" for n, t in texte)
-    ergebnis = strukturiere_mit_claude(gesamt)
+    modus = lokale_ki.ki_modus()
+    if modus == "aus":
+        raise RuntimeError("Der KI-Modus ist aus – bitte unter Einstellungen → KI "
+                           "einen Modus wählen oder die Daten manuell pflegen.")
+    if modus == "lokal":
+        ergebnis = strukturiere_mit_lokal(gesamt)
+    else:
+        ergebnis = strukturiere_mit_claude(gesamt)
     ergebnis["quellen"] = [n for n, _ in texte]
+    ergebnis["pruefung"] = unsichere_angaben(
+        {"profil": ergebnis["profil"], "lebenslauf": ergebnis["lebenslauf"]},
+        gesamt, pfade=_belegpflichtig_import)
     return ergebnis
 
 
@@ -971,7 +1174,7 @@ def _ocr_bild(bild: Path) -> str:
     return r.stdout.decode("utf-8", "replace")
 
 
-def zertifikat_text(datei: Path) -> str:
+def dokument_text(datei: Path) -> str:
     """Text aus PDF (mit OCR für Scans) oder Bild – lokal auf dem Mac."""
     if datei.suffix.lower() == ".pdf":
         return pdf_text(datei)
@@ -980,6 +1183,10 @@ def zertifikat_text(datei: Path) -> str:
         raise RuntimeError("Im Bild wurde kaum Text erkannt – bitte ein "
                            "schärferes Bild oder ein PDF mit Text nehmen.")
     return text
+
+
+def zertifikat_text(datei: Path) -> str:
+    return dokument_text(datei)
 
 
 def _pruefe_zertifikat(daten: dict):
