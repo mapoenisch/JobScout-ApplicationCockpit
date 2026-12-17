@@ -165,7 +165,10 @@ function zeichneTab() {
   ziel.innerHTML = tabs[EINST.tab]();
   verdrahte(ziel);
   if (EINST.tab === "scoring") { zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
-  if (EINST.tab === "ki" && (EINST.kiOffen || EINST.daten.ki.modus === "lokal") && !EINST.ki && !EINST.kiFehler) planeKiStatus(0);
+  if (EINST.tab === "ki") {
+    if (EINST.ki?.download?.laeuft) planeKiStatus(1000);
+    else if ((EINST.kiOffen || EINST.daten.ki.modus === "lokal") && !EINST.ki && !EINST.kiFehler) planeKiStatus(0);
+  }
 }
 
 function abschnitt(titel, text, inhalt, effekt = "") {
@@ -451,8 +454,11 @@ async function ladeKiStatus() {
   } catch (e) {
     EINST.kiFehler = e.message;
   }
-  if (EINST.tab === "ki") zeichneTab();
-  planeKiStatus(EINST.ki?.download?.laeuft ? 1200 : null);
+  // Beim Verlassen der Ansicht ist #einst-inhalt weg – dann nur den Zustand
+  // aktualisieren und den nächsten Abruf trotzdem planen, damit die Anzeige
+  // beim Zurückkehren nicht einfriert.
+  if (EINST.tab === "ki" && $("#einst-inhalt")) zeichneTab();
+  planeKiStatus(!EINST.kiFehler && EINST.ki?.download?.laeuft ? 1200 : null);
 }
 
 function planeKiStatus(ms = 0) {

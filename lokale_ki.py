@@ -188,10 +188,13 @@ def starte_download() -> dict:
     if passendes_modell():
         return status()
     with _download_lock:
-        if _download["laeuft"]:
-            return status()
-        _download.update(laeuft=True, status="Wird vorbereitet …",
-                         prozent=0.0, fehler="", fertig=False)
+        laeuft = _download["laeuft"]
+        if not laeuft:
+            _download.update(laeuft=True, status="Wird vorbereitet …",
+                             prozent=0.0, fehler="", fertig=False)
+    # status() nimmt denselben Lock – deshalb erst nach dem Freigeben fragen.
+    if laeuft:
+        return status()
     threading.Thread(target=_download_lauf, daemon=True).start()
     return status()
 
