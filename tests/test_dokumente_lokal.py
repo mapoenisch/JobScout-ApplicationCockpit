@@ -223,6 +223,20 @@ class NachweisLokalTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._auswerten("aus", NACHWEIS_ANTWORT)
 
+    def test_zu_langer_nachweis_wird_abgelehnt(self):
+        # Kein stilles Kürzen: sonst fehlen Schlussformel und spätere Seiten
+        # (Review-Befund PR #18).
+        with mock.patch.object(cv_editor, "_in_unterlagen",
+                               return_value=Path("/tmp/zeugnis.pdf")), \
+             mock.patch.object(lokale_ki, "ki_modus", return_value="lokal"), \
+             mock.patch.object(cv_editor, "dokument_text",
+                               return_value="x" * (unterlagen.MAX_NACHWEIS_ZEICHEN + 1)), \
+             mock.patch.object(lokale_ki, "chat_json") as chat, \
+             self.assertRaises(RuntimeError) as fehler:
+            unterlagen.nachweis_auswerten({"datei": "nachweise/zeugnis.pdf"})
+        chat.assert_not_called()
+        self.assertIn("Claude", str(fehler.exception))
+
     def test_ungueltige_antwort_wird_abgelehnt(self):
         leer = {"titel": "", "aussteller": "", "datum": "", "note": "",
                 "auswertung": ""}

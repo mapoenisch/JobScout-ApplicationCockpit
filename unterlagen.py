@@ -127,6 +127,9 @@ def _pruefe_nachweis(daten: dict):
                            "– bitte manuell prüfen oder erneut versuchen.")
 
 
+MAX_NACHWEIS_ZEICHEN = 12000
+
+
 def nachweis_auswerten(daten: dict) -> dict:
     datei = cv._in_unterlagen(daten.get("datei") or "")
     typ = str(daten.get("typ") or "unbekannt")[:40]
@@ -138,9 +141,15 @@ def nachweis_auswerten(daten: dict) -> dict:
     pruefung = []
     if modus == "lokal":
         text = cv.dokument_text(datei)
+        if len(text) > MAX_NACHWEIS_ZEICHEN:
+            raise RuntimeError(
+                f"Der Nachweis ist zu lang für das lokale Modell "
+                f"({len(text)} Zeichen, höchstens {MAX_NACHWEIS_ZEICHEN}). "
+                f"Bitte eine kürzere Datei verwenden oder unter Einstellungen "
+                f"→ KI den Claude-Modus wählen.")
         roh = lokale_ki.chat_json(
             NACHWEIS_PROMPT_LOKAL.replace("{TYP}", typ)
-            .replace("{DATEI}", datei.name).replace("{TEXT}", text[:12000]),
+            .replace("{DATEI}", datei.name).replace("{TEXT}", text),
             NACHWEIS_SCHEMA)
         _pruefe_nachweis(roh)
         pruefung = cv.unsichere_angaben(roh, text,
