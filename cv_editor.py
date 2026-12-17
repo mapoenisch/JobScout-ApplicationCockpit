@@ -264,7 +264,6 @@ def speichere_lebenslauf(daten: dict) -> dict:
 
 
 def cv_api() -> dict:
-    modus = lokale_ki.ki_modus()
     return {
         "profil": lade_profil(),
         "lebenslauf": lade_lebenslauf(),
@@ -272,8 +271,7 @@ def cv_api() -> dict:
                  for q in pdf_quellen()],
         "chrome": bool(_chrome()),
         "claude": bool(_claude()),
-        "ki": {"modus": modus,
-               "lokal_bereit": lokale_ki.ist_bereit() if modus == "lokal" else False},
+        "ki": lokale_ki.info(),
     }
 
 

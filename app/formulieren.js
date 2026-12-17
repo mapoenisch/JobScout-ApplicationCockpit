@@ -5,7 +5,20 @@
 "use strict";
 
 const FO = { e: null, schritt: 0, liste: null, arbeit: "", vorschauTimer: null, vorschauNr: 0, pdfUrl: null,
-  cvGeaendert: false, entwuerfe: [], claude: false, chrome: false };
+  cvGeaendert: false, entwuerfe: [], claude: false, chrome: false, ki: null };
+
+const foKi = () => FO.ki || { modus: "claude" };
+const foKiName = () => (foKi().modus === "lokal" ? "Die lokale KI" : "Claude");
+function foKiHinweis() {
+  const k = foKi();
+  if (k.modus === "aus") {
+    return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>: Rückfragen, Kurzprofil, Formulieren und Faktencheck sind deaktiviert. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> lässt sich ein Modus wählen.</div></div>`;
+  }
+  if (k.modus === "lokal" && !k.lokal_bereit) {
+    return `<div class="hinweis">${ICON.bell}<div>Der lokale KI-Modus ist gewählt, aber Ollama oder das Modell ist noch nicht bereit. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> einrichten oder auf Claude Code wechseln.</div></div>`;
+  }
+  return "";
+}
 
 const FO_SCHRITTE = [["stelle", "Stelle"], ["profil", "Profil"], ["erfahrung", "Erfahrung"], ["bildung", "Bildung"],
   ["extras", "Kenntnisse"], ["fragen", "Fragen"], ["kurzprofil", "Kurzprofil"], ["ergebnis", "Ergebnis"]];
@@ -21,7 +34,7 @@ const FO_TEXT = {
   bildung: "Ausbildung, Studium, Weiterbildung und Schulabschluss.",
   extras: "IT, Zertifikate, Sprachen sowie Projekte oder Ehrenamt, gern als grobe Liste.",
   fragen: "Der Abgleich mit der Stelle zeigt, was fehlt. Nur was du hier beantwortest, kommt als Fakt in den Lebenslauf.",
-  fragen_basis: "Claude prüft deine Angaben auf Lücken, fehlende Gründe und fehlende Wirkung. Nur was du hier beantwortest, kommt als Fakt in den Lebenslauf.",
+  fragen_basis: "Deine Angaben werden auf Lücken, fehlende Gründe und fehlende Wirkung geprüft. Nur was du hier beantwortest, kommt als Fakt in den Lebenslauf.",
   kurzprofil: "Optional. Drei bis vier belegte Zeilen ganz oben im Lebenslauf.",
   ergebnis: "Der fertige Lebenslauf. Kurzprofil, Punkte und Kernkompetenzen kannst du hier noch ändern.",
 };
@@ -32,7 +45,7 @@ async function renderFormulieren() {
   if (!(await ladeCv())) return;
   const u = await sicher(() => api("/api/formulieren"));
   if (!u) return;
-  Object.assign(FO, { entwuerfe: u.entwuerfe, claude: u.claude, chrome: u.chrome });
+  Object.assign(FO, { entwuerfe: u.entwuerfe, claude: u.claude, chrome: u.chrome, ki: u.ki });
   if (id) {
     const d = await sicher(() => api(`/api/formulieren/entwurf?id=${encodeURIComponent(id)}`));
     if (d) { foOeffne(d.entwurf); return; }
@@ -44,7 +57,8 @@ function foUebersicht() {
   FO.e = null;
   setHeader("Lebenslauf-Editor", "Aus Stichpunkten oder einem Entwurf entsteht ein bewerbungsfertiger Lebenslauf, für eine Stelle oder als Basis-CV");
   $("#view").innerHTML = `${ebenenLeiste("neu")}
-    ${FO.claude ? "" : `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden. Formulieren und Rückfragen brauchen <code>claude</code>.</div></div>`}
+    ${foKiHinweis()}
+    ${FO.claude || foKi().modus !== "claude" ? "" : `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden. Formulieren und Rückfragen brauchen <code>claude</code>.</div></div>`}
     <div class="fo-start">
       <button class="card" data-fo-neu="umformulieren"><h2>${ICON_CV.upload}CV-Entwurf umformulieren</h2>
         <p>Vorhandenen Lebenslauf hochladen oder aus dem ATS-Editor holen und auf die Stelle zuschneiden.</p></button>
@@ -202,6 +216,7 @@ function foZeichne() {
   });
   box.setAttribute("aria-labelledby", `fo-tab-${FO.schritt}`);
   box.innerHTML = `<div class="schritt-kopf"><h2>${name}</h2><span class="muted small">Schritt ${FO.schritt + 1} von ${foSchritte().length}</span></div>
+    ${foKiHinweis()}
     <p class="abschnitt-text">${foBasis() && FO_TEXT[`${id}_basis`] || FO_TEXT[id]}</p>
     ${FO.arbeit ? `<div class="fo-arbeit"><span class="spinner"></span><div>${esc(FO.arbeit)}</div></div>` : ""}
     ${FO_RENDER[id]()}`;
@@ -327,7 +342,7 @@ const FO_RENDER = {
   },
   fragen() {
     const e = FO.e, a = e.analyse;
-    if (!a) return `<div class="leer"><p>${foBasis() ? "Wenn die Felder ausgefüllt sind, prüft Claude sie auf Lücken und fragt nur, was wirklich fehlt." : "Wenn Stelle und Felder ausgefüllt sind, prüft Claude alles gegen die Anzeige und fragt nur, was wirklich fehlt."}</p>
+    if (!a) return `<div class="leer"><p>${foBasis() ? `Wenn die Felder ausgefüllt sind, prüft ${foKiName()} sie auf Lücken und fragt nur, was wirklich fehlt.` : `Wenn Stelle und Felder ausgefüllt sind, prüft ${foKiName()} alles gegen die Anzeige und fragt nur, was wirklich fehlt.`}</p>
       ${foKnopf("data-fo-analysieren", `${ICON.spark}${foBasis() ? "Angaben prüfen" : "Mit der Stelle abgleichen"}`)}</div>`;
     const offen = e.fragen.length ? `${e.fragen.map(foFrageKarte).join("")}
         <div class="knopf-reihe">${foKnopf("data-fo-antworten", "Antworten absenden")}${foKnopf("data-fo-fragen-ende", "Rest überspringen", "btn")}</div>
@@ -360,7 +375,7 @@ const FO_RENDER = {
     const e = FO.e, c = e.cv;
     if (!c) {
       const fehlt = !e.fragen_fertig ? ["Rückfragen abschließen", 5] : e.kurzprofil.status === "offen" ? ["Beim Kurzprofil entscheiden", 6] : null;
-      return `<div class="leer"><p>${fehlt ? "Vorher noch offen:" : "Alles bereit. Claude schreibt jetzt den Lebenslauf und prüft jede Zeile gegen deine Angaben."}</p>
+      return `<div class="leer"><p>${fehlt ? "Vorher noch offen:" : `Alles bereit. ${foKiName()} schreibt jetzt den Lebenslauf und prüft jede Zeile gegen deine Angaben.`}</p>
         ${fehlt ? `<button type="button" class="btn" data-fo-gehe="${fehlt[1]}">${fehlt[0]}</button>` : foKnopf("data-fo-formulieren", `${ICON.spark}Lebenslauf formulieren`)}</div>`;
     }
     const liste = (titel, pfad, feldname) => (c[pfad] || []).map((x, i) => `<div class="eintrag">
@@ -461,9 +476,9 @@ async function foKlick(ev) {
     if (!url) return toast("Bitte einen Link eintragen", true);
     if (await foAktion("stelle", { url }, "Liest die Anzeige …")) toast("Anzeige übernommen");
   } else if (ds.foAnalysieren !== undefined) {
-    await foAktion("analysieren", {}, foBasis() ? "Claude prüft deine Angaben auf Lücken … das dauert meist 1–2 Minuten." : "Claude gleicht deine Angaben mit der Stelle ab … das dauert meist 1–2 Minuten.");
+    await foAktion("analysieren", {}, foBasis() ? `${foKiName()} prüft deine Angaben auf Lücken … das dauert meist 1–2 Minuten.` : `${foKiName()} gleicht deine Angaben mit der Stelle ab … das dauert meist 1–2 Minuten.`);
   } else if (ds.foAntworten !== undefined) {
-    await foAktion("antworten", { antworten: foAntwortenLesen(box) }, "Claude wertet deine Antworten aus …");
+    await foAktion("antworten", { antworten: foAntwortenLesen(box) }, `${foKiName()} wertet deine Antworten aus …`);
   } else if (ds.foFragenEnde !== undefined) {
     await foAktion("fragen_beenden", {}, "Speichert …");
   } else if (ds.foKp) {
@@ -472,22 +487,22 @@ async function foKlick(ev) {
     const text = $("#fo-kp-text").value.trim();
     if (!text) return toast("Bitte Stichpunkte eintragen oder „Vorschläge machen“ wählen", true);
     FO.e.kurzprofil.stichpunkte = text;
-    if (await foAktion("kp_stichpunkte", { text }, "Claude prüft, was belegt ist …") && !FO.e.kurzprofil.belegfragen.length) {
-      await foAktion("kp_schreiben", {}, "Claude schreibt dein Kurzprofil …");
+    if (await foAktion("kp_stichpunkte", { text }, `${foKiName()} prüft, was belegt ist …`) && !FO.e.kurzprofil.belegfragen.length) {
+      await foAktion("kp_schreiben", {}, `${foKiName()} schreibt dein Kurzprofil …`);
     }
   } else if (ds.foKpVorschlaege !== undefined) {
-    await foAktion("kp_vorschlaege", {}, "Claude sucht belegte Fähigkeiten, Erfolge und Besonderheiten …");
+    await foAktion("kp_vorschlaege", {}, `${foKiName()} sucht belegte Fähigkeiten, Erfolge und Besonderheiten …`);
   } else if (ds.foKpBelege !== undefined) {
     const daten = { antworten: foAntwortenLesen(box), auswahl: $$("[data-fo-vorschlag]:checked", box).map((x) => x.value), eigene: $("#fo-kp-eigen")?.value || "" };
-    if (await foAktion("kp_belege", daten, "Speichert deine Auswahl …")) await foAktion("kp_schreiben", {}, "Claude schreibt dein Kurzprofil …");
+    if (await foAktion("kp_belege", daten, "Speichert deine Auswahl …")) await foAktion("kp_schreiben", {}, `${foKiName()} schreibt dein Kurzprofil …`);
   } else if (ds.foKpNeu !== undefined) {
-    await foAktion("kp_schreiben", {}, "Claude schreibt dein Kurzprofil …");
+    await foAktion("kp_schreiben", {}, `${foKiName()} schreibt dein Kurzprofil …`);
   } else if (ds.foKpWeg !== undefined) {
     FO.e.kurzprofil_zeilen.splice(+ds.foKpWeg, 1);
     speichereSpaeter("formulieren"); foZeichne(); foPlaneVorschau();
   } else if (ds.foFormulieren !== undefined) {
     if (FO.e.cv && !(await bestaetige("Den Lebenslauf neu formulieren? Deine Änderungen im Ergebnis gehen dabei verloren.", "Lebenslauf neu formulieren"))) return;
-    if (await foAktion("formulieren", {}, "Claude schreibt deinen Lebenslauf … das dauert meist 1–3 Minuten.")) await foAktion("pruefen", {}, "Faktencheck und Prüfbericht laufen …");
+    if (await foAktion("formulieren", {}, `${foKiName()} schreibt deinen Lebenslauf … das dauert meist 1–3 Minuten.`)) await foAktion("pruefen", {}, "Faktencheck und Prüfbericht laufen …");
   } else if (ds.foPruefen !== undefined) {
     await foAktion("pruefen", {}, "Faktencheck und Prüfbericht laufen …");
   } else if (ds.foClaimSperren !== undefined) {
@@ -510,7 +525,7 @@ async function foAenderung(ev) {
   if (el.id === "fo-cv-datei" && el.files.length) {
     if (FO.e.eingabe.stationen.length && !(await bestaetige("Die eingetragenen Stationen, Bildung und Kenntnisse ersetzen?", "Entwurf importieren"))) { el.value = ""; return; }
     const dateien = await Promise.all([...el.files].map(async (f) => ({ name: f.name, b64: await alsBase64(f) })));
-    if (await foAktion("importieren", { dateien }, "Claude liest deinen Entwurf … das dauert meist 30–90 Sekunden.")) toast("Felder vorgefüllt, bitte kurz prüfen");
+    if (await foAktion("importieren", { dateien }, `${foKiName()} liest deinen Entwurf … das dauert meist 30–90 Sekunden.`)) toast("Felder vorgefüllt, bitte kurz prüfen");
   } else if (el.id === "fo-stelle-datei" && el.files[0]) {
     const f = el.files[0];
     if (await foAktion("stelle", { name: f.name, b64: await alsBase64(f) }, "Liest die Anzeige …")) toast("Anzeige übernommen");
