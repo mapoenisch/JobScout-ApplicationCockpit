@@ -323,6 +323,25 @@ label.feld :is(input, select, textarea) { width: 100%; max-width: 100%; min-widt
 .iv-sessions { display: grid; gap: 8px; }
 .iv-session { display: grid; grid-template-columns: 78px 1fr; gap: 8px; }
 .iv-quellen p { margin: 0; font-size: 13.5px; }
+/* Coach-Chat */
+.iv-chat-verlauf { display: grid; gap: 10px; max-height: 380px; overflow-y: auto; padding: 4px 2px 8px; margin-top: 8px; }
+.iv-msg { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.iv-msg.nutzer { background: var(--accent-soft); border-color: transparent; margin-left: 28px; }
+.iv-msg.coach { margin-right: 28px; }
+.iv-msg-kopf { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.iv-msg-text { font-size: 13.5px; overflow-wrap: anywhere; }
+.iv-msg-text p:first-child { margin-top: 0; }
+.iv-msg-text p:last-child { margin-bottom: 0; }
+.iv-vorschlag { margin-top: 8px; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; justify-items: start; }
+.iv-vorschlag.gespeichert { border-color: var(--ok); }
+.iv-vorschlag.fehler { border-color: var(--bad); }
+.iv-vorschlag-kopf { display: flex; gap: 6px; flex-wrap: wrap; }
+.iv-vorschlag-text { font-size: 13.5px; overflow-wrap: anywhere; }
+.iv-chat-status { margin-top: 8px; font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.iv-chat-status.fehler { color: var(--bad); }
+.iv-chat-eingabe { display: grid; gap: 8px; margin-top: 10px; }
+.iv-chat-eingabe textarea { width: 100%; }
+.iv-chat-eingabe .btn { justify-self: end; }
 @media (max-width: 900px) {
   .iv-layout { grid-template-columns: minmax(0, 1fr); }
 }
