@@ -24,6 +24,7 @@ from datetime import date
 from pathlib import Path
 
 import cv_editor as cv
+import lokale_ki
 
 NACHWEISE_PFAD = cv.BASIS / "nachweise.json"
 
@@ -77,15 +78,78 @@ Antworte AUSSCHLIESSLICH mit JSON:
 {TEXT}"""
 
 
+NACHWEIS_PROMPT_LOKAL = """Du bekommst den Text eines Nachweises (Arbeitszeugnis,
+Abschlusszeugnis o. Ä.). Dokumenttyp laut Nutzer: {TYP}. Erfinde nichts;
+Unbekanntes = "".
+
+Liefere:
+- "titel": kurzer Titel, z. B. "Arbeitszeugnis OBI Jena"
+- "aussteller": Firma, Schule oder Institution
+- "datum": Ausstellungsdatum als MM/JJJJ
+- "note": Gesamtnote, bei Arbeitszeugnissen entschlüsselt ("gut (2)")
+- "auswertung": 3–8 Zeilen, jede beginnt mit "- ". Bei Arbeitszeugnissen die
+  Zeugnissprache entschlüsseln (Leistung, Verhalten, Schlussformel), fehlende
+  Standardbausteine oder negative Codes benennen und Stärken nennen. Sonst:
+  Kerninhalt und was davon für Vertriebsbewerbungen nützlich ist.
+
+----- NACHWEIS-TEXT ({DATEI}) -----
+{TEXT}
+"""
+
+NACHWEIS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "titel": {"type": "string"}, "aussteller": {"type": "string"},
+        "datum": {"type": "string"}, "note": {"type": "string"},
+        "auswertung": {"type": "string"},
+    },
+    "required": ["titel", "aussteller", "datum", "note", "auswertung"],
+}
+
+
+def _pruefe_nachweis(daten: dict):
+    if not isinstance(daten, dict):
+        raise RuntimeError("Das Modell hat keine gültige JSON-Antwort geliefert "
+                           "– bitte erneut versuchen.")
+    for k in ("titel", "aussteller", "datum", "note"):
+        if not isinstance(daten.get(k, ""), str):
+            raise RuntimeError("Das Modell hat eine ungültige Antwort geliefert "
+                               "– bitte erneut versuchen.")
+    if not isinstance(daten.get("auswertung", ""), (str, list)):
+        raise RuntimeError("Das Modell hat eine ungültige Antwort geliefert "
+                           "– bitte erneut versuchen.")
+    if not any(str(daten.get(k) or "").strip()
+               for k in ("titel", "aussteller", "auswertung")):
+        raise RuntimeError("Das Modell hat keine verwertbaren Angaben erkannt "
+                           "– bitte manuell prüfen oder erneut versuchen.")
+
+
 def nachweis_auswerten(daten: dict) -> dict:
     datei = cv._in_unterlagen(daten.get("datei") or "")
     typ = str(daten.get("typ") or "unbekannt")[:40]
-    erg = cv.claude_datei(datei, NACHWEIS_PROMPT.replace("{TYP}", typ))
-    if isinstance(erg.get("auswertung"), list):
-        erg["auswertung"] = "\n".join(f"- {x}" for x in erg["auswertung"])
+    modus = lokale_ki.ki_modus()
+    if modus == "aus":
+        raise RuntimeError("Der KI-Modus ist aus – bitte die Felder manuell "
+                           "ausfüllen oder unter Einstellungen → KI einen "
+                           "Modus wählen.")
+    pruefung = []
+    if modus == "lokal":
+        text = cv.dokument_text(datei)
+        roh = lokale_ki.chat_json(
+            NACHWEIS_PROMPT_LOKAL.replace("{TYP}", typ)
+            .replace("{DATEI}", datei.name).replace("{TEXT}", text[:12000]),
+            NACHWEIS_SCHEMA)
+        _pruefe_nachweis(roh)
+        pruefung = cv.unsichere_angaben(roh, text,
+                                       felder=("aussteller", "datum", "note"))
+    else:
+        roh = cv.claude_datei(datei, NACHWEIS_PROMPT.replace("{TYP}", typ))
+    if isinstance(roh.get("auswertung"), list):
+        roh["auswertung"] = "\n".join(f"- {x}" for x in roh["auswertung"])
     muster = {"titel": "", "aussteller": "", "datum": "", "note": "",
               "auswertung": ""}
-    return {"ok": True, "nachweis": cv.normalisiere(erg, muster)}
+    return {"ok": True, "nachweis": cv.normalisiere(roh, muster),
+            "pruefung": pruefung}
 
 
 # ============================================================

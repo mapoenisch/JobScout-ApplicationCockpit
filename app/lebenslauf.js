@@ -783,11 +783,12 @@ function druckeCv() {
    PDF-IMPORT
    ================================================================ */
 function importDialog() {
+  const modus = kiModus(), bereit = kiBereit();
   dialog(`<div class="dialog-body">
     <h2>Lebenslauf importieren</h2>
-    <p class="muted">Wähle ein oder mehrere Dateien (PDF, Word, Markdown, Bild) (z. B. deinen aktuellen CV und den LinkedIn-Profil-Export). Der Text wird lokal ausgelesen und von Claude strukturiert – kaputte Zeichen werden repariert. Erfunden wird nichts.</p>
-    ${!CV.claude ? `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden – der Import braucht <code>claude</code>.</div></div>`
-      : kiModus() !== "claude" ? `<div class="hinweis info">${ICON.bell}<div>Der Lebenslauf-Import nutzt weiterhin Claude Code. Das lokale Modell übernimmt in diesem Teilauftrag nur das Auslesen von Zertifikaten.</div></div>` : ""}
+    <p class="muted">Wähle ein oder mehrere Dateien (PDF, Word, Markdown, Bild) (z. B. deinen aktuellen CV und den LinkedIn-Profil-Export). Der Text wird lokal ausgelesen und von der gewählten KI strukturiert – kaputte Zeichen werden repariert. Erfunden wird nichts.</p>
+    ${!bereit ? `<div class="hinweis info">${ICON.bell}<div>${esc(kiTitel())}.</div></div>`
+      : modus === "lokal" ? `<div class="hinweis info">${ICON.bell}<div>Der Import läuft über das lokale Modell (Qwen3.5 4B). Mehrseitige Unterlagen können einige Minuten dauern – bitte die Angaben vor der Übernahme prüfen.</div></div>` : ""}
     <label class="dropzone" id="imp-drop">${ICON_CV.upload}<span><b>PDF, Word, Markdown oder Bild hierher ziehen</b> oder klicken zum Auswählen</span>
       <input type="file" id="imp-datei" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple></label>
     <div id="imp-dateien" class="imp-dateien"></div>
@@ -796,7 +797,7 @@ function importDialog() {
     <div id="imp-status"></div>
   </div>
   <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
-    <button class="btn btn-primary" id="imp-start" ${CV.claude ? "" : "disabled"}>${ICON.spark}Mit Claude auslesen</button></div>`, (d) => {
+    <button class="btn btn-primary" id="imp-start" ${bereit ? "" : "disabled"}>${ICON.spark}${modus === "aus" ? "KI-Modus ist aus" : `Mit ${kiModell()} auslesen`}</button></div>`, (d) => {
     const dateien = [];
     const zeige = () => { $("#imp-dateien", d).innerHTML = dateien.map((f) => `<span class="chip">${ICON.doc}${esc(f.name)}</span>`).join(""); };
     const hinzu = (liste) => { [...liste].filter((f) => /\.(pdf|docx?|md|txt|png|jpe?g)$/i.test(f.name)).forEach((f) => dateien.push(f)); zeige(); };
@@ -810,7 +811,7 @@ function importDialog() {
       if (!dateien.length && !pfade.length) { toast("Bitte mindestens eine Datei wählen", true); return; }
       const knopf = $("#imp-start", d);
       knopf.disabled = true;
-      $("#imp-status", d).innerHTML = `<div class="hinweis info"><span class="spinner"></span><div>Claude liest deine Unterlagen … das dauert meist 30–90 Sekunden.</div></div>`;
+      $("#imp-status", d).innerHTML = `<div class="hinweis info"><span class="spinner"></span><div>${kiModell()} liest deine Unterlagen … ${modus === "lokal" ? "das kann auf diesem Mac einige Minuten dauern." : "das dauert meist 30–90 Sekunden."}</div></div>`;
       try {
         const hochgeladen = await Promise.all(dateien.map(async (f) => ({ name: f.name, b64: await alsBase64(f) })));
         const r = await api("/api/cv/import", { dateien: hochgeladen, pfade });
@@ -844,6 +845,9 @@ function importErgebnis(r) {
       <span class="muted small">${esc([p.kontakt.email, p.kontakt.telefon, p.kontakt.ort].filter(Boolean).join(" · "))}</span>
       <ul>${c.erfahrung.slice(0, 6).map((e) => `<li>${esc(e.rolle)} – ${esc(e.firma)} <span class="muted">(${esc(zeitraum(e.start, e.ende))})</span></li>`).join("")}</ul>
     </div>
+    ${(r.pruefung || []).length ? `<div class="hinweis info">${ICON.bell}<div><b>${r.pruefung.length} Angabe${r.pruefung.length > 1 ? "n" : ""} ohne Beleg im Dokument</b> – bitte vor der Übernahme prüfen:
+      <ul class="small">${r.pruefung.slice(0, 12).map((x) => `<li><code>${esc(x.pfad)}</code>: ${esc(x.wert)}</li>`).join("")}</ul>
+      ${r.pruefung.length > 12 ? `<span class="muted small">… und ${r.pruefung.length - 12} weitere</span>` : ""}</div></div>` : ""}
     <label class="schalter-zeile"><div class="zeile-main"><b>Lebenslauf-Inhalte ersetzen</b><span class="muted small">Zusammenfassung, Stationen, Bildung, Skills, Zertifikate, Projekte</span></div>
       <span class="schalter"><input type="checkbox" id="imp-cv" checked><span></span></span></label>
     <label class="schalter-zeile"><div class="zeile-main"><b>Profil ergänzen</b><span class="muted small">Füllt nur leere Felder im Profil – vorhandene Angaben bleiben</span></div>
@@ -1150,7 +1154,7 @@ function nachweisKarte(x, i, n) {
       <div class="zert-links">${mini}
         ${x.datei ? `<div class="zert-knoepfe">
           <label class="btn btn-sm">${ICON_CV.upload}Ersetzen<input type="file" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" data-n-upload="${i}" hidden></label>
-          <button type="button" class="btn btn-sm btn-soft" data-n-auswerten="${i}" ${CV.claude ? "" : "disabled"}>${ICON.spark}Auswerten</button>
+          <button type="button" class="btn btn-sm btn-soft" data-n-auswerten="${i}" ${kiBereit() ? "" : "disabled"} title="${esc(kiTitel())}">${ICON.spark}Auswerten</button>
         </div>` : ""}
       </div>
       <div class="form-grid">
@@ -1165,9 +1169,11 @@ function nachweisKarte(x, i, n) {
           ${feld("n", `nachweise.${i}.kontakt_email`, "E-Mail", { typ: "email" })}` : `
           ${feld("n", `nachweise.${i}.note`, "Note / Bewertung", { ph: "z. B. gut (2)" })}`}
         ${feld("n", `nachweise.${i}.notiz`, "Notiz", { voll: true, ph: "optional, z. B. „nur auf Nachfrage beilegen“" })}
-        ${x.auswertung || x.datei ? feld("n", `nachweise.${i}.auswertung`, "Auswertung (Claude)", { voll: true, zeilen: x.auswertung ? 5 : 2, ph: "Noch nicht ausgewertet – „Auswerten“ klicken" }) : ""}
+        ${x.auswertung || x.datei ? feld("n", `nachweise.${i}.auswertung`, "Auswertung (KI)", { voll: true, zeilen: x.auswertung ? 5 : 2, ph: "Noch nicht ausgewertet – „Auswerten“ klicken" }) : ""}
       </div>
-    </div></div>`;
+    </div>
+    ${(x.pruefung || []).length ? `<div class="hinweis info" style="margin:10px 0 0">${ICON.bell}<div>Bitte prüfen – im Dokument nicht belegt: ${x.pruefung.map((p) => `<code>${esc(p.wert || p.pfad)}</code>`).join(", ")}</div></div>` : ""}
+  </div>`;
 }
 
 function untNachweise() {
@@ -1224,7 +1230,9 @@ function verdrahteNachweise(root, neuZeichnen) {
     const r = await sicher(() => api("/api/nachweise/auswerten", { datei: x.datei, typ: x.typ }));
     if (r) {
       for (const [k, v] of Object.entries(r.nachweis)) if (v) x[k] = v;
-      speichereSpaeter("nachweise"); toast("Ausgewertet – bitte kurz prüfen");
+      x.pruefung = r.pruefung || [];
+      speichereSpaeter("nachweise");
+      toast(x.pruefung.length ? `Ausgewertet – ${x.pruefung.length} Angabe(n) bitte prüfen` : "Ausgewertet – bitte kurz prüfen");
     }
     neuZeichnen();
   });
