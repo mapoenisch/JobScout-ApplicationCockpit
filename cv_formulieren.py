@@ -39,6 +39,7 @@ from pathlib import Path
 
 import analyse
 import cv_editor as cv
+import lokale_ki
 import posting_guard
 
 ORDNER = cv.BASIS / "formulieren"
@@ -168,7 +169,8 @@ def uebersicht() -> dict:
             except (ValueError, KeyError):
                 continue
     eintraege.sort(key=lambda x: x["geaendert"], reverse=True)
-    return {"entwuerfe": eintraege, "claude": bool(cv._claude()), "chrome": bool(cv._chrome())}
+    return {"entwuerfe": eintraege, "claude": bool(cv._claude()),
+            "chrome": bool(cv._chrome()), "ki": lokale_ki.info()}
 
 
 def entwurf_lesen(eid: str) -> dict:
@@ -310,8 +312,9 @@ def bild_hochladen(daten: dict) -> dict:
 # 3. PROMPTS UND CLAUDE
 # ============================================================
 
-def _frage(prompt: str, timeout: int = 420) -> dict:
-    return analyse._frage_claude(prompt, timeout=timeout)
+def _frage(prompt: str, form: dict | None = None, timeout: int = 420) -> dict:
+    """Fragt die gewählte KI (Claude, Lokal oder Aus) über die gemeinsame Weiche."""
+    return analyse.frage_ki(prompt, form=form, timeout=timeout)
 
 
 def _basis(e: dict) -> bool:
@@ -581,7 +584,7 @@ def _fragerunde(e: dict) -> dict:
               .replace("{RUNDE}", str(e["runden"] + 1)).replace("{MAX}", str(MAX_RUNDEN))
               .replace("{MAXF}", str(MAX_FRAGEN)).replace("{FORM}", _json(RUNDE_FORM))
               .replace("{KONTEXT}", _kontext(e)))
-    r = cv.normalisiere(_frage(prompt), RUNDE_FORM)
+    r = cv.normalisiere(_frage(prompt, RUNDE_FORM), RUNDE_FORM)
     fragen = []
     for f in r["fragen"][:MAX_FRAGEN]:
         if not f["frage"]:
@@ -755,7 +758,7 @@ def kp_vorschlaege(daten: dict) -> dict:
               .replace("passend zur Stellenanzeige", "breit, ohne Zielposition" if _basis(e)
                        else "passend zur Stellenanzeige")
               .replace("{FORM}", _json(VORSCHLAEGE_FORM)).replace("{KONTEXT}", _kontext(e)))
-    r = cv.normalisiere(_frage(prompt), VORSCHLAEGE_FORM)
+    r = cv.normalisiere(_frage(prompt, VORSCHLAEGE_FORM), VORSCHLAEGE_FORM)
     vorschlaege = {k: [x for x in r[k] if x["aussage"]][:4]
                    for k in ("faehigkeiten", "erfolge", "besonderheiten")}
     fragen = [_belegfrage(u) for u in r["unbelegt"] if u["aussage"]]
@@ -1229,7 +1232,7 @@ def formulieren(daten: dict) -> dict:
                                                   "references/formulierungen.md"))
                   .replace("{FEHLER}", fehler).replace("{ANALYSE}", _json(e["analyse"]))
                   .replace("{FORM}", _json(FORMULIER_FORM)).replace("{KONTEXT}", _kontext(e)))
-        r = cv.normalisiere(_frage(prompt), FORMULIER_FORM)
+        r = cv.normalisiere(_frage(prompt, FORMULIER_FORM), FORMULIER_FORM)
         c = r["cv"]
         hinweise = _setze_woertlich(c, e)
         c = _setze_feste_daten(c, e)
@@ -1292,7 +1295,7 @@ def pruefen(daten: dict) -> dict:
               .replace("{ANALYSE}", _json(e["analyse"])).replace("{AENDERUNGEN}", _json(e["aenderungen"]))
               .replace("{WIRKUNG}", _json(e["wirkung"])).replace("{CV}", _json(e["cv"]))
               .replace("{FORM}", _json(PRUEF_FORM)).replace("{KONTEXT}", _kontext(e)))
-    roh = _frage(prompt)
+    roh = _frage(prompt, PRUEF_FORM)
     r = cv.normalisiere(roh, PRUEF_FORM)
     r["bericht"] = str(roh.get("bericht") or "")[:40000]   # länger als normale Felder
     c = e["cv"]

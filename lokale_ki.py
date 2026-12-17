@@ -117,6 +117,13 @@ def ist_bereit() -> bool:
     return bool(passendes_modell()) if dienst_erreichbar() else False
 
 
+def info() -> dict:
+    """Kompakter KI-Zustand für die Oberfläche – startet und lädt nichts."""
+    modus = ki_modus()
+    return {"modus": modus,
+            "lokal_bereit": ist_bereit() if modus == "lokal" else False}
+
+
 def pruefe_bereit():
     """Wirft einen verständlichen Fehler, wenn Lokal nicht nutzbar ist."""
     if not ist_installiert():

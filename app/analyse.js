@@ -13,8 +13,22 @@ const AN = {
   stelleDirty: false, stelleBasis: null, cvDirty: false, briefDirty: false,
   fallRouteSeq: 0, entwuerfe: new Map(), erzwungenHash: null,
   saveFehler: false, restoredDraft: false,
-  laufendeAktionen: new Map(), veraltetFaelle: new Set(),
+  laufendeAktionen: new Map(), veraltetFaelle: new Set(), ki: null,
 };
+
+/* Aktiver KI-Modus (Claude, Lokal oder Aus) für Hinweise und Formulierungen. */
+const anKi = () => AN.ki || AN.uebersicht?.ki || { modus: "claude" };
+const anKiName = () => (anKi().modus === "lokal" ? "Die lokale KI" : "Claude");
+function anKiHinweis() {
+  const k = anKi();
+  if (k.modus === "aus") {
+    return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>: Analyse, Vergleich, Vorschläge und Anschreiben sind deaktiviert. Die manuelle Bearbeitung bleibt möglich. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> lässt sich ein Modus wählen.</div></div>`;
+  }
+  if (k.modus === "lokal" && !k.lokal_bereit) {
+    return `<div class="hinweis">${ICON.bell}<div>Der lokale KI-Modus ist gewählt, aber Ollama oder das Modell ist noch nicht bereit. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> einrichten oder auf Claude Code wechseln.</div></div>`;
+  }
+  return "";
+}
 
 const AN_SCHRITTE = [
   ["stelle", "Stelle"], ["analyse", "Analyse"], ["vergleich", "Vergleich"],
@@ -160,6 +174,7 @@ async function renderAnalyse(reqId = state.routeSeq) {
   if (q.tab === "cvs" || q.tab === "analysen") AN.tab = q.tab;
   AN.fall = null;
   AN.tracker = null;
+  AN.ki = null;
   AN.stelleDirty = false;
   AN.stelleBasis = null;
   AN.cvDirty = false;
@@ -194,6 +209,7 @@ function zeichneUebersicht() {
       <button class="tab ${AN.tab === "analysen" ? "active" : ""}" id="an-tab-analysen" data-antab="analysen" role="tab" aria-selected="${AN.tab === "analysen"}" aria-controls="an-inhalt" tabindex="${AN.tab === "analysen" ? "0" : "-1"}">Analysen (${u.faelle.length})</button>
       <button class="tab ${AN.tab === "cvs" ? "active" : ""}" id="an-tab-cvs" data-antab="cvs" role="tab" aria-selected="${AN.tab === "cvs"}" aria-controls="an-inhalt" tabindex="${AN.tab === "cvs" ? "0" : "-1"}">Meine Lebensläufe (${u.cvs.length}/${u.max_cvs})</button>
     </div>
+    ${anKiHinweis()}
     <div id="an-inhalt" role="tabpanel" aria-labelledby="an-tab-${AN.tab}"></div>`;
   $$("[data-antab]").forEach((b) => b.addEventListener("click", () => {
     AN.tab = b.dataset.antab;
@@ -313,7 +329,7 @@ async function cvHochladen(dateien) {
   let ok = 0;
   for (const f of pdfs.slice(0, frei)) {
     if (status?.isConnected) {
-      status.innerHTML = `<div class="hinweis info"><span class="an-spin"></span><div>Claude liest „${esc(f.name)}“ … das dauert meist 30–90 Sekunden.</div></div>`;
+      status.innerHTML = `<div class="hinweis info"><span class="an-spin"></span><div>${anKiName()} liest „${esc(f.name)}“ … das dauert meist 30–90 Sekunden.</div></div>`;
     }
     try {
       await api("/api/analyse/cv/hinzufuegen", { name: f.name, b64: await alsBase64(f) });
@@ -446,6 +462,7 @@ async function renderFall(id, reqId = state.routeSeq, opts = {}) {
       return;
     }
     AN.fall = res.data.fall;
+    AN.ki = res.data.ki || AN.ki;
     AN.tracker = res.data.tracker;
     AN.cvListe = res.data.cvs;
     const aktivLauf = AN.laufendeAktionen.get(id);
@@ -634,7 +651,7 @@ function zeichnePanel() {
   }
   const fehler = AN.fehler ? `<div class="hinweis">${ICON.bell}<div>${esc(AN.fehler)}</div></div>` : "";
   const render = [pStelle, pAnalyse, pVergleich, pLebenslauf, pAnschreiben, pAbschluss][AN.schritt];
-  el.innerHTML = panelKopf(schritt[1]) + fehler + render(f);
+  el.innerHTML = panelKopf(schritt[1]) + anKiHinweis() + fehler + render(f);
   [vStelle, vAnalyse, vVergleich, vLebenslauf, vAnschreiben, vAbschluss][AN.schritt](el, f);
 }
 
@@ -711,7 +728,7 @@ function pStelle(f) {
       ${f.link ? `<a class="chip info" href="${safeUrl(f.link)}" target="_blank" rel="noopener">Original-Anzeige ${ICON.ext}</a>` : ""}
       ${f.text ? `<span class="chip">${f.text.length.toLocaleString("de-DE")} Zeichen</span>` : ""}
       <span class="muted small" id="an-stelle-status" role="status">${AN.stelleDirty ? "Ungespeichert …" : ""}</span></div>
-    ${textLos ? `<div class="hinweis info">${ICON.bell}<div>Der Anzeigentext konnte nicht automatisch geladen werden (viele Jobportale blockieren das). Claude versucht, die Seite direkt abzurufen – sicherer ist es, den Text hier einzufügen oder die Anzeige als PDF hochzuladen.</div></div>` : ""}
+    ${textLos ? `<div class="hinweis info">${ICON.bell}<div>Der Anzeigentext konnte nicht automatisch geladen werden (viele Jobportale blockieren das). ${anKi().modus === "lokal" ? "Im lokalen Modus kann die KI die Seite nicht selbst abrufen – bitte den Text hier einfügen oder die Anzeige als PDF hochladen." : "Claude versucht, die Seite direkt abzurufen – sicherer ist es, den Text hier einzufügen oder die Anzeige als PDF hochzuladen."}</div></div>` : ""}
     <div class="an-form-zeile">
       <label class="feld">Firma<input type="text" id="an-firma" data-fall-id="${esc(f.id)}" value="${esc(f.firma)}"></label>
     </div>
@@ -799,7 +816,7 @@ function vStelle(el, f) {
     AN.fall.firma = firmaEl.value;
     AN.fall.text = textEl.value;
     if (!(await stelleJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
-    lauf("Claude analysiert die Stelle … das dauert meist 20–60 Sekunden.",
+    lauf(`${anKiName()} analysiert die Stelle … das dauert meist 20–60 Sekunden.`,
       () => api("/api/analyse/fall/analysieren", { id: f.id }), () => { AN.schritt = 1; });
   });
   $("#an-weiter-ohne", el)?.addEventListener("click", async () => {
@@ -878,7 +895,7 @@ function pAnalyse(f) {
 
 function vAnalyse(el, f) {
   $("#an-analysieren", el)?.addEventListener("click", () => lauf(
-    "Claude analysiert die Stelle …", () => api("/api/analyse/fall/analysieren", { id: f.id })));
+    `${anKiName()} analysiert die Stelle …`, () => api("/api/analyse/fall/analysieren", { id: f.id })));
   $("#an-weiter", el)?.addEventListener("click", () => gehZu(2));
 }
 
@@ -930,7 +947,7 @@ function vVergleich(el, f) {
   }));
   $("#an-vergleichen", el)?.addEventListener("click", () => {
     if (!AN.vergleichWahl.size) { toast("Bitte mindestens einen Lebenslauf wählen", true); return; }
-    lauf("Claude vergleicht die Lebensläufe mit der Stelle … ca. 30–90 Sekunden.",
+    lauf(`${anKiName()} vergleicht die Lebensläufe mit der Stelle … ca. 30–90 Sekunden.`,
       () => api("/api/analyse/fall/vergleichen", { id: f.id, cv_ids: [...AN.vergleichWahl] }));
   });
   $$("[data-nimm]", el).forEach((b) => b.addEventListener("click", async () => {
@@ -984,9 +1001,9 @@ function pLebenslauf(f) {
 function pVorschlaege(f, v) {
   return `
     <div class="an-fuss" style="margin:0 0 12px">
-      <button class="btn btn-soft" id="an-vorschlaege">${ICON.spark}${v.length ? "Neue Vorschläge erzeugen" : "Vorschläge von Claude holen"}</button>
+      <button class="btn btn-soft" id="an-vorschlaege">${ICON.spark}${v.length ? "Neue Vorschläge erzeugen" : `Vorschläge von ${anKiName()} holen`}</button>
       ${v.some((x) => x.status === "offen") ? `<button class="btn" id="an-alle-an">Alle offenen annehmen</button>` : ""}</div>
-    ${v.length ? `<div class="an-vorschlaege">${v.map((x) => vorschlagKarte(x, f.cv)).join("")}</div>` : `<div class="leer-mini muted small" style="padding:10px 0">Noch keine Vorschläge. Claude schlägt Umformulierungen vor – erfunden wird nichts, du entscheidest jeden einzelnen.</div>`}
+    ${v.length ? `<div class="an-vorschlaege">${v.map((x) => vorschlagKarte(x, f.cv)).join("")}</div>` : `<div class="leer-mini muted small" style="padding:10px 0">Noch keine Vorschläge. ${anKiName()} schlägt Umformulierungen vor – erfunden wird nichts, du entscheidest jeden einzelnen.</div>`}
     ${f.luecken?.length ? `<div class="hinweis" style="margin-top:14px">${ICON.bell}<div><b>Nicht belegte Anforderungen</b> (nicht in den Lebenslauf geschrieben)${liste(f.luecken)}</div></div>` : ""}`;
 }
 
@@ -1103,7 +1120,7 @@ function vLebenslauf(el, f) {
   $("#an-vorschlaege", el)?.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
     if (f.vorschlaege?.some((x) => x.status !== "offen") && !(await bestaetige("Neue Vorschläge ersetzen die bisherige Liste (bereits angenommene Änderungen bleiben im Lebenslauf). Fortfahren?", "Neue Vorschläge"))) return;
-    lauf("Claude prüft den Lebenslauf gegen die Stelle … ca. 30–90 Sekunden.", () => api("/api/analyse/fall/vorschlaege", { id: f.id }));
+    lauf(`${anKiName()} prüft den Lebenslauf gegen die Stelle … ca. 30–90 Sekunden.`, () => api("/api/analyse/fall/vorschlaege", { id: f.id }));
   });
   const entscheide = async (id, ent) => {
     if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
@@ -1153,7 +1170,7 @@ function pAnschreiben(f) {
   if (!f.cv) return `<div class="leer">Bitte zuerst den Lebenslauf festlegen.</div>`;
   const a = f.anschreiben;
   if (!a) {
-    return `<p>Claude schreibt ein Anschreiben (DIN 5008, Sie-Form, genau eine Seite) auf Basis der Stellenanalyse und deines angepassten Lebenslaufs. Anschließend kannst du den gesamten Text frei ändern.</p>
+    return `<p>${anKiName()} schreibt ein Anschreiben (DIN 5008, Sie-Form, genau eine Seite) auf Basis der Stellenanalyse und deines angepassten Lebenslaufs. Länge, Absätze, Anrede und unbelegte Zahl-Angaben werden anschließend geprüft. Du kannst den gesamten Text frei ändern.</p>
       <div class="an-fuss"><button class="btn btn-primary" id="an-erzeugen">${ICON.spark}Anschreiben automatisch erstellen</button></div>`;
   }
   const woerter = a.text.trim().split(/\s+/).filter(Boolean).length;
@@ -1163,6 +1180,11 @@ function pAnschreiben(f) {
       <span class="chip" id="an-woerter">${woerter} Wörter</span>
       <span class="muted small" id="an-brief-status" role="status">${AN.briefDirty ? "Ungespeichert …" : ""}</span>
       <button type="button" class="btn btn-sm an-sprung-vorschau" id="an-zur-vorschau">Zur Vorschau ↓</button></div>
+    ${a.pruefung ? `<div class="hinweis ${a.pruefung.hinweise.length || a.pruefung.unbelegt.length ? "" : "info"}">${ICON.bell}<div>
+      <b>Prüfung des Entwurfs:</b> ${a.pruefung.woerter} Wörter im Fließtext, ${a.pruefung.absaetze} Absätze, Anrede ${a.pruefung.anrede_ok ? "vorhanden" : "fehlt"}.
+      ${a.pruefung.hinweise.length ? `<ul class="an-hinweis-liste">${a.pruefung.hinweise.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+      ${a.pruefung.unbelegt.length ? `<div>Im Lebenslauf, in der Analyse und im Profil nicht belegt – bitte prüfen oder streichen: ${a.pruefung.unbelegt.map((x) => `<span class="chip warn">${esc(x)}</span>`).join(" ")}</div>` : ""}
+    </div></div>` : ""}
     <label class="feld">Gesamter Text des Anschreibens
       <textarea id="an-brief" data-fall-id="${esc(f.id)}" rows="${zeilen}" class="an-brief">${esc(a.text)}</textarea></label>
     <ul class="an-hinweis-liste muted small">
@@ -1220,14 +1242,14 @@ async function briefSpeichern() {
 
 function vAnschreiben(el, f) {
   const seq = AN.fallRouteSeq;
-  $("#an-erzeugen", el)?.addEventListener("click", () => lauf("Claude schreibt das Anschreiben … ca. 20–60 Sekunden.",
+  $("#an-erzeugen", el)?.addEventListener("click", () => lauf(`${anKiName()} schreibt das Anschreiben … ca. 20–60 Sekunden.`,
     () => api("/api/analyse/fall/anschreiben", { id: f.id }), () => { AN.vorschauTab = "brief"; }));
   $("#an-neu-erzeugen", el)?.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq)) return;
     if ((f.anschreiben?.bearbeitet || AN.briefDirty) && !(await bestaetige("Dein manuell bearbeiteter Text wird überschrieben. Fortfahren?", "Anschreiben neu erzeugen"))) return;
     clearTimeout(AN.saveTimer);
     clearTimeout(AN.rechtsTimer);
-    lauf("Claude schreibt das Anschreiben neu …", () => api("/api/analyse/fall/anschreiben", { id: f.id }),
+    lauf(`${anKiName()} schreibt das Anschreiben neu …`, () => api("/api/analyse/fall/anschreiben", { id: f.id }),
       () => { AN.vorschauTab = "brief"; });
   });
   $("#an-zur-vorschau", el)?.addEventListener("click", () => {

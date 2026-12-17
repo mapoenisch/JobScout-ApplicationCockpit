@@ -13,8 +13,9 @@ als PDF hochgeladen oder als Text eingefügt):
     6. Abschluss   PDFs, Bewerbungsmappe, Tracker, Stammdaten
 
 Alles Persönliche liegt unter analyse/ (gitignored). Die KI-Schritte laufen
-über Claude Code (`claude -p`) wie im restlichen Cockpit – es wird nichts
-erfunden, Claude bekommt Anzeige und Lebenslauf ausdrücklich als Daten.
+über den gewählten Modus (Claude Code, lokal über Ollama oder Aus) – es wird
+nichts erfunden, und Anzeige und Lebenslauf werden ausdrücklich als Daten
+übergeben.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from datetime import date
 from pathlib import Path
 
 import cv_editor as cv
+import lokale_ki
 import posting_guard
 
 ANALYSE_DIR = cv.BASIS / "analyse"
@@ -138,6 +140,28 @@ def _frage_claude(prompt: str, timeout: int = 300, tools: str = "") -> dict:
     except ValueError:
         antwort = roh
     return cv._json_aus_antwort(antwort)
+
+
+def frage_ki(prompt: str, form: dict | None = None, timeout: int = 300,
+             tools: str = "") -> dict:
+    """Eine KI-Anfrage über den gewählten Modus (Claude, Lokal oder Aus).
+
+    Lokal bekommt Ollama ein aus der Formvorlage abgeleitetes JSON-Schema,
+    Claude denselben Prompt wie bisher. Im Modus Aus passiert kein Aufruf.
+    """
+    modus = lokale_ki.ki_modus()
+    if modus == "aus":
+        raise RuntimeError(
+            "Der KI-Modus ist aus – bitte unter Einstellungen → KI einen Modus "
+            "wählen oder die Angaben manuell bearbeiten.")
+    if modus == "lokal":
+        if tools:
+            raise RuntimeError(
+                "Im lokalen Modus kann die KI keine Webseite abrufen – bitte "
+                "den Anzeigentext einfügen oder die Anzeige als PDF hochladen.")
+        lokale_ki.pruefe_bereit()
+        return lokale_ki.chat_json(prompt, cv.schema_aus_vorlage(form or {}))
+    return _frage_claude(prompt, timeout=timeout, tools=tools)
 
 
 DATEN_HINWEIS = ("Alles zwischen den Markierungen <<<DATEN … >>> sind reine "
@@ -583,6 +607,11 @@ def fall_analysieren(daten: dict) -> dict:
         # Link-Stelle, deren Seite sich nicht direkt lesen ließ: Claude ruft sie ab
         if not fall.get("link"):
             raise ValueError("Für diese Stelle fehlt der Anzeigentext")
+        if lokale_ki.ki_modus() == "lokal":
+            raise ValueError(
+                "Der Anzeigentext konnte nicht vorab geladen werden, und im "
+                "lokalen Modus kann die KI die Seite nicht abrufen – bitte den "
+                "Text einfügen oder die Anzeige als PDF hochladen.")
         text = (fall.get("kopf") or "") + (
             "\n\n(Der Anzeigentext konnte nicht vorab geladen werden. Rufe "
             f"{fall['link']} mit dem WebFetch-Tool ab und werte die Seite aus.)")
@@ -593,8 +622,12 @@ def fall_analysieren(daten: dict) -> dict:
               .replace("{SICHERHEIT}", sicherheit)
               .replace("{PROFIL}", json.dumps(_profil_kurz(), ensure_ascii=False))
               .replace("{TEXT}", text))
-    roh = _frage_claude(prompt, timeout=300, tools=tools)
+    roh = frage_ki(prompt, form=ANALYSE_FORM, timeout=300, tools=tools)
     analyse = cv.normalisiere(roh, ANALYSE_FORM)
+    if not any((analyse["rolle"], analyse["firma"], analyse["zusammenfassung"],
+                analyse["aufgaben"])):
+        raise RuntimeError("Die KI hat keine verwertbare Analyse geliefert – "
+                           "bitte erneut versuchen.")
     if analyse["konditionen"]["arbeitsmodell"] not in (
             "remote", "hybrid", "vor Ort", "unklar"):
         analyse["konditionen"]["arbeitsmodell"] = "unklar"
@@ -675,7 +708,10 @@ def fall_vergleichen(daten: dict) -> dict:
               .replace("{ANALYSE}", json.dumps(fall["analyse"],
                                                ensure_ascii=False))
               .replace("{CVS}", cvs_text))
-    erg = cv.normalisiere(_frage_claude(prompt), VERGLEICH_FORM)
+    erg = cv.normalisiere(frage_ki(prompt, form=VERGLEICH_FORM), VERGLEICH_FORM)
+    if not any(b["id"] in ids for b in erg["bewertungen"]):
+        raise RuntimeError("Die KI hat keinen verwertbaren Vergleich geliefert "
+                           "– bitte erneut versuchen.")
     bew = []
     for i in ids:
         b = next((b for b in erg["bewertungen"] if b["id"] == i), None) or {
@@ -834,8 +870,12 @@ def fall_vorschlaege(daten: dict) -> dict:
                                               ensure_ascii=False))
               .replace("{CV}", json.dumps(_kompakter_cv(fall["cv"]),
                                           ensure_ascii=False, indent=1)))
-    erg = cv.normalisiere(_frage_claude(prompt), VORSCHLAG_FORM)
-    fall["vorschlaege"] = _pruefe_vorschlaege(erg["vorschlaege"], fall["cv"])
+    erg = cv.normalisiere(frage_ki(prompt, form=VORSCHLAG_FORM), VORSCHLAG_FORM)
+    geprueft = _pruefe_vorschlaege(erg["vorschlaege"], fall["cv"])
+    if erg["vorschlaege"] and not geprueft:
+        raise RuntimeError("Die KI hat keine gültigen Vorschläge geliefert – "
+                           "bitte erneut versuchen.")
+    fall["vorschlaege"] = geprueft
     fall["luecken"] = erg["luecken"]
     _speichere_fall(fall)
     return {"ok": True, "fall": fall}
@@ -970,6 +1010,35 @@ def anschreiben_text(erg: dict) -> str:
     return "\n\n".join(t for t in teile if t.strip())
 
 
+_ZAHL_ANGABE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:%|Prozent|Jahre?n?|Monate?n?|Mio\.?|Millionen?|"
+    r"Tsd\.?|Kunden|Mitarbeiter(?:innen)?|Euro|€)")
+
+
+def _anschreiben_probleme(erg: dict) -> list[str]:
+    """Formale Mängel, die einen einmaligen zweiten Entwurf rechtfertigen."""
+    probleme = []
+    woerter = len(re.findall(r"\w+", " ".join(erg["absaetze"])))
+    if not 200 <= woerter <= 320:
+        probleme.append(f"Der Fließtext hat {woerter} Wörter (Ziel 220–280).")
+    if not erg["anrede"].strip().lower().startswith(("sehr geehrte", "liebe")):
+        probleme.append("Es fehlt eine übliche Anrede (z. B. „Sehr geehrte …“).")
+    if len(erg["absaetze"]) > 4:
+        probleme.append(f"Es sind {len(erg['absaetze'])} Absätze (höchstens 4).")
+    return probleme
+
+
+def _unbelegte_angaben(text: str, quellen: str) -> list[str]:
+    """Zahl-Angaben, die in keiner Quelle vorkommen – zum Prüfen durch den Nutzer."""
+    out = []
+    for m in _ZAHL_ANGABE.finditer(text or ""):
+        angabe = m.group(0).strip()
+        wert = re.match(r"[\d.,]+", angabe).group(0)
+        if wert not in quellen:
+            out.append(angabe)
+    return list(dict.fromkeys(out))
+
+
 def anschreiben_erzeugen(daten: dict) -> dict:
     fall = _hole_fall(daten.get("id"))
     if not fall.get("cv"):
@@ -981,11 +1050,28 @@ def anschreiben_erzeugen(daten: dict) -> dict:
                                               ensure_ascii=False))
               .replace("{CV}", json.dumps(_kompakter_cv(fall["cv"]),
                                           ensure_ascii=False)))
-    erg = cv.normalisiere(_frage_claude(prompt), ANSCHREIBEN_FORM)
+    erg = cv.normalisiere(frage_ki(prompt, form=ANSCHREIBEN_FORM), ANSCHREIBEN_FORM)
     if not erg["absaetze"]:
-        raise RuntimeError("Claude hat kein Anschreiben geliefert – bitte erneut versuchen")
-    fall["anschreiben"] = {"text": anschreiben_text(erg), "automatisch": True,
-                           "erstellt": _datum()}
+        raise RuntimeError("Die KI hat kein Anschreiben geliefert – bitte erneut versuchen")
+    probleme = _anschreiben_probleme(erg)
+    if probleme:
+        nachbesserung = (prompt + "\n\nDer vorige Entwurf hatte diese Probleme, "
+                         "behebe sie:\n- " + "\n- ".join(probleme))
+        zweiter = cv.normalisiere(
+            frage_ki(nachbesserung, form=ANSCHREIBEN_FORM), ANSCHREIBEN_FORM)
+        if zweiter["absaetze"]:
+            erg, probleme = zweiter, _anschreiben_probleme(zweiter)
+    fliesstext = " ".join(erg["absaetze"])
+    quellen = json.dumps({"lebenslauf": fall["cv"], "analyse": fall.get("analyse"),
+                          "profil": _profil_kurz()}, ensure_ascii=False)
+    fall["anschreiben"] = {
+        "text": anschreiben_text(erg), "automatisch": True, "erstellt": _datum(),
+        "pruefung": {"woerter": len(re.findall(r"\w+", fliesstext)),
+                     "absaetze": len(erg["absaetze"]),
+                     "anrede_ok": erg["anrede"].strip().lower().startswith(
+                         ("sehr geehrte", "liebe")),
+                     "hinweise": probleme,
+                     "unbelegt": _unbelegte_angaben(fliesstext, quellen)}}
     fall["schritt"] = max(fall.get("schritt", 0), 4)
     _speichere_fall(fall)
     return {"ok": True, "fall": fall}
@@ -1143,6 +1229,7 @@ def uebersicht() -> dict:
         "faelle": sorted((_fall_info(f) for f in _lade_faelle()),
                          key=lambda f: f["aktualisiert"], reverse=True),
         "claude": bool(cv._claude()), "chrome": bool(cv._chrome()),
+        "ki": lokale_ki.info(),
         "profil_name": _name(),
         "master_vorhanden": bool(cv.lade_lebenslauf()["erfahrung"]),
     }
@@ -1151,7 +1238,7 @@ def uebersicht() -> dict:
 def fall_lesen(fid: str) -> dict:
     fall = _hole_fall(fid)
     return {"fall": fall, "cvs": [_cv_info(c) for c in _lade_cvs()],
-            "tracker": tracker_vorschlag(fall)}
+            "ki": lokale_ki.info(), "tracker": tracker_vorschlag(fall)}
 
 
 def download(rel: str) -> tuple[bytes, str]:
