@@ -40,6 +40,9 @@ NACHWEIS_STANDARD = [{
     "typ": "", "titel": "", "aussteller": "", "datum": "", "note": "",
     "notiz": "", "auswertung": "", "kontakt_name": "", "kontakt_position": "",
     "kontakt_email": "", "kontakt_telefon": "", "datei": "", "vorschau": "",
+    # Prüfliste aus der KI-Auswertung bleibt bei den Werten, damit die
+    # Hinweise nach dem Neuladen nicht verschwinden (Review-Befund PR #18).
+    "pruefung": [{"pfad": "", "wert": ""}],
 }]
 
 

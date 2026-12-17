@@ -26,7 +26,7 @@ const LEER = {
   zertifikate: { name: "", aussteller: "", datum: "", url: "", nummer: "", skills: [], datei: "", vorschau: "" },
   projekte: { name: "", beschreibung: "" },
   eigene: { titel: "", punkte: [] },
-  nachweise: { typ: "", titel: "", aussteller: "", datum: "", note: "", notiz: "", auswertung: "", kontakt_name: "", kontakt_position: "", kontakt_email: "", kontakt_telefon: "", datei: "", vorschau: "" },
+  nachweise: { typ: "", titel: "", aussteller: "", datum: "", note: "", notiz: "", auswertung: "", kontakt_name: "", kontakt_position: "", kontakt_email: "", kontakt_telefon: "", datei: "", vorschau: "", pruefung: [] },
   sprachen: { sprache: "", niveau: "" },
   stationen: { id: "", titel: "", unternehmen: "", ort: "", von: "", bis: "", notizen: "", woertlich: false },
   ausbildung: { id: "", titel: "", institut: "", ort: "", von: "", bis: "", notizen: "", woertlich: false },

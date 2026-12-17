@@ -228,6 +228,18 @@ class NachweisLokalTest(unittest.TestCase):
         self.assertNotIn("aussteller", pfade)   # steht im Text
         self.assertIn("note", pfade)            # "gut (2)" steht so nicht im Text
 
+    def test_pruefung_bleibt_beim_speichern_erhalten(self):
+        # Die Prüfliste darf beim Normalisieren/Neuladen nicht verloren gehen.
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(unterlagen, "NACHWEISE_PFAD",
+                               Path(tmp) / "nachweise.json"):
+            unterlagen.speichere_nachweise({"nachweise": [{
+                "titel": "Arbeitszeugnis", "note": "gut (2)",
+                "pruefung": [{"pfad": "note", "wert": "gut (2)"}]}]})
+            gespeichert = unterlagen.lade_nachweise()
+        self.assertEqual(gespeichert[0]["pruefung"],
+                         [{"pfad": "note", "wert": "gut (2)"}])
+
 
 if __name__ == "__main__":
     unittest.main()
