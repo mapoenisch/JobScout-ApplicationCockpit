@@ -50,3 +50,6 @@ interview/
 
 # Statusverlauf der Bewerbungen (persönliche Daten)
 pipeline_status_log.csv
+
+# Orca-Autofix: Lock-Verzeichnis, nicht committen
+.orca/autofix.lock/
