@@ -97,8 +97,11 @@ gh pr list --state open --limit 50 \
       | jq -s --arg h "$head" '[.[][] | select(.commit_id == $h)] | length')
     changes=$(gh api "repos/$REPO/pulls/$n/reviews" --paginate \
       | jq -s --arg h "$head" '[.[][] | select(.commit_id == $h and .state == "CHANGES_REQUESTED")] | length')
-    failed=$(gh pr checks "$n" --json state \
-      --jq '[.[] | select(.state == "FAILURE")] | length' 2>/dev/null) || failed=0
+    # gh pr checks beendet sich bei fehlgeschlagenen Checks mit Exit-Code 1;
+    # pipefail würde den bereits ermittelten Zähler sonst verwerfen.
+    failed=$(gh pr checks "$n" --json bucket \
+      --jq '[.[] | select(.bucket == "fail")] | length' 2>/dev/null) || true
+    failed=${failed:-0}
 
     if [ $((comments + changes + failed)) -eq 0 ]; then
       continue
