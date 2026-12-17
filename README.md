@@ -20,6 +20,7 @@ Stellenanzeigen statt Leads.
 
 - [Neu in Version 2.0](#neu-in-version-20)
 - [Schnellstart](#schnellstart)
+  - [Adzuna-Zugang beantragen und einrichten](#optional-adzuna-zugang-beantragen-und-einrichten)
 - [Funktionen im Überblick](#funktionen-im-überblick)
 - [Jobquellen](#jobquellen)
 - [Cockpit – alle Seiten im Detail](#cockpit--alle-seiten-im-detail)
@@ -53,25 +54,117 @@ Alle Änderungen stehen in den
 
 ## Schnellstart
 
+JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start auf
+macOS brauchst du Python 3 und einen Browser. Claude Code, LinkedIn und
+Adzuna-Zugangsdaten kannst du später für die jeweiligen Zusatzfunktionen
+einrichten.
+
+### 1. Projekt herunterladen
+
+1. Klicke oben auf der GitHub-Seite auf **Code** und dann auf **Download ZIP**.
+2. Öffne die ZIP-Datei im Finder. Verschiebe den entpackten Ordner bei Bedarf
+   an einen Ort, an dem du ihn behalten möchtest. Im Ordner muss die Datei
+   `jobscout_app.py` liegen.
+
+### 2. Terminal im Projektordner öffnen
+
+1. Öffne auf dem Mac die App **Terminal** über Spotlight.
+2. Tippe `cd` mit einem Leerzeichen dahinter. Ziehe den entpackten **Ordner**
+   aus dem Finder ins Terminal und drücke Enter. So übernimmt das Terminal
+   den Ordnerpfad auch dann, wenn er Leerzeichen enthält.
+3. Gib `python3 --version` ein. Falls der Befehl fehlt oder du eine aktuelle
+   Python-Version brauchst, installiere [Python 3 für macOS](https://www.python.org/downloads/macos/)
+   und öffne das Terminal anschließend erneut im Projektordner.
+
+### 3. Cockpit starten
+
+Führe im Terminal aus:
+
 ```bash
-pip3 install requests            # einzige Python-Abhängigkeit (nur für den Scraper)
-brew install poppler             # pdftotext, pdftoppm, pdfunite für PDF-Import/-Mappe
-python3 jobscout_app.py          # Cockpit starten → http://127.0.0.1:8765 (Desktop-App: Port 8766)
+python3 jobscout_app.py
 ```
 
-Alternativ per Doppelklick auf `run_cockpit.command` oder über die Desktop-App
-(`start_cockpit.sh` startet den Server bei Bedarf auf Port 8766 und öffnet den
-Browser; anderer Port per `JOBSCOUT_PORT`). Das App-Icon liegt in `assets/`.
+Der Browser öffnet sich normalerweise automatisch. Falls das ausbleibt,
+öffne [http://127.0.0.1:8765](http://127.0.0.1:8765). Lass das Terminalfenster
+geöffnet, solange du das Cockpit nutzt. Mit **Ctrl+C** beendest du den Server.
 
-**Optional:**
+Die Datei `JobScout.app` gehört zu einer lokalen Installation des Autors.
+Der GitHub-Download enthält die Startskripte `run_cockpit.command` und
+`start_cockpit.sh`, die auf dessen lokalen Projektpfad eingestellt sind.
+Für deinen Download verwende den Terminalbefehl oben.
 
-| Werkzeug | Wofür |
+### 4. Optional: Automatische Stellensuche einrichten
+
+Öffne ein zweites Terminalfenster im selben Projektordner. Richte eine lokale
+Python-Umgebung ein und installiere darin das Paket für die API-Abfragen:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install requests
+```
+
+Stell im geöffneten Cockpit unter **Einstellungen → Suchprofil** deine
+Suchbegriffe, deinen Ort und die gewünschten Quellen ein und speichere.
+Starte die Suche anschließend in diesem zweiten Terminal:
+
+```bash
+python job_scout.py
+```
+
+Nach dem Suchlauf lade das Cockpit im Browser neu. Für spätere Suchläufe
+aktiviere die Umgebung im Projektordner erneut mit `source .venv/bin/activate`
+und starte `python job_scout.py`. Der Suchbutton im Cockpit verwendet derzeit
+ein Skript mit einem festen lokalen Pfad. Die Suche im Terminal funktioniert
+aus deinem eigenen Projektordner. Bundesagentur für Arbeit, Arbeitnow und Himalayas lassen sich ohne eigene
+API-Zugangsdaten abfragen.
+
+### Optionale Werkzeuge nach Funktion
+
+| Werkzeug | Wofür du es brauchst |
 |---|---|
-| [Claude Code](https://claude.com/claude-code) (`claude`) | PDF-Import, Zertifikate/Zeugnisse auslesen, Bewerbungs- und Interview-Workflows |
-| Google Chrome | PDF-Export (Lebenslauf, Anschreiben, Mappe) und Umwandlung von Markdown/Bildern in PDF (headless) |
-| Swift (Xcode Command Line Tools) | Texterkennung (OCR) für Bilder und Scans per macOS Vision |
-| Microsoft Word | originalgetreue Umwandlung von Word-Dateien in PDF (sonst `textutil` + Chrome) |
-| Adzuna-API-Keys in `.env` (`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`) | vierte Jobquelle – ohne Keys wird sie übersprungen |
+| Poppler | Text aus PDFs lesen, PDF-Seiten als Bilder verarbeiten und mehrere PDFs zur Bewerbungsmappe zusammenfügen. Mit [Homebrew](https://brew.sh/) installierst du es per `brew install poppler`. |
+| [Claude Code](https://code.claude.com/docs/en/setup) (`claude`) | Lebenslauftext beim Import in Editorfelder übernehmen, Zertifikate und Zeugnisse automatisch auswerten, Stellen analysieren sowie Bewerbungs- und Interview-Workflows ausführen. Der Claude-Free-Tarif enthält keinen Claude-Code-Zugang. Für die integrierten KI-Funktionen brauchst du einen Tarif mit Claude Code (für Einzelpersonen ab Claude Pro) oder ein Claude-Console-Konto mit nutzungsbasierter Abrechnung. [Tarife](https://claude.com/pricing) · [Claude-Code-Anmeldung](https://code.claude.com/docs/en/authentication) |
+| Google Chrome | Lebenslauf, Anschreiben und die gerenderten Teile der Bewerbungsmappe als PDF ausgeben sowie Markdown und Bilder in PDF umwandeln. |
+| Swift (Xcode Command Line Tools) | Auf dem Mac Text aus Bildern und Scans erkennen. |
+| Microsoft Word | Word-Dokumente mit möglichst originalgetreuem Layout in PDF umwandeln. Ohne Word verwendet das Cockpit das macOS-Werkzeug `textutil` und Chrome. |
+| Adzuna-Zugangsdaten | Adzuna als zusätzliche Jobquelle aktivieren. Folge dafür der Anleitung unten. |
+| LinkedIn-MCP und LinkedIn-Anmeldung | Optional LinkedIn-Treffer manuell über eine Claude-Sitzung importieren. |
+
+### Optional: Adzuna-Zugang beantragen und einrichten
+
+1. Öffne die [Registrierung im Adzuna-Entwicklerportal](https://developer.adzuna.com/signup).
+   Lege dort ein Entwicklerkonto mit Benutzername, E-Mail und Passwort an.
+2. Gib die auf dich zutreffenden Angaben zu **Organisation/Gruppe** und
+   **Website** an. Für deine persönliche Stellensuche im lokalen Cockpit wähle
+   bei **Your application of the Adzuna API** den Eintrag **Personal job search**.
+   Bei **Average Monthly Visitors** passt für diese lokale Nutzung **N/A**.
+   Bei **Primary Geographic Market** wähle für Stellen in Deutschland **Europe**.
+   Das Feld **Primary Industry** ist optional. Lies die Nutzungsbedingungen
+   und sende das Formular ab. Falls Adzuna eine Bestätigung per E-Mail
+   schickt, folge dem Link darin.
+3. Melde dich über [Login im Entwicklerportal](https://developer.adzuna.com/login)
+   an. Dort findest du den Zugang zum API-Dashboard. Kopiere die beiden
+   getrennten Werte **Application ID** (`app_id`) und **Application Key**
+   (`app_key`). Die [Adzuna-Übersicht](https://developer.adzuna.com/overview)
+   erklärt, wofür die beiden Werte bei API-Abfragen stehen.
+4. Öffne ein Terminal im Projektordner, also neben `job_scout.py`. Gib
+   `nano .env` ein. Füge diese zwei Zeilen ein und ersetze nur die Werte hinter
+   dem Gleichheitszeichen durch deine echten Zugangsdaten:
+
+   ```dotenv
+   ADZUNA_APP_ID=DEINE_APP_ID
+   ADZUNA_APP_KEY=DEIN_APP_KEY
+   ```
+
+   Verwende keine Anführungszeichen. Speichere mit **Ctrl+O** und **Enter**.
+   Mit **Ctrl+X** schließt du den Editor. Der Punkt am Anfang macht `.env`
+   im Finder standardmäßig unsichtbar. Lass die Datei lokal und teile den
+   Schlüssel nicht.
+5. Prüfe unter **Einstellungen → Suchprofil**, dass Adzuna aktiv ist. Starte
+   die Suche im Terminal wie in Schritt 4 des Schnellstarts. JobScout lädt
+   `.env` beim Start der Suche. Fehlt einer der beiden Werte, überspringt es
+   Adzuna und fragt die übrigen aktivierten Quellen weiter ab.
 
 ---
 
@@ -464,7 +557,7 @@ pipeline_log.py     Append-only Statusverlauf der Bewerbungen + Score-Kalibrieru
 ops_summary.py      Rein lesende Betriebs-Kurzfassung über Pipeline, Jobs, Archiv und Kurse
 linkedin_bridge.py  Wandelt LinkedIn-Treffer aus einer Claude-Session in linkedin_treffer.json um
 ocr.swift           Texterkennung für Bilder/Scans (macOS Vision)
-start_cockpit.sh    Start der Desktop-App (JobScout.app)
+start_cockpit.sh    Lokaler Serverstarter für das separate macOS-Applet
 skills/             Claude-Skills, darunter die beiden Cockpit-Versionen samt render_cv.py
 app/                Frontend: index.html, app.css, app.js, analyse.js, einstellungen.js, lebenslauf.js, formulieren.js, fonts/
 tests/              Tests für BA-Remote-Suche, Job-Coach-Schema, „CV neu formulieren“, Tracker-Aktionen,
