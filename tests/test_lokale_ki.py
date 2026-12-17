@@ -76,6 +76,24 @@ class KeinAutomatischerDownloadTest(unittest.TestCase):
                 lokale_ki.starte_download()
         thread.assert_not_called()
 
+    def test_zweiter_download_holt_status_ohne_lock(self):
+        lokale_ki._download.update(laeuft=True, fehler="")
+
+        def fake_status():
+            erworben = lokale_ki._download_lock.acquire(timeout=0.5)
+            if erworben:
+                lokale_ki._download_lock.release()
+            return {"ohne_lock": erworben}
+
+        with mock.patch.object(lokale_ki, "dienst_erreichbar", return_value=True), \
+             mock.patch.object(lokale_ki, "passendes_modell", return_value=None), \
+             mock.patch.object(lokale_ki, "status", side_effect=fake_status), \
+             mock.patch.object(lokale_ki.threading, "Thread") as thread:
+            ergebnis = lokale_ki.starte_download()
+        self.assertTrue(ergebnis["ohne_lock"],
+                        "status() darf nicht unter gehaltenem _download_lock laufen")
+        thread.assert_not_called()
+
     def test_startet_download_nach_aufruf(self):
         with mock.patch.object(lokale_ki, "dienst_erreichbar", return_value=True), \
              mock.patch.object(lokale_ki, "passendes_modell", return_value=None), \
