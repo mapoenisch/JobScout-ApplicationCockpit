@@ -920,3 +920,17 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
 .fo-bilder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .fo-kp-zeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) 34px; gap: 8px; margin-bottom: 8px; align-items: end; }
 @media (max-width: 640px) { .fo-start, .fo-bilder { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- KI-Modus und lokale Einrichtung ---------- */
+.ki-modus { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ki-option { display: grid; gap: 4px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.ki-option:hover { border-color: var(--accent); }
+.ki-option.an { border-color: var(--accent); background: var(--accent-soft); }
+.ki-option b { font-weight: 600; }
+.ki-aktionen { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.ki-progress { display: grid; gap: 8px; margin-bottom: 14px; }
+.ki-progress-text { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.ki-bar { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.ki-bar span { display: block; height: 100%; background: var(--accent); transition: width .4s var(--ease); }
+@media (max-width: 640px) { .ki-modus { grid-template-columns: minmax(0, 1fr); } }
