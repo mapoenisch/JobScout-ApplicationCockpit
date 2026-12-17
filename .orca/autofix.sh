@@ -113,7 +113,7 @@ gh pr list --state open --limit 50 \
 - $failed fehlgeschlagene Check(s)
 
 Vorgehen:
-1. Stelle sicher, dass der PR-Branch ausgecheckt ist (git fetch origin $branch && git switch $branch).
+1. Stelle sicher, dass der PR-Branch auf Commit $head steht: git fetch origin $branch && git switch $branch && git merge --ff-only origin/$branch. Prüfe danach mit git rev-parse HEAD, dass es $head ist. Weicht es ab oder schlägt der Merge fehl, stoppe und begründe, statt auf veraltetem Code zu arbeiten.
 2. Behebe nur substanzielle Befunde; Style-Nits ignorieren.
 3. Tests laufen lassen.
 4. Commit mit Prefix \"[autofix]\" und Push auf origin/$branch.
