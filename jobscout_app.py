@@ -921,6 +921,10 @@ class Handler(BaseHTTPRequestHandler):
                 q = parse_qs(url.query)
                 return self._json(interview_coach.uebersicht(
                     q.get("firma", [""])[0], q.get("position", [""])[0]))
+            if url.path == "/api/interview/chat":
+                q = parse_qs(url.query)
+                return self._json(interview_coach.chat_uebersicht(
+                    q.get("firma", [""])[0], q.get("position", [""])[0]))
             if url.path == "/api/analyse/fall":
                 return self._json(analyse.fall_lesen(
                     parse_qs(url.query).get("id", [""])[0]))
@@ -1032,6 +1036,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(interview_coach.erledigt(daten))
             if pfad == "/api/interview/profil":
                 return self._json(interview_coach.sync_ins_profil(daten))
+            if pfad == "/api/interview/chat":
+                return self._json(interview_coach.chat_senden(daten))
+            if pfad == "/api/interview/chat/uebernehmen":
+                return self._json(interview_coach.chat_uebernehmen(daten))
+            if pfad == "/api/interview/chat/leeren":
+                return self._json(interview_coach.chat_leeren(daten))
             if pfad == "/api/claude/workflow":
                 name = daten.get("name", "")
                 if name not in WORKFLOWS:

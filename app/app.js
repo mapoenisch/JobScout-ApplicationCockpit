@@ -42,7 +42,7 @@ const state = {
   pipelineFilter: "alle", pipelineAnsicht: null, pipelineMarkiert: null,
   limit: 60, taskPollTimers: {}, routeSeq: 0,
   dialogSeq: 0, claudeDialogLauf: null,
-  ivFirma: "", ivPosition: "", ivDatum: "", ivPartner: "", ivLaeuft: null, ivDaten: null,
+  ivFirma: "", ivPosition: "", ivDatum: "", ivPartner: "", ivLaeuft: null, ivDaten: null, ivChat: null,
   tasks: { scout: { status: "bereit", log: "" }, radar: { status: "bereit", log: "" } },
   followupTage: 12, ladeFehler: [],
 };
@@ -1480,6 +1480,19 @@ async function renderInterview() {
   const aktivPosition = d.aktiv_position || "";
   state.ivFirma = aktiv;
   state.ivPosition = aktivPosition;
+  if (aktiv) {
+    try {
+      state.ivChat = await api(`/api/interview/chat?firma=${encodeURIComponent(aktiv)}&position=${encodeURIComponent(aktivPosition)}`);
+    } catch (e) {
+      // Lesefehler sichtbar machen statt einen leeren Chat vorzutäuschen –
+      // die Verlaufsdatei wird dabei nicht überschrieben.
+      state.ivChat = { firma: aktiv, position: aktivPosition, nachrichten: [], ki: {},
+        gespeichert: false, speicher_fehler: e.message };
+    }
+  } else {
+    state.ivChat = null;
+  }
+  if (seq !== state.ivSeq || !(location.hash || "").startsWith("#interview")) return;
   const firmen = d.firmen || [];
   const info = firmen.find((x) => x.firma === aktiv && (x.position || "") === aktivPosition)
     || firmen.find((x) => x.firma === aktiv) || {};
@@ -1534,6 +1547,7 @@ async function renderInterview() {
         </div>
       </div>
       <div class="iv-spalte">
+        <div class="card" id="iv-chat-karte">${ivChatInhalt()}</div>
         <div class="card">
           <div class="card-head"><h2>Gemeinsamer Zustand</h2>
             <button class="btn btn-sm" id="iv-oeffnen">Öffnen</button></div>
@@ -1631,6 +1645,172 @@ async function renderInterview() {
     } catch (e) {
       toast(e.message, true);
     }
+  }));
+  bindeChat();
+}
+
+/* ---------- Coach-Chat im Interview-Workspace ---------- */
+const IV_BEREICH = { einwand: "Einwand", frage: "Frage", positionierung: "Positionierung", notiz: "Notiz" };
+
+function ivChatHinweis() {
+  const k = (state.ivChat || {}).ki || {};
+  if (!k.modus) {
+    return `<div class="hinweis">${ICON.bell}<div>Der KI-Zustand konnte nicht geladen werden – bitte unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> prüfen.</div></div>`;
+  }
+  if (k.modus === "aus") {
+    return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>. Chatten ist erst nach dem Wechsel zu <b>Lokal</b> unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> möglich – manuelle Arbeit bleibt offen.</div></div>`;
+  }
+  if (k.modus === "claude") {
+    return `<div class="hinweis">${ICON.bell}<div>Der Chat nutzt den <b>lokalen KI-Modus</b>. Für Claude Code starte links die Coach-Schritte im Terminal – oder wechsle unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> zu <b>Lokal</b>.</div></div>`;
+  }
+  if (k.modus === "lokal" && !k.lokal_bereit) {
+    return `<div class="hinweis">${ICON.bell}<div>Der lokale Modus ist gewählt, aber Ollama oder das Modell ist noch nicht bereit. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> einrichten.</div></div>`;
+  }
+  return "";
+}
+
+function ivChatNachricht(n, i) {
+  if (!n || typeof n !== "object") return "";
+  const coach = n.rolle === "coach";
+  const roh = Array.isArray(n.vorschlaege) ? n.vorschlaege : [];
+  const vorschlaege = roh.map((v, j) => {
+    if (!v || typeof v !== "object") return "";
+    const status = v.status || "offen";
+    const chip = status === "gespeichert" ? '<span class="chip ok">gespeichert</span>'
+      : status === "fehler" ? '<span class="chip bad">nicht gespeichert</span>'
+        : '<span class="chip">offen</span>';
+    return `<div class="iv-vorschlag ${esc(status)}">
+      <div class="iv-vorschlag-kopf"><span class="chip neu">${esc(IV_BEREICH[v.bereich] || v.bereich || "Erkenntnis")}</span>${chip}</div>
+      <div class="iv-vorschlag-text">${esc(v.inhalt || "")}</div>
+      ${v.meldung ? `<div class="muted small">${esc(v.meldung)}</div>` : ""}
+      ${status !== "gespeichert" ? `<button class="btn btn-sm" data-iv-uebernehmen="${i}:${j}">${ICON.check}Übernehmen</button>` : ""}
+    </div>`;
+  }).join("");
+  return `<div class="iv-msg ${coach ? "coach" : "nutzer"}">
+    <div class="iv-msg-kopf"><b>${coach ? "Coach" : "Du"}</b><span class="muted small">${esc(n.zeit || "")}</span></div>
+    <div class="${coach ? "md " : ""}iv-msg-text">${coach ? markdown(n.text || "") : esc(n.text || "").replace(/\n/g, "<br>")}</div>
+    ${vorschlaege}
+  </div>`;
+}
+
+function ivChatInhalt() {
+  const c = state.ivChat;
+  if (!c) {
+    return `<div class="card-head"><h2>Coach-Chat</h2></div>
+      <div class="muted small">Bitte zuerst links eine Firma auswählen – der Chat-Verlauf hängt an der Bewerbung.</div>`;
+  }
+  const nachrichten = Array.isArray(c.nachrichten) ? c.nachrichten : [];
+  const k = c.ki || {};
+  const gesperrt = k.modus !== "lokal" || !k.lokal_bereit;
+  return `
+    <div class="card-head"><h2>Coach-Chat</h2><span class="spacer"></span>
+      <span class="muted small">${nachrichten.length} ${nachrichten.length === 1 ? "Nachricht" : "Nachrichten"}</span>
+      <button class="btn btn-sm" id="iv-chat-neu" ${nachrichten.length ? "" : "disabled"}>${ICON.trash}Neu</button></div>
+    ${ivChatHinweis()}
+    <div class="iv-chat-verlauf" id="iv-chat-verlauf" aria-label="Chat-Verlauf">
+      ${nachrichten.length ? nachrichten.map(ivChatNachricht).join("")
+        : `<div class="leer">Noch kein Gespräch zu dieser Bewerbung. Fang mit einer Frage an oder starte z. B. mit „Mock-Interview“. Der Verlauf bleibt pro Bewerbung gespeichert.</div>`}
+    </div>
+    ${c.gespeichert === false ? `<div class="iv-chat-status fehler">${ICON.bell} Verlauf nicht gespeichert: ${esc(c.speicher_fehler || "Schreibfehler")}</div>`
+      : c.kontextGekuerzt ? '<div class="iv-chat-status">Hinweis: Ältere Runden wurden dem Modell ausgeblendet – gespeichert bleibt alles.</div>' : ""}
+    <div class="iv-chat-eingabe">
+      <textarea id="iv-chat-text" rows="3" aria-label="Nachricht an den Coach" placeholder="Antwort oder Frage an den Coach … (Enter sendet, Shift+Enter neue Zeile)" ${gesperrt ? "disabled" : ""}></textarea>
+      <button class="btn btn-primary" id="iv-chat-senden" ${gesperrt ? "disabled" : ""}>${ICON.send}Senden</button>
+    </div>`;
+}
+
+function zeichneChat() {
+  const karte = $("#iv-chat-karte");
+  if (!karte) return;
+  karte.innerHTML = ivChatInhalt();
+  bindeChat();
+  const verlauf = $("#iv-chat-verlauf");
+  if (verlauf) verlauf.scrollTop = verlauf.scrollHeight;
+}
+
+async function ivChatSenden() {
+  const c = state.ivChat;
+  const feld = $("#iv-chat-text");
+  const text = (feld?.value || "").trim();
+  const btn = $("#iv-chat-senden");
+  if (!c || !text || btn?.disabled) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Coach antwortet …`;
+  }
+  try {
+    const r = await api("/api/interview/chat", { firma: c.firma, position: c.position || "", text });
+    state.ivChat = { ...c, ...r, ki: r.ki || c.ki };
+    if (feld) feld.value = "";
+    zeichneChat();
+    if (r.gespeichert === false) {
+      toast(`Antwort angezeigt, aber nicht gespeichert: ${r.speicher_fehler || "Schreibfehler"}`, true);
+    }
+    if (r.hinweis) toast(r.hinweis);
+  } catch (e) {
+    toast(e.message, true);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `${ICON.send}Senden`;
+    }
+  }
+}
+
+async function ivChatUebernehmen(i, j) {
+  const c = state.ivChat;
+  if (!c) return;
+  const btn = $(`[data-iv-uebernehmen="${i}:${j}"]`);
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Speichert …";
+  }
+  try {
+    const r = await api("/api/interview/chat/uebernehmen", {
+      firma: c.firma, position: c.position || "", nachricht_index: i, vorschlag_index: j,
+    });
+    state.ivChat = { ...c, nachrichten: r.nachrichten };
+    zeichneChat();
+    const ok = r.ergebnis?.status === "gespeichert";
+    toast(r.ergebnis?.meldung || (ok ? "Gespeichert" : "Nicht gespeichert"), !ok);
+    if (r.verlauf_gespeichert === false) {
+      toast(`Verlauf nicht gespeichert: ${r.verlauf_fehler || "Schreibfehler"}`, true);
+    }
+  } catch (e) {
+    toast(e.message, true);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Übernehmen";
+    }
+  }
+}
+
+async function ivChatLeeren() {
+  const c = state.ivChat;
+  if (!c || !(c.nachrichten || []).length) return;
+  if (!(await bestaetige("Den Chat-Verlauf dieser Bewerbung wirklich löschen?", "Chat löschen", "Löschen"))) return;
+  try {
+    await api("/api/interview/chat/leeren", { firma: c.firma, position: c.position || "" });
+    state.ivChat = { ...c, nachrichten: [], aktualisiert: "" };
+    zeichneChat();
+    toast("Chat-Verlauf gelöscht");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function bindeChat() {
+  if (!state.ivChat) return;
+  $("#iv-chat-senden")?.addEventListener("click", ivChatSenden);
+  $("#iv-chat-text")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      ivChatSenden();
+    }
+  });
+  $("#iv-chat-neu")?.addEventListener("click", ivChatLeeren);
+  $$("[data-iv-uebernehmen]").forEach((b) => b.addEventListener("click", () => {
+    const [i, j] = b.dataset.ivUebernehmen.split(":").map(Number);
+    ivChatUebernehmen(i, j);
   }));
 }
 

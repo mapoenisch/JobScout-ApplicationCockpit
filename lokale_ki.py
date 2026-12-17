@@ -266,3 +266,61 @@ def chat_json(prompt: str, schema: dict, modell: str | None = None) -> dict:
         raise RuntimeError("Das Modell hat keine gültige JSON-Antwort "
                            "geliefert – bitte erneut versuchen.")
     return daten
+
+
+def chat(nachrichten: list[dict], schema: dict | None = None,
+         modell: str | None = None):
+    """Mehrrunden-Chat: schickt den ganzen Verlauf an das lokale Modell.
+
+    ``nachrichten`` ist eine Liste aus ``{"role": "system|user|assistant",
+    "content": "..."}``. Ohne ``schema`` kommt der Antworttext zurück, mit
+    ``schema`` ein geprüftes JSON-Dictionary. Der Verlauf wird nicht
+    gespeichert – das übernimmt der Aufrufer.
+    """
+    if not isinstance(nachrichten, list) or not nachrichten:
+        raise ValueError("Der Chat braucht mindestens eine Nachricht")
+    geprueft = []
+    for n in nachrichten:
+        rolle = (n or {}).get("role", "")
+        inhalt = (n or {}).get("content", "")
+        if rolle not in ("system", "user", "assistant") or not isinstance(inhalt, str) \
+                or not inhalt.strip():
+            raise ValueError("Ungültige Chat-Nachricht – erwartet werden "
+                             "role (system, user, assistant) und content")
+        geprueft.append({"role": rolle, "content": inhalt})
+    if not dienst_erreichbar():
+        raise RuntimeError("Ollama ist nicht erreichbar – bitte die "
+                           "Ollama-App starten.")
+    name = modell or passendes_modell()
+    if not name:
+        raise RuntimeError("Das lokale Modell ist noch nicht eingerichtet – "
+                           "bitte unter Einstellungen → KI herunterladen.")
+    daten: dict = {
+        "model": name,
+        "stream": False,
+        "think": False,
+        "options": {"temperature": 0},
+        "messages": geprueft,
+    }
+    if schema is not None:
+        daten["format"] = schema
+    try:
+        with _post_json("/api/chat", daten, timeout=300) as r:
+            antwort = json.loads(r.read().decode("utf-8"))
+    except OSError as e:
+        raise RuntimeError(f"Ollama antwortet nicht: {getattr(e, 'reason', e)}") from e
+    inhalt = ((antwort.get("message") or {}).get("content") or "").strip()
+    if schema is None:
+        if not inhalt:
+            raise RuntimeError("Das Modell hat keine Antwort geliefert – "
+                               "bitte erneut versuchen.")
+        return inhalt
+    try:
+        ergebnis = json.loads(inhalt)
+    except ValueError as e:
+        raise RuntimeError("Das Modell hat keine gültige JSON-Antwort "
+                           "geliefert – bitte erneut versuchen.") from e
+    if not isinstance(ergebnis, dict):
+        raise RuntimeError("Das Modell hat keine gültige JSON-Antwort "
+                           "geliefert – bitte erneut versuchen.")
+    return ergebnis

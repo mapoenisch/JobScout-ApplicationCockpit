@@ -198,6 +198,50 @@ class ChatJsonTest(unittest.TestCase):
         post.assert_not_called()
 
 
+class ChatVerlaufTest(unittest.TestCase):
+    class Antwort:
+        def __init__(self, inhalt): self.inhalt = inhalt
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return json.dumps({"message": {"content": self.inhalt}}).encode()
+
+    def _chat(self, nachrichten, schema=None):
+        with mock.patch.object(lokale_ki, "dienst_erreichbar", return_value=True), \
+             mock.patch.object(lokale_ki, "passendes_modell", return_value="m"), \
+             mock.patch.object(lokale_ki, "_post_json",
+                               return_value=self.Antwort('{"a": 1}')) as post:
+            ergebnis = lokale_ki.chat(nachrichten, schema=schema)
+        return ergebnis, post
+
+    def test_schickt_den_ganzen_verlauf(self):
+        nachrichten = [
+            {"role": "system", "content": "Regeln"},
+            {"role": "user", "content": "Erste Frage"},
+            {"role": "assistant", "content": "Erste Antwort"},
+            {"role": "user", "content": "Zweite Frage"},
+        ]
+        ergebnis, post = self._chat(nachrichten, schema={"type": "object"})
+        self.assertEqual(ergebnis, {"a": 1})
+        gesendet = post.call_args[0][1]
+        self.assertEqual(gesendet["messages"], nachrichten)
+        self.assertEqual(gesendet["format"], {"type": "object"})
+        self.assertFalse(gesendet["think"])
+
+    def test_ohne_schema_kommt_text_zurueck(self):
+        with mock.patch.object(lokale_ki, "dienst_erreichbar", return_value=True), \
+             mock.patch.object(lokale_ki, "passendes_modell", return_value="m"), \
+             mock.patch.object(lokale_ki, "_post_json",
+                               return_value=self.Antwort("Einfache Antwort")):
+            ergebnis = lokale_ki.chat([{"role": "user", "content": "Hallo"}])
+        self.assertEqual(ergebnis, "Einfache Antwort")
+
+    def test_leere_oder_kaputte_nachrichten_werden_abgelehnt(self):
+        for liste in ([], [{"role": "tool", "content": "x"}],
+                      [{"role": "user", "content": "  "}], [{"role": "user"}]):
+            with self.assertRaises(ValueError):
+                lokale_ki.chat(liste)
+
+
 class EinstellungenTest(unittest.TestCase):
     """KI-Modus in den Cockpit-Einstellungen."""
 
