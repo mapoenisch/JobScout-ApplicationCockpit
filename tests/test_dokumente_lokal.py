@@ -40,8 +40,15 @@ class MehrseitigeOcrTest(unittest.TestCase):
     def test_liest_mehr_als_drei_seiten(self):
         text, aufrufe = self._ocr(5)
         cmd = self._pdftoppm(aufrufe)
-        self.assertEqual(cmd[cmd.index("-l") + 1], "5")
-        self.assertIn("Seitentext", text)
+        self.assertEqual(cmd[cmd.index("-l") + 1], str(cv_editor.MAX_OCR_SEITEN))
+        self.assertEqual(text.count("Seitentext"), 2)
+
+    def test_seiten_in_objekt_streams_kuerzen_scan_nicht(self):
+        # Seiten nur in komprimierten Objekt-Streams: roh nicht zählbar (_seiten -> 1).
+        text, aufrufe = self._ocr(0)
+        cmd = self._pdftoppm(aufrufe)
+        self.assertEqual(cmd[cmd.index("-l") + 1], str(cv_editor.MAX_OCR_SEITEN))
+        self.assertEqual(text.count("Seitentext"), 2)
 
     def test_obergrenze_gegen_endlose_scans(self):
         _, aufrufe = self._ocr(100)

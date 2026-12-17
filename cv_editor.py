@@ -544,10 +544,13 @@ def _ocr_pdf(pdf: Path) -> str:
     skript = Path(__file__).with_name("ocr.swift")
     tool = _werkzeug("pdftoppm", ["/opt/homebrew/bin/pdftoppm",
                                  "/usr/local/bin/pdftoppm"])
-    seiten = min(_seiten(pdf), MAX_OCR_SEITEN)
     teile = []
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([tool, "-png", "-r", "200", "-l", str(seiten),
+        # -l ist nur die Obergrenze: pdftoppm endet ohnehin am Dokumentende.
+        # So hängt die Seitengrenze nicht an _seiten(), das Seiten in
+        # komprimierten Objekt-Streams nicht zählt und Scans sonst auf
+        # die erste Seite kürzt.
+        subprocess.run([tool, "-png", "-r", "200", "-l", str(MAX_OCR_SEITEN),
                         str(pdf), f"{tmp}/s"],
                        capture_output=True, timeout=300)
         for bild in sorted(Path(tmp).glob("s*.png")):

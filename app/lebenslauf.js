@@ -835,6 +835,8 @@ function alsBase64(datei) {
 
 function importErgebnis(r) {
   const c = r.lebenslauf, p = r.profil;
+  const pruefung = r.pruefung || [];
+  const pruefZeile = (x) => `<li><code>${esc(x.pfad)}</code>: ${esc(x.wert)}</li>`;
   const zahlen = [[c.erfahrung.length, "Stationen"], [c.bildung.length, "Bildungseinträge"],
     [c.skills.reduce((n, g) => n + g.eintraege.length, 0), "Skills"], [c.zertifikate.length, "Zertifikate"], [p.sprachen.length, "Sprachen"]];
   dialog(`<div class="dialog-body">
@@ -845,9 +847,9 @@ function importErgebnis(r) {
       <span class="muted small">${esc([p.kontakt.email, p.kontakt.telefon, p.kontakt.ort].filter(Boolean).join(" · "))}</span>
       <ul>${c.erfahrung.slice(0, 6).map((e) => `<li>${esc(e.rolle)} – ${esc(e.firma)} <span class="muted">(${esc(zeitraum(e.start, e.ende))})</span></li>`).join("")}</ul>
     </div>
-    ${(r.pruefung || []).length ? `<div class="hinweis info">${ICON.bell}<div><b>${r.pruefung.length} Angabe${r.pruefung.length > 1 ? "n" : ""} ohne Beleg im Dokument</b> – bitte vor der Übernahme prüfen:
-      <ul class="small">${r.pruefung.slice(0, 12).map((x) => `<li><code>${esc(x.pfad)}</code>: ${esc(x.wert)}</li>`).join("")}</ul>
-      ${r.pruefung.length > 12 ? `<span class="muted small">… und ${r.pruefung.length - 12} weitere</span>` : ""}</div></div>` : ""}
+    ${pruefung.length ? `<div class="hinweis info">${ICON.bell}<div><b>${pruefung.length} Angabe${pruefung.length > 1 ? "n" : ""} ohne Beleg im Dokument</b> – bitte vor der Übernahme prüfen:
+      <ul class="small">${pruefung.slice(0, 12).map(pruefZeile).join("")}</ul>
+      ${pruefung.length > 12 ? `<details class="small"><summary style="cursor:pointer">… und ${pruefung.length - 12} weitere anzeigen</summary><ul class="small">${pruefung.slice(12).map(pruefZeile).join("")}</ul></details>` : ""}</div></div>` : ""}
     <label class="schalter-zeile"><div class="zeile-main"><b>Lebenslauf-Inhalte ersetzen</b><span class="muted small">Zusammenfassung, Stationen, Bildung, Skills, Zertifikate, Projekte</span></div>
       <span class="schalter"><input type="checkbox" id="imp-cv" checked><span></span></span></label>
     <label class="schalter-zeile"><div class="zeile-main"><b>Profil ergänzen</b><span class="muted small">Füllt nur leere Felder im Profil – vorhandene Angaben bleiben</span></div>
