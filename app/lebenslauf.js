@@ -3,7 +3,7 @@
 "use strict";
 
 const CV = {
-  profil: null, cv: null, pdfs: [], chrome: false, claude: false,
+  profil: null, cv: null, pdfs: [], chrome: false, claude: false, ki: null,
   schritt: 0, saveTimer: {}, vorschauTimer: null, zoom: 1,
 };
 
@@ -46,8 +46,22 @@ async function ladeCv(neu = false) {
   if (CV.profil && CV.cv && !neu) return true;
   const d = await sicher(() => api("/api/cv"));
   if (!d) return false;
-  Object.assign(CV, { profil: d.profil, cv: d.lebenslauf, pdfs: d.pdfs, chrome: d.chrome, claude: d.claude });
+  Object.assign(CV, { profil: d.profil, cv: d.lebenslauf, pdfs: d.pdfs, chrome: d.chrome, claude: d.claude, ki: d.ki });
   return true;
+}
+
+/* Aktiver KI-Modus laut Einstellungen: claude | lokal | aus */
+const kiModus = () => CV.ki?.modus || "claude";
+const kiModell = () => kiModus() === "lokal" ? "Qwen3.5 4B" : "Claude";
+function kiBereit() {
+  const m = kiModus();
+  return m === "claude" ? CV.claude : m === "lokal" ? !!CV.ki?.lokal_bereit : false;
+}
+function kiTitel() {
+  if (kiBereit()) return "Name, Aussteller, Datum, Nummer und Skills aus der Datei übernehmen";
+  if (kiModus() === "aus") return "KI-Modus ist aus – die Felder bitte manuell ausfüllen";
+  if (kiModus() === "lokal") return "Lokales Modell noch nicht eingerichtet – unter Einstellungen → KI einrichten";
+  return "Claude Code wurde nicht gefunden";
 }
 
 const SPEICHER = { p: "profil", c: "cv", n: "nachweise", f: "formulieren" };
@@ -772,7 +786,8 @@ function importDialog() {
   dialog(`<div class="dialog-body">
     <h2>Lebenslauf importieren</h2>
     <p class="muted">Wähle ein oder mehrere Dateien (PDF, Word, Markdown, Bild) (z. B. deinen aktuellen CV und den LinkedIn-Profil-Export). Der Text wird lokal ausgelesen und von Claude strukturiert – kaputte Zeichen werden repariert. Erfunden wird nichts.</p>
-    ${!CV.claude ? `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden – der Import braucht <code>claude</code>.</div></div>` : ""}
+    ${!CV.claude ? `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden – der Import braucht <code>claude</code>.</div></div>`
+      : kiModus() !== "claude" ? `<div class="hinweis info">${ICON.bell}<div>Der Lebenslauf-Import nutzt weiterhin Claude Code. Das lokale Modell übernimmt in diesem Teilauftrag nur das Auslesen von Zertifikaten.</div></div>` : ""}
     <label class="dropzone" id="imp-drop">${ICON_CV.upload}<span><b>PDF, Word, Markdown oder Bild hierher ziehen</b> oder klicken zum Auswählen</span>
       <input type="file" id="imp-datei" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple></label>
     <div id="imp-dateien" class="imp-dateien"></div>
@@ -888,7 +903,7 @@ function zertifikatKarte(z, i, n) {
       <div class="zert-links">${mini}
         ${z.datei ? `<div class="zert-knoepfe">
           <label class="btn btn-sm" title="Datei ersetzen">${ICON_CV.upload}Ersetzen<input type="file" accept=".pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" data-upload="${i}" hidden></label>
-          <button type="button" class="btn btn-sm btn-soft" data-auslesen="${i}" ${CV.claude ? "" : "disabled"} title="Name, Aussteller, Datum, Nummer und Skills aus der Datei übernehmen">${ICON.spark}Auslesen</button>
+          <button type="button" class="btn btn-sm btn-soft" data-auslesen="${i}" ${kiBereit() ? "" : "disabled"} title="${kiTitel()}">${ICON.spark}Auslesen</button>
         </div>` : ""}
       </div>
       <div class="form-grid">
@@ -966,7 +981,7 @@ function verdrahteDateien(root, neuZeichnen) {
       const neu = r.zertifikat;
       for (const k of ["name", "aussteller", "datum", "nummer", "url"]) if (neu[k]) z[k] = neu[k];
       if (neu.skills.length) z.skills = [...new Set([...z.skills, ...neu.skills])];
-      speichereSpaeter("cv"); toast("Zertifikat ausgelesen – bitte kurz prüfen");
+      speichereSpaeter("cv"); toast(`Zertifikat mit ${kiModell()} ausgelesen – bitte kurz prüfen`);
     }
     neuZeichnen();
   });

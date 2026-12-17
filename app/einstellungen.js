@@ -3,7 +3,7 @@
 "use strict";
 
 const EINST = {
-  daten: null,        // Arbeitskopie (profil, score_regeln, skill_status, bewerbung)
+  daten: null,        // Arbeitskopie (profil, score_regeln, skill_status, bewerbung, ki)
   standard: null,
   katalog: {},
   gespeichert: "",    // JSON-Stand der letzten Speicherung
@@ -11,6 +11,10 @@ const EINST = {
   vorschau: null,
   vorschauTimer: null,
   vorschauLaeuft: false,
+  ki: null,          // Status von /api/ki/status (nur bei Bedarf geladen)
+  kiFehler: "",
+  kiOffen: false,    // lokale Einrichtung aufgeklappt?
+  kiTimer: null,
 };
 
 const EINST_TABS = [
@@ -19,6 +23,7 @@ const EINST_TABS = [
   ["ausschluesse", "Ausschlüsse", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>'],
   ["skills", "Skill-Profil", '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>'],
   ["bewerbung", "Bewerbung", '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>'],
+  ["ki", "KI", '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 2 .3.3 2 .7-2 .7-.3.3-.7 2-.7-2-.3-.3-2-.7 2-.7.3-.3z"/></svg>'],
 ];
 
 const QUELLEN_NAMEN = {
@@ -59,7 +64,7 @@ async function ladeEinstellungen(neu = false) {
   if (EINST.daten && !neu) return true;
   const e = await sicher(() => api("/api/einstellungen"));
   if (!e) return false;
-  EINST.daten = { profil: e.profil, score_regeln: e.score_regeln, skill_status: e.skill_status, bewerbung: e.bewerbung, skill_katalog_eigen: e.skill_katalog_eigen || {} };
+  EINST.daten = { profil: e.profil, score_regeln: e.score_regeln, skill_status: e.skill_status, bewerbung: e.bewerbung, ki: e.ki || { modus: "claude" }, skill_katalog_eigen: e.skill_katalog_eigen || {} };
   EINST.standard = e.standard;
   EINST.katalogStandard = e.skill_katalog_standard;
   EINST.gespeichert = JSON.stringify(EINST.daten);
@@ -156,10 +161,11 @@ async function renderEinstellungen() {
 
 function zeichneTab() {
   const ziel = $("#einst-inhalt");
-  const tabs = { suchprofil: tabSuchprofil, scoring: tabScoring, ausschluesse: tabAusschluesse, skills: tabSkills, bewerbung: tabBewerbung };
+  const tabs = { suchprofil: tabSuchprofil, scoring: tabScoring, ausschluesse: tabAusschluesse, skills: tabSkills, bewerbung: tabBewerbung, ki: tabKi };
   ziel.innerHTML = tabs[EINST.tab]();
   verdrahte(ziel);
   if (EINST.tab === "scoring") { zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
+  if (EINST.tab === "ki" && (EINST.kiOffen || EINST.daten.ki.modus === "lokal") && !EINST.ki && !EINST.kiFehler) planeKiStatus(0);
 }
 
 function abschnitt(titel, text, inhalt, effekt = "") {
@@ -371,6 +377,90 @@ function tabBewerbung() {
   </div>`;
 }
 
+/* ---------- KI-Modus und lokale Einrichtung ---------- */
+function tabKi() {
+  const ki = EINST.daten.ki;
+  const offen = EINST.kiOffen || ki.modus === "lokal";
+  const optionen = [
+    ["claude", "Claude Code", "Nutzt deine vorhandene Claude-Code-Anmeldung."],
+    ["lokal", "Lokal (Qwen3.5 4B)", "Läuft über Ollama auf diesem Mac – ohne Claude-Konto."],
+    ["aus", "Aus", "Keine KI: alle Felder werden manuell erfasst."],
+  ];
+  return `<div class="einst-spalte" style="max-width:920px">
+    ${abschnitt("KI-Modus", "Bestimmt, welches Werkzeug KI-Funktionen wie „Zertifikat auslesen“ nutzt. Claude Code und Aus brauchen kein Ollama und laden nichts herunter.",
+      `<div class="ki-modus" data-ki-modus>${optionen.map(([id, name, text]) => `
+        <button type="button" class="ki-option ${ki.modus === id ? "an" : ""}" data-wert="${id}">
+          <b>${name}</b><span class="muted small">${text}</span>
+        </button>`).join("")}</div>`)}
+    ${offen ? kiEinrichtung() : `<div class="card">
+      <div class="abschnitt-kopf"><h2>Lokale KI (optional)</h2></div>
+      <p class="abschnitt-text">Ollama und das Modell Qwen3.5 4B werden nur heruntergeladen, wenn du sie brauchst.</p>
+      <button type="button" class="btn" id="ki-oeffnen">${ICON.spark}Lokal einrichten …</button>
+    </div>`}
+  </div>`;
+}
+
+function kiEinrichtung() {
+  const st = EINST.ki;
+  const dl = st?.download || {};
+  let zustand, aktion = "";
+  if (EINST.kiFehler) {
+    zustand = `<div class="hinweis bad">${ICON.bell}<div>Status konnte nicht geladen werden: ${esc(EINST.kiFehler)}</div></div>`;
+    aktion = `<button type="button" class="btn" id="ki-pruefen">${ICON.refresh}Erneut prüfen</button>`;
+  } else if (!st) {
+    zustand = `<div class="hinweis info"><span class="spinner"></span><div>Prüfe Ollama und das Modell …</div></div>`;
+  } else if (!st.ollama_installiert) {
+    zustand = `<div class="hinweis">${ICON.bell}<div>Ollama ist nicht installiert. Installiere es von der offiziellen Seite – danach hier erneut prüfen.</div></div>`;
+    aktion = `<a class="btn btn-primary" href="${st.install_link}" target="_blank" rel="noopener">${ICON.ext}Ollama herunterladen</a>
+      <button type="button" class="btn" id="ki-pruefen">${ICON.refresh}Erneut prüfen</button>`;
+  } else if (!st.dienst_erreichbar) {
+    zustand = `<div class="hinweis">${ICON.bell}<div>Ollama ist installiert, läuft aber nicht. Starte die Ollama-App – dann hier erneut prüfen.</div></div>`;
+    aktion = `<button type="button" class="btn btn-primary" id="ki-start">${ICON.term}Ollama starten</button>
+      <button type="button" class="btn" id="ki-pruefen">${ICON.refresh}Erneut prüfen</button>`;
+  } else if (!st.modell_vorhanden) {
+    if (dl.laeuft) {
+      zustand = `<div class="ki-progress">
+        <div class="ki-progress-text"><b>${esc(dl.status || "Lädt …")}</b><span>${dl.prozent ? Math.round(dl.prozent) + " %" : ""}</span></div>
+        <div class="ki-bar"><span style="width:${Math.max(2, dl.prozent || 0)}%"></span></div>
+        <div class="muted small">Der Download läuft im Hintergrund. Ein erneuter Klick lädt nichts doppelt.</div></div>`;
+    } else {
+      zustand = `${dl.fehler ? `<div class="hinweis bad">${ICON.bell}<div>Download fehlgeschlagen: ${esc(dl.fehler)}</div></div>` : ""}
+        <div class="hinweis info">${ICON.doc}<div>Das Modell <b>${esc(st.modell)}</b> ist noch nicht vorhanden. Der Download ist rund <b>${esc(st.modell_groesse)}</b> groß und läuft über Ollama.</div></div>`;
+      aktion = `<button type="button" class="btn btn-primary" id="ki-download">${ICON.spark}${dl.fehler ? "Erneut versuchen" : "Modell herunterladen"}</button>
+        <button type="button" class="btn" id="ki-pruefen">${ICON.refresh}Erneut prüfen</button>`;
+    }
+  } else {
+    zustand = `<div class="hinweis info">${ICON.check}<div>Ollama läuft und das Modell <b>${esc(st.modell_aktiv || st.modell)}</b> ist vorhanden.</div></div>`;
+    aktion = ki_modusAktiv()
+      ? `<button type="button" class="btn" id="ki-pruefen">${ICON.refresh}Erneut prüfen</button>`
+      : `<button type="button" class="btn btn-primary" id="ki-aktivieren">${ICON.check}Lokal aktivieren</button>`;
+  }
+  return `<div class="card">
+    <div class="abschnitt-kopf"><h2>Lokale Einrichtung</h2></div>
+    ${zustand}
+    ${aktion ? `<div class="ki-aktionen">${aktion}</div>` : ""}
+    <p class="muted small" style="margin-top:12px">Nichts wird automatisch installiert oder heruntergeladen – nur nach deinem Klick. Ein vorhandenes Modell wird wiederverwendet.</p>
+  </div>`;
+}
+function ki_modusAktiv() { return EINST.daten.ki.modus === "lokal"; }
+
+async function ladeKiStatus() {
+  try {
+    EINST.ki = await api("/api/ki/status");
+    EINST.kiFehler = "";
+  } catch (e) {
+    EINST.kiFehler = e.message;
+  }
+  if (EINST.tab === "ki") zeichneTab();
+  planeKiStatus(EINST.ki?.download?.laeuft ? 1200 : null);
+}
+
+function planeKiStatus(ms = 0) {
+  clearTimeout(EINST.kiTimer);
+  if (ms === null) return;
+  EINST.kiTimer = setTimeout(ladeKiStatus, ms);
+}
+
 /* ---------- Ereignisse ---------- */
 function verdrahte(root) {
   // Tag-Editoren
@@ -456,6 +546,38 @@ function verdrahte(root) {
     einstGeaendert("skill_status");
     zeichneTab();
   }));
+
+  // KI-Modus und lokale Einrichtung
+  $("[data-ki-modus]", root)?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-wert]");
+    if (!b) return;
+    EINST.daten.ki.modus = b.dataset.wert;
+    einstGeaendert("ki");
+    if (b.dataset.wert === "lokal") {
+      EINST.kiOffen = true;
+      zeichneTab();
+      if (!EINST.ki) ladeKiStatus();
+      return;
+    }
+    zeichneTab();
+  });
+  $("#ki-oeffnen", root)?.addEventListener("click", () => {
+    EINST.kiOffen = true;
+    if (EINST.ki) zeichneTab(); else ladeKiStatus();
+  });
+  $("#ki-pruefen", root)?.addEventListener("click", () => { EINST.kiFehler = ""; ladeKiStatus(); });
+  $("#ki-start", root)?.addEventListener("click", async () => {
+    const r = await sicher(() => api("/api/ki/start", {}), "Ollama gestartet");
+    if (r) planeKiStatus(800);
+  });
+  $("#ki-download", root)?.addEventListener("click", async () => {
+    const r = await sicher(() => api("/api/ki/download", {}));
+    if (r) { EINST.ki = r; planeKiStatus(800); zeichneTab(); }
+  });
+  $("#ki-aktivieren", root)?.addEventListener("click", async () => {
+    EINST.daten.ki.modus = "lokal";
+    await speichereEinstellungen(false);
+  });
 }
 
 function neuesKeyword(box, pfad) {

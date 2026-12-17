@@ -41,6 +41,7 @@ import analyse
 import cv_editor
 import cv_formulieren
 import interview_coach
+import lokale_ki
 import pipeline_log
 import unterlagen
 
@@ -500,6 +501,7 @@ def dokumente_api() -> dict:
 # ============================================================
 
 EINSTELLUNGEN_PFAD = BASIS / "einstellungen.json"
+KI_STANDARD = {"modus": "claude"}   # claude | lokal | aus
 BEWERBUNG_STANDARD = {
     "followup_tage": FOLLOWUP_TAGE,
     "min_score": 50,          # Kurzliste im kompletten Workflow
@@ -635,11 +637,13 @@ def einstellungen_api() -> dict:
         "score_regeln": _mische(js.STANDARD_SCORE_REGELN, g.get("score_regeln")),
         "skill_status": _mische(sr.STANDARD_STATUS, g.get("skill_status")),
         "bewerbung": _mische(BEWERBUNG_STANDARD, g.get("bewerbung")),
+        "ki": _mische(KI_STANDARD, g.get("ki")),
         "standard": {
             "profil": js.STANDARD_PROFIL,
             "score_regeln": js.STANDARD_SCORE_REGELN,
             "skill_status": sr.STANDARD_STATUS,
             "bewerbung": BEWERBUNG_STANDARD,
+            "ki": KI_STANDARD,
         },
         "skill_katalog": {k: list(v) for k, v in
                           sr.mische_katalog(g.get("skill_katalog_eigen")).items()},
@@ -661,6 +665,7 @@ def _pruefe_einstellungen(daten: dict) -> dict:
         "skill_status": _validiere(daten.get("skill_status", {}),
                                    sr.STANDARD_STATUS),
         "bewerbung": _validiere(daten.get("bewerbung", {}), BEWERBUNG_STANDARD),
+        "ki": _validiere(daten.get("ki", {}), KI_STANDARD),
     }
     for k in ("vorhanden", "weiterbildung"):
         out["skill_status"][k] = [s for s in out["skill_status"][k]
@@ -678,6 +683,13 @@ def _pruefe_einstellungen(daten: dict) -> dict:
         raise ValueError("Ungültige Sprache")
     b["followup_tage"] = max(1, min(90, b["followup_tage"]))
     b["max_stellen"] = max(1, min(50, b["max_stellen"]))
+    k = out["ki"]
+    if k["modus"] not in lokale_ki.MODI:
+        raise ValueError("KI-Modus: claude, lokal oder aus erwartet")
+    # Beim Wechsel auf Lokal muss die Einrichtung nachweislich bereit sein.
+    if (k["modus"] == "lokal"
+            and ((_gespeichert().get("ki") or {}).get("modus") != "lokal")):
+        lokale_ki.pruefe_bereit()
     if eigen:
         out["skill_katalog_eigen"] = eigen
     return out
@@ -897,6 +909,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(dokumente_api())
             if url.path == "/api/einstellungen":
                 return self._json(einstellungen_api())
+            if url.path == "/api/ki/status":
+                return self._json(lokale_ki.status())
             if url.path == "/api/cv":
                 return self._json(cv_editor.cv_api())
             if url.path == "/api/unterlagen":
@@ -969,6 +983,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(starte_task(daten.get("name", "")))
             if pfad == "/api/einstellungen":
                 return self._json(speichere_einstellungen(daten))
+            if pfad == "/api/ki/status":
+                return self._json(lokale_ki.status())
+            if pfad == "/api/ki/start":
+                return self._json(lokale_ki.starte_ollama())
+            if pfad == "/api/ki/download":
+                return self._json(lokale_ki.starte_download())
             if pfad == "/api/profil":
                 return self._json(cv_editor.speichere_profil(daten))
             if pfad == "/api/cv":

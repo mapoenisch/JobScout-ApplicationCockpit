@@ -29,6 +29,8 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
+import lokale_ki
+
 BASIS = Path(__file__).resolve().parent
 PROFIL_PFAD = BASIS / "profil.json"
 LEBENSLAUF_PFAD = BASIS / "lebenslauf.json"
@@ -262,6 +264,7 @@ def speichere_lebenslauf(daten: dict) -> dict:
 
 
 def cv_api() -> dict:
+    modus = lokale_ki.ki_modus()
     return {
         "profil": lade_profil(),
         "lebenslauf": lade_lebenslauf(),
@@ -269,6 +272,8 @@ def cv_api() -> dict:
                  for q in pdf_quellen()],
         "chrome": bool(_chrome()),
         "claude": bool(_claude()),
+        "ki": {"modus": modus,
+               "lokal_bereit": lokale_ki.ist_bereit() if modus == "lokal" else False},
     }
 
 
@@ -883,6 +888,28 @@ Antworte AUSSCHLIESSLICH mit JSON:
 {"name": "", "aussteller": "", "datum": "", "nummer": "", "url": "", "skills": []}
 {TEXT}"""
 
+ZERT_PROMPT_LOKAL = """Du bekommst den Text einer Zertifikatsdatei. Extrahiere NUR,
+was dort steht – nichts erfinden, Unbekanntes = "" bzw. [].
+"skills": 3–8 konkrete Fähigkeiten, die das Zertifikat belegt (aus Titel/Inhalt
+ableitbar, kurz, deutsch). Datum als MM/JJJJ.
+
+----- ZERTIFIKAT-TEXT ({DATEI}) -----
+{TEXT}
+"""
+
+ZERT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string"},
+        "aussteller": {"type": "string"},
+        "datum": {"type": "string"},
+        "nummer": {"type": "string"},
+        "url": {"type": "string"},
+        "skills": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["name", "aussteller", "datum", "nummer", "url", "skills"],
+}
+
 
 def claude_datei(datei: Path, prompt: str) -> dict:
     """Lässt Claude eine Datei (Bild/PDF) per Read-Tool lesen; JSON-Antwort."""
@@ -918,8 +945,68 @@ def zertifikat_auslesen(daten: dict) -> dict:
     datei = _in_unterlagen(daten.get("datei") or "")
     muster = {k: v for k, v in LEBENSLAUF_STANDARD["zertifikate"][0].items()
               if k not in ("datei", "vorschau")}
-    return {"ok": True,
-            "zertifikat": normalisiere(claude_datei(datei, ZERT_PROMPT), muster)}
+    modus = lokale_ki.ki_modus()
+    if modus == "aus":
+        raise RuntimeError("Der KI-Modus ist aus – bitte die Felder manuell "
+                           "ausfüllen oder unter Einstellungen → KI einen "
+                           "Modus wählen.")
+    if modus == "lokal":
+        roh = lokal_datei(datei, ZERT_PROMPT_LOKAL, ZERT_SCHEMA)
+    else:
+        roh = claude_datei(datei, ZERT_PROMPT)
+    return {"ok": True, "zertifikat": normalisiere(roh, muster)}
+
+
+def _ocr_bild(bild: Path) -> str:
+    """Texterkennung für einzelne Bilder über macOS Vision."""
+    skript = Path(__file__).with_name("ocr.swift")
+    if not skript.exists() or not shutil.which("swift"):
+        raise RuntimeError("Texterkennung für Bilder fehlt – dafür werden "
+                           "macOS-Werkzeuge (swift) gebraucht.")
+    r = subprocess.run(["swift", str(skript), str(bild)],
+                       capture_output=True, timeout=180)
+    if r.returncode != 0:
+        raise RuntimeError("Das Bild konnte nicht gelesen werden: "
+                           + r.stderr.decode("utf-8", "replace").strip()[:200])
+    return r.stdout.decode("utf-8", "replace")
+
+
+def zertifikat_text(datei: Path) -> str:
+    """Text aus PDF (mit OCR für Scans) oder Bild – lokal auf dem Mac."""
+    if datei.suffix.lower() == ".pdf":
+        return pdf_text(datei)
+    text = _ocr_bild(datei)
+    if len(text.strip()) < 10:
+        raise RuntimeError("Im Bild wurde kaum Text erkannt – bitte ein "
+                           "schärferes Bild oder ein PDF mit Text nehmen.")
+    return text
+
+
+def _pruefe_zertifikat(daten: dict):
+    if not isinstance(daten, dict):
+        raise RuntimeError("Das Modell hat keine gültige JSON-Antwort "
+                           "geliefert – bitte erneut versuchen.")
+    for k in ("name", "aussteller", "datum", "nummer", "url"):
+        if not isinstance(daten.get(k, ""), str):
+            raise RuntimeError("Das Modell hat eine ungültige Antwort "
+                               "geliefert – bitte erneut versuchen.")
+    if not isinstance(daten.get("skills", []), list):
+        raise RuntimeError("Das Modell hat eine ungültige Antwort geliefert "
+                           "– bitte erneut versuchen.")
+    if not (str(daten.get("name", "")).strip()
+            or str(daten.get("aussteller", "")).strip()):
+        raise RuntimeError("Das Modell hat keine verwertbaren Angaben erkannt "
+                           "– bitte manuell prüfen oder erneut versuchen.")
+
+
+def lokal_datei(datei: Path, prompt: str, schema: dict) -> dict:
+    """Liest die Datei lokal aus und lässt das lokale Modell sie strukturieren."""
+    text = zertifikat_text(datei)
+    antwort = lokale_ki.chat_json(
+        prompt.replace("{DATEI}", datei.name).replace("{TEXT}", text[:12000]),
+        schema)
+    _pruefe_zertifikat(antwort)
+    return antwort
 
 
 # ============================================================
