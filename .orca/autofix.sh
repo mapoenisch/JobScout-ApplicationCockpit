@@ -13,40 +13,45 @@ AGENT="${AUTOFIX_AGENT:-opencode}"
 MODEL="${AUTOFIX_MODEL:-opencode/subq-savant-1.4-free}"
 MAX_ROUNDS="${AUTOFIX_MAX_ROUNDS:-3}"
 DRY_RUN="${DRY_RUN:-0}"
-LOCK_DIR=".orca/autofix.lock"
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/orca-autofix"
-STATE_FILE="$STATE_DIR/state.json"
+REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
-mkdir -p .orca "$STATE_DIR"
+# Zustand und Lock pro Repository namensräumen, damit sich mehrere Repos
+# nicht gegenseitig überschreiben.
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/orca-autofix/$REPO"
+STATE_FILE="$STATE_DIR/state.json"
+LOCK_DIR="$STATE_DIR/autofix.lock"
+
+mkdir -p "$STATE_DIR"
 [ -f "$STATE_FILE" ] || echo '{}' > "$STATE_FILE"
 
-# Kein paralleler Lauf
+# Kein paralleler Lauf – das Lock liegt im selben Namespace wie der Zustand
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   echo "Autofix läuft bereits – übersprungen."
   exit 0
 fi
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
-REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-
 # Aufräumen: Autofix-Worktrees zu gemergten oder geschlossenen PRs entfernen
 cleanup_closed_worktrees() {
   local wt_id wt_name n state pr_states
-  pr_states=$(gh pr list --state all --limit 1000 --json number,state \
-    | jq -r '.[] | "\(.number) \(.state)"')
-  if [ -z "$pr_states" ]; then
-    echo "PR-Status nicht ladbar – überspringe Aufräumen."
-    return
-  fi
+  # Die Liste ist begrenzt: ein fehlender Eintrag beweist nicht, dass der PR
+  # geschlossen ist. Fehlende PRs werden unten einzeln geprüft.
+  pr_states=$(gh pr list --state all --limit 1000 --json number,state 2>/dev/null \
+    | jq -r '.[] | "\(.number) \(.state)"') || pr_states=""
 
   while IFS=$'\t' read -r wt_id wt_name; do
     [[ $wt_name =~ ^autofix-pr-([0-9]+)$ ]] || continue
     n=${BASH_REMATCH[1]}
     state=$(awk -v n="$n" '$1 == n {print $2}' <<<"$pr_states")
 
+    # Nur nach bestätigtem MERGED/CLOSED aufräumen.
+    if [ -z "$state" ]; then
+      state=$(gh pr view "$n" --json state -q .state 2>/dev/null || echo "UNKNOWN")
+    fi
+
     case "$state" in
-      MERGED|CLOSED|"")
-        echo "PR #$n (${state:-nicht mehr vorhanden}) – räume Worktree $wt_name ab."
+      MERGED|CLOSED)
+        echo "PR #$n ($state) – räume Worktree $wt_name ab."
         if [ "$DRY_RUN" = "1" ]; then
           echo "  [dry-run] $ORCA worktree rm --worktree id:$wt_id --force --json"
         elif "$ORCA" worktree rm --worktree "id:$wt_id" --force --json >/dev/null 2>&1; then
@@ -61,27 +66,6 @@ cleanup_closed_worktrees() {
 }
 
 cleanup_closed_worktrees
-
-# Aufräumen: Autofix-Worktrees zu gemergten/geschlossenen PRs entfernen
-"$ORCA" worktree list --json \
-| jq -r '.result.worktrees[] | select(.displayName | startswith("autofix-pr-")) | [.id, .displayName] | @tsv' \
-| while IFS=$'\t' read -r wt_id wt_name; do
-    n="${wt_name#autofix-pr-}"
-    pr_state=$(gh pr view "$n" --json state -q .state 2>/dev/null || echo "UNKNOWN")
-    case "$pr_state" in
-      MERGED|CLOSED)
-        if [ "$DRY_RUN" = "1" ]; then
-          echo "[dry-run] PR #$n ist $pr_state – würde Worktree $wt_name entfernen"
-        else
-          echo "PR #$n ist $pr_state – entferne Worktree $wt_name"
-          "$ORCA" worktree rm --worktree "id:$wt_id" --force --json \
-            || echo "Konnte Worktree $wt_name nicht entfernen"
-          jq --arg n "$n" 'del(.[$n])' "$STATE_FILE" > "$STATE_FILE.tmp" \
-            && mv "$STATE_FILE.tmp" "$STATE_FILE"
-        fi
-        ;;
-    esac
-  done
 
 gh pr list --state open --limit 50 \
   --json number,headRefName,headRefOid,isDraft,isCrossRepository,labels \
@@ -141,7 +125,7 @@ Vorgehen:
 
     # Existierenden Worktree für diesen PR-Branch wiederverwenden, sonst neu anlegen
     wt_id=$("$ORCA" worktree list --json \
-      | jq -r --arg b "$branch" '.result.worktrees[] | select(.branch == $b and .isArchived == false) | .id' \
+      | jq -r --arg b "$branch" '.result.worktrees[] | select((.branch == $b or .branch == ("refs/heads/" + $b)) and .isArchived == false) | .id' \
       | head -1)
     if [ -z "$wt_id" ]; then
       wt_id=$("$ORCA" worktree list --json \
