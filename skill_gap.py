@@ -51,6 +51,27 @@ _KATALOG_SPALTEN = {
 # Reihenfolge der Felder in einer eingefügten Treffer-Zeile.
 _HIT_FELDER = ["luecke", "kurs", "anbieter", "kosten", "dauer", "link"]
 
+# Der Kurskatalog benennt Lücken oft ausführlicher als das Skill-Radar
+# (z. B. „SAP (Vertrieb/SD, ERP-Grundlagen)“ statt „SAP“). Diese Zuordnung
+# verbindet Katalog-Labels mit den kanonischen Skill-Namen des Radars;
+# unbekannte Labels bleiben unverändert und werden weiter exakt geprüft.
+LUECKEN_ALIASE = {
+    "sap (vertrieb/sd, erp-grundlagen)": "SAP",
+    "salesforce sales cloud": "Salesforce",
+    "crm / sales automation vertiefend": "HubSpot",
+    "google ads / sea": "Online Marketing / SEO",
+    "excel / datenanalyse im vertrieb": "MS Office / Excel",
+    "agiles projektmanagement / scrum": "Projektmanagement",
+    "marketing automation (vertiefend)": "HubSpot",
+    "datenanalyse & reporting im vertrieb (vertiefend)": "Datenanalyse / Reporting",
+}
+
+
+def kanonische_luecke(label: str) -> str:
+    """Katalog-Beschriftung auf den Skill-Namen des Radars abbilden."""
+    return LUECKEN_ALIASE.get(label.casefold(), label)
+
+
 EMPFEHLUNG_SCHEMA = {
     "type": "object",
     "properties": {
@@ -91,6 +112,7 @@ def _sicherer_link(wert: str) -> str:
 def _kurs(eintrag: dict, herkunft: str) -> dict | None:
     """Ein Katalogeintrag in einheitlicher Form – ohne leere Pflichtfelder."""
     out = {k: _sauber(eintrag.get(k, "")) for k in KURS_FELDER}
+    out["luecke"] = kanonische_luecke(out["luecke"])
     out["link"] = _sicherer_link(eintrag.get("link", ""))
     out["herkunft"] = herkunft
     if not out["luecke"] or not out["kurs"]:
@@ -351,13 +373,13 @@ def erzeuge_empfehlungen(daten: dict | None = None) -> dict:
     lokale_ki.pruefe_bereit()
 
     if daten.get("luecken"):
-        luecken = [dict(e) for e in daten["luecken"]][:MAX_LUECKEN]
+        luecken_liste = [dict(e) for e in daten["luecken"]][:MAX_LUECKEN]
         luecken_info = {"stellen": int(daten.get("stellen") or 0),
-                        "luecken": luecken, "anzahl": len(luecken)}
+                        "luecken": luecken_liste, "anzahl": len(luecken_liste)}
     else:
         luecken_info = luecken()
-        luecken = luecken_info["luecken"]
-    if not luecken:
+        luecken_liste = luecken_info["luecken"]
+    if not luecken_liste:
         raise ValueError("Das Radar findet keine offenen Lücken – nichts zu "
                          "empfehlen.")
 
@@ -368,13 +390,13 @@ def erzeuge_empfehlungen(daten: dict | None = None) -> dict:
         raise ValueError("Kein Kurskatalog vorhanden – bitte Kurse einfügen "
                          "oder skill_gap_kurse.csv prüfen.")
 
-    antwort = lokale_ki.chat_json(_prompt(luecken, kurse), EMPFEHLUNG_SCHEMA)
-    ergebnis, warnungen = _pruefe_antwort(antwort, luecken, kurse)
+    antwort = lokale_ki.chat_json(_prompt(luecken_liste, kurse), EMPFEHLUNG_SCHEMA)
+    ergebnis, warnungen = _pruefe_antwort(antwort, luecken_liste, kurse)
     markdown = _markdown(ergebnis, luecken_info)
     pfad = BASIS / f"{EMPFEHLUNG_PRAEFIX}{date.today():%Y-%m}.md"
     _schreibe_atomar(pfad, markdown)
     return {"ok": True, "pfad": pfad.name, "markdown": markdown,
-            "luecken": luecken, "empfehlungen": ergebnis["empfehlungen"],
+            "luecken": luecken_liste, "empfehlungen": ergebnis["empfehlungen"],
             "zusammenfassung": ergebnis["zusammenfassung"],
             "start": ergebnis["start"], "warnungen": warnungen,
             "hits": len(hits)}

@@ -102,15 +102,48 @@ class SkillGapTest(unittest.TestCase):
 
     # ---------- Empfehlungen ----------
 
-    def _erzeuge(self, antwort, hits="", chat=None):
+    def _erzeuge(self, antwort, hits="", chat=None, luecken=None):
         chat = chat or mock.Mock(return_value=antwort)
         with mock.patch.object(skill_gap.lokale_ki, "ki_modus",
                                return_value="lokal"), \
              mock.patch.object(skill_gap.lokale_ki, "pruefe_bereit"), \
              mock.patch.object(skill_gap.lokale_ki, "chat_json", chat):
             r = skill_gap.erzeuge_empfehlungen(
-                {"luecken": LUECKEN, "stellen": 40, "hits": hits})
+                {"luecken": LUECKEN if luecken is None else luecken,
+                 "stellen": 40, "hits": hits})
         return r, chat
+
+    def test_empfehlungen_holen_luecken_aus_dem_radar(self):
+        """Ohne vorgegebene Lücken kommt der Radar-Pfad zum Zug (kein Shadowing)."""
+        chat = mock.Mock(return_value=_antwort())
+        with mock.patch.object(skill_gap.lokale_ki, "ki_modus",
+                               return_value="lokal"), \
+             mock.patch.object(skill_gap.lokale_ki, "pruefe_bereit"), \
+             mock.patch.object(skill_gap, "luecken",
+                               return_value={"stellen": 40, "luecken": LUECKEN,
+                                             "anzahl": len(LUECKEN)}), \
+             mock.patch.object(skill_gap.lokale_ki, "chat_json", chat):
+            r = skill_gap.erzeuge_empfehlungen({"hits": ""})
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["luecken"], LUECKEN)
+        self.assertIn("SAP", chat.call_args[0][0])
+
+    def test_katalog_luecke_wird_auf_radar_skill_abgebildet(self):
+        self.katalog.write_text(
+            "Lücke;Quelle_Anzeigen_oder_Strategisch;Häufigkeit_in_Anzeigen;"
+            "Empfohlener_Kurs;Kosten;Dauer;Anbieter;Anerkennung;"
+            "Prüfung_ja_nein;Link\n"
+            "Salesforce Sales Cloud;Anzeigen;1;Trailhead;Kostenlos;10 Std.;"
+            "Salesforce Academy;Hoch;ja;https://trailhead.salesforce.com/\n",
+            encoding="utf-8")
+        kurse = skill_gap.lade_katalog()
+        self.assertEqual(kurse[0]["luecke"], "Salesforce")
+        salesforce = [{"skill": "Salesforce", "kategorie": "CRM & Tools",
+                       "anteil": 1.0, "anzahl": 1}]
+        r, _ = self._erzeuge(
+            _antwort(kurs="Trailhead", luecke="Salesforce"),
+            luecken=salesforce)
+        self.assertEqual(r["empfehlungen"][0]["luecke"], "Salesforce")
 
     def test_lokal_waehlt_kurs_und_schreibt_fakten_aus_katalog(self):
         r, chat = self._erzeuge(_antwort())
@@ -156,6 +189,7 @@ class SkillGapTest(unittest.TestCase):
     def test_ohne_luecken_kein_modellaufruf(self):
         with mock.patch.object(skill_gap.lokale_ki, "ki_modus",
                                return_value="lokal"), \
+             mock.patch.object(skill_gap.lokale_ki, "pruefe_bereit"), \
              mock.patch.object(skill_gap, "luecken",
                                return_value={"stellen": 40, "luecken": [],
                                              "anzahl": 0}), \

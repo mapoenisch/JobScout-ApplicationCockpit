@@ -89,6 +89,11 @@ async function speichereEinstellungen(neuBewerten) {
     toast("Einstellungen gespeichert");
   }
   await ladeEinstellungen(true);
+  // app.js liest den KI-Modus aus state.status (kiModus()) – nach dem
+  // Speichern übernehmen, damit Bewerbungs- und Kursaktionen sofort passen.
+  if (state.status) {
+    state.status.ki = { ...(state.status.ki || {}), modus: EINST.daten.ki.modus };
+  }
   renderEinstellungen();
 }
 
