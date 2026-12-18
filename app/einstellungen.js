@@ -105,6 +105,8 @@ async function speichereEinstellungen(neuBewerten) {
       if (ag?.agenten) state.status.agenten = ag.agenten;
     } catch {}
   }
+  EINST.freigabe = null;
+  EINST.freigabeFehler = "";
   renderEinstellungen();
   return true;
 }

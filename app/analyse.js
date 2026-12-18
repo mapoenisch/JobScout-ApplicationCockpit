@@ -275,7 +275,7 @@ function zeichneCvBibliothek() {
       <div class="card-head"><h2>Lebensläufe hochladen</h2><div class="spacer"></div>
         <span class="chip ${voll ? "warn" : ""}">${u.cvs.length} / ${u.max_cvs} belegt</span></div>
       <p class="muted" style="margin:0 0 12px">Lege bis zu ${u.max_cvs} Lebenslauf-Varianten an (z. B. „Vertrieb“, „RevOps“, „Quereinstieg“). In einer Analyse stellst du bis zu ${u.max_vergleich} davon der Stelle gegenüber.</p>
-      ${anKi().modus === "claude" && !u.claude ? `<div class="hinweis">${ICON.bell}<div>${esc(anKiName())} wurde nicht gefunden – das Auslesen hochgeladener Dateien braucht einen aktiven KI-Agenten oder <b>Lokal</b>.</div></div>` : ""}
+      ${(typeof istCliModus === "function" && istCliModus(anKi().modus) && ((typeof kiAgent === "function" ? kiAgent(anKi().modus)?.installiert : undefined) === false || (anKi().modus === "claude" && !u.claude))) ? `<div class="hinweis">${ICON.bell}<div>${esc(anKiName())} wurde nicht gefunden – das Auslesen hochgeladener Dateien braucht einen aktiven KI-Agenten oder <b>Lokal</b>.</div></div>` : ""}
       <div class="an-cv-aktion">
         <label class="dropzone" id="an-cv-drop" ${voll ? 'style="opacity:.5;pointer-events:none"' : ""}>${AN_ICON.upload}<span><b>PDF, Word, Markdown oder Bild hierher ziehen</b> oder klicken</span>
           <input type="file" id="an-cv-datei" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple ${voll ? "disabled" : ""}></label>

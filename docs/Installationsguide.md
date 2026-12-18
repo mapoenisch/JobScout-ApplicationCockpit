@@ -10,8 +10,8 @@ JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start b
 - [2. Terminal im Projektordner öffnen](#2-terminal-im-projektordner-öffnen)
 - [3. Cockpit starten](#3-cockpit-starten)
 - [4. Stellensuche direkt im Cockpit starten](#4-stellensuche-direkt-im-cockpit-starten)
-- [5. Optional: Lokale KI ohne Claude-Abo einrichten](#5-optional-lokale-ki-ohne-claude-abo-einrichten)
-- [6. Optionale Werkzeuge nach Funktion](#6-optionale-werkzeuge-nach-funktion)
+- [5. Optional: Lokale KI ohne Cloud-Abo einrichten](#5-optional-lokale-ki-ohne-cloud-abo-einrichten)
+- [6. Unterstützte KI-Agenten & optionale Werkzeuge](#6-unterstützte-ki-agenten--optionale-werkzeuge)
 - [7. Optional: Adzuna-Zugang beantragen und einrichten](#7-optional-adzuna-zugang-beantragen-und-einrichten)
 
 ---
@@ -65,7 +65,7 @@ Im Browser erscheint anschließend das JobScout-Cockpit mit Navigation links und
 
 ![Browser: Geöffnetes JobScout-Cockpit unter 127.0.0.1:8765](screenshots/install/05-cockpit-browser.png)
 
-> **Hinweis zu den Startskripten:** Die Datei `JobScout.app` gehört zu einer lokalen Installation des Autors. Der GitHub-Download enthält die Startskripte `run_cockpit.command` und `start_cockpit.sh`, die auf dessen lokalen Projektpfad eingestellt sind. Für deinen Download verwende den Terminalbefehl `python3 jobscout_app.py` oben.
+> **Hinweis zu den Startskripten:** `run_cockpit.command` (macOS), `start_cockpit.sh` (macOS/Linux) und `start_cockpit.bat` (Windows) liegen portabel im Projektordner und starten den Server über Python 3. Alternativ funktioniert auf allen Systemen der direkte Terminalbefehl oben (`python3 jobscout_app.py` bzw. `py -3 jobscout_app.py`). Die Datei `JobScout.app` gehört zu einer lokalen macOS-Installation des Autors.
 
 ---
 
@@ -85,18 +85,18 @@ Sobald der Suchlauf fertig ist, aktualisiert sich die Ansicht automatisch und ze
 
 ---
 
-## 5. Optional: Lokale KI ohne Claude-Abo einrichten
+## 5. Optional: Lokale KI ohne Cloud-Abo einrichten
 
-Das Cockpit kennt drei KI-Modi: **Claude Code**, **Lokal (Qwen3.5 4B)** und **Aus**. Claude Code und Aus funktionieren ohne Ollama, ohne Modelldateien und ohne Modellprüfung – beim Start, beim Update und beim Öffnen der Einstellungen beginnt kein Download. Der lokale Modus ist optional:
+Das Cockpit unterstützt acht KI-Modi (siehe [Abschnitt 6](#6-unterstützte-ki-agenten--optionale-werkzeuge)): fünf CLI-Agenten (**Claude Code**, **Codex CLI**, **OpenCode**, **Gemini CLI**, **Eigener CLI-Agent**), den Übergabe-Modus (**Übergabe / Handoff** für Antigravity & IDE-Agenten), **Lokal (Qwen3.5 4B)** und **Aus**. Alle CLI-Agenten, Übergabe und Aus funktionieren ohne Ollama, ohne Modelldateien und ohne Modellprüfung – beim Start, beim Update und beim Öffnen der Einstellungen beginnt kein Download. Der lokale Modus ist optional:
 
 1. Öffne **Einstellungen → KI** und wähle **Lokal (Qwen3.5 4B)** bzw. klicke auf **Lokal einrichten …**.
 2. Ist Ollama nicht installiert, zeigt das Cockpit den offiziellen [Installationslink](https://ollama.com/download). Läuft Ollama nicht, erklärt der Dialog, wie du die App startest (oder bietet **Ollama starten** direkt an).
 3. Fehlt das Modell `qwen3.5:4b-q4_K_M`, zeigt der Dialog die Downloadgröße von rund **3,3 GB**. Erst der Klick auf **Modell herunterladen** startet den Download über Ollama. Ein bereits vorhandenes Modell wird wiederverwendet.
-4. Nach erfolgreicher Einrichtung aktivierst du den lokalen Modus. Bis dahin bleibt der bisherige Modus aktiv; beim Wechsel zu Claude Code oder Aus bleiben vorhandene Modelldateien liegen.
+4. Nach erfolgreicher Einrichtung aktivierst du den lokalen Modus. Bis dahin bleibt der bisherige Modus aktiv; beim Wechsel zu einem CLI-Agenten, Übergabe oder Aus bleiben vorhandene Modelldateien liegen.
 
 ![Cockpit: Einstellungen -> KI mit Moduswahl, Ollama-Hinweis und Freigabe-Check](screenshots/install/10-cockpit-lokale-ki.png)
 
-Der lokale Modus wurde auf Apple Silicon (M4 mit 16 GB) geprüft. Windows und Linux sind ein eigenes Vorhaben, weil dort Texterkennung und Word-Konvertierung andere Werkzeuge brauchen. Beim Wechsel prüft das Cockpit unter **Einstellungen → KI → Freigabe-Check**, welche lokalen Einstiege, Werkzeuge und Webquellen im gewählten Modus bereitstehen. Die Prüfung startet nichts und lädt nichts herunter.
+Der lokale Modus wurde auf Apple Silicon (M4 mit 16 GB) geprüft; auf Windows und Linux nutzt das Cockpit passende Fallbacks für Texterkennung (`tesseract`), Word-Konvertierung (`libreoffice`) und PDF-Export (Chrome/Chromium/Edge). Beim Wechsel prüft das Cockpit unter **Einstellungen → KI → Freigabe-Check**, welche Einstiege, Werkzeuge und Webquellen im gewählten Modus und Betriebssystem bereitstehen. Die Prüfung startet nichts und lädt nichts herunter.
 
 ---
 
