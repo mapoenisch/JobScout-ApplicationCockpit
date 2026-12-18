@@ -25,6 +25,7 @@ from pathlib import Path
 
 import cv_editor as cv
 import lokale_ki
+import plattform
 
 NACHWEISE_PFAD = cv.BASIS / "nachweise.json"
 
@@ -255,7 +256,9 @@ def baue_mappe(daten: dict) -> dict:
     unite = cv._werkzeug("pdfunite", ["/opt/homebrew/bin/pdfunite",
                                       "/usr/local/bin/pdfunite"])
     if not unite:
-        raise RuntimeError("pdfunite fehlt – installieren mit: brew install poppler")
+        raise RuntimeError(
+            f"pdfunite fehlt – installieren mit: {plattform.hinweis_install('poppler')}"
+        )
     teile = (daten.get("teile") or [])[:40]
     if not teile:
         raise ValueError("Bitte mindestens ein Dokument auswählen")
