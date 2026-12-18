@@ -76,7 +76,7 @@ async function ladeEinstellungen(neu = false) {
 
 async function speichereEinstellungen(neuBewerten) {
   const ok = await sicher(() => api("/api/einstellungen", EINST.daten));
-  if (!ok) return;
+  if (!ok) return false;
   EINST.gespeichert = JSON.stringify(EINST.daten);
   if (neuBewerten) {
     toast("Gespeichert – bewerte Stellen neu …");
@@ -95,6 +95,7 @@ async function speichereEinstellungen(neuBewerten) {
     state.status.ki = { ...(state.status.ki || {}), modus: EINST.daten.ki.modus };
   }
   renderEinstellungen();
+  return true;
 }
 
 async function setzeZurueck() {
@@ -104,21 +105,34 @@ async function setzeZurueck() {
   await ladeEinstellungen(true);
   EINST.vorschau = null;
   renderEinstellungen();
+  return true;
 }
 
 /* ---------- Seite ---------- */
 async function renderEinstellungen() {
   const qTab = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
   if (EINST_TABS.some(([id]) => id === qTab)) EINST.tab = qTab;
+  const sucheBtn = EINST.tab === "suchprofil"
+    ? `<button type="button" class="btn" id="einst-suchen">${ICON.refresh}Speichern &amp; Suche starten</button>`
+    : "";
   setHeader("Einstellungen", "Jobrollen, Keywords, Scoring und Bewerbungsvorgaben",
     `<span class="ungespeichert" id="einst-status" hidden>Ungespeicherte Änderungen</span>
      <button class="btn" id="einst-reset">Standard wiederherstellen</button>
+     ${sucheBtn}
      <button class="btn btn-primary" id="einst-speichern">Speichern</button>`);
   if (!(await ladeEinstellungen())) return;
   const speichere = () => speichereEinstellungen(EINST.tab === "scoring" || EINST.tab === "ausschluesse");
+  const speichereUndSuche = async () => {
+    if (istUngespeichert()) {
+      const ok = await speichere();
+      if (!ok) return;
+    }
+    starteTask("scout");
+  };
   $("#einst-status").hidden = !istUngespeichert();
   $("#einst-reset").onclick = setzeZurueck;
   $("#einst-speichern").onclick = speichere;
+  if ($("#einst-suchen")) $("#einst-suchen").onclick = speichereUndSuche;
 
   $("#view").innerHTML = `
     <div class="tabs" role="tablist" aria-label="Einstellungsbereiche">${EINST_TABS.map(([id, name, icon]) => {
@@ -129,12 +143,14 @@ async function renderEinstellungen() {
     <div class="einst-fuss einst-fuss-unten">
       <span class="ungespeichert" id="einst-status-unten" hidden>Ungespeicherte Änderungen</span>
       <button type="button" class="btn" id="einst-reset-unten">Standard wiederherstellen</button>
+      ${EINST.tab === "suchprofil" ? `<button type="button" class="btn" id="einst-suchen-unten">${ICON.refresh}Speichern &amp; Suche starten</button>` : ""}
       <button type="button" class="btn btn-primary" id="einst-speichern-unten">Speichern</button>
     </div>
     <p class="muted small" style="margin-top:14px">Verwendete Fremdbausteine (alle MIT): <b>interview-coach-skill</b> von Noam Segal · <b>career-ops</b> von Santiago Fernández de Valderrama · <b>ai-job-search</b> von Mads Lorentzen. Details in <code>THIRD_PARTY_NOTICES.md</code>.</p>`;
   $("#einst-status-unten").hidden = !istUngespeichert();
   $("#einst-reset-unten").onclick = setzeZurueck;
   $("#einst-speichern-unten").onclick = speichere;
+  if ($("#einst-suchen-unten")) $("#einst-suchen-unten").onclick = speichereUndSuche;
   const tabs = $$(".tab");
   const aktiviereTab = (id, fokus = false) => {
     EINST.tab = id;

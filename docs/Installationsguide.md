@@ -9,7 +9,7 @@ JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start a
 - [1. Projekt herunterladen](#1-projekt-herunterladen)
 - [2. Terminal im Projektordner öffnen](#2-terminal-im-projektordner-öffnen)
 - [3. Cockpit starten](#3-cockpit-starten)
-- [4. Optional: Automatische Stellensuche einrichten](#4-optional-automatische-stellensuche-einrichten)
+- [4. Stellensuche direkt im Cockpit starten](#4-stellensuche-direkt-im-cockpit-starten)
 - [5. Optional: Lokale KI ohne Claude-Abo einrichten](#5-optional-lokale-ki-ohne-claude-abo-einrichten)
 - [6. Optionale Werkzeuge nach Funktion](#6-optionale-werkzeuge-nach-funktion)
 - [7. Optional: Adzuna-Zugang beantragen und einrichten](#7-optional-adzuna-zugang-beantragen-und-einrichten)
@@ -58,39 +58,19 @@ Im Browser erscheint anschließend das JobScout-Cockpit mit Navigation links und
 
 ---
 
-## 4. Optional: Automatische Stellensuche einrichten
+## 4. Stellensuche direkt im Cockpit starten
 
-Öffne ein zweites Terminalfenster im selben Projektordner (das erste Fenster mit `jobscout_app.py` bleibt geöffnet). Richte eine lokale Python-Umgebung ein und installiere darin das Paket für die API-Abfragen:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install requests
-```
-
-Wenn die Installation durchgelaufen ist, steht `(.venv)` vor deiner Eingabezeile.
-
-![Zweites Terminal: Virtuelle Umgebung .venv und Paket requests installiert](screenshots/install/06-terminal-venv-requests.png)
-
-Stell im geöffneten Cockpit unter **Einstellungen → Suchprofil** deine Suchbegriffe, deinen Ort und die gewünschten Quellen ein und klicke oben rechts auf **Speichern**.
+Stell im geöffneten Cockpit unter **Einstellungen → Suchprofil** deine Suchbegriffe, deinen Ort und die gewünschten Quellen ein. Klicke anschließend auf **Speichern & Suche starten** – oder nutze jederzeit **Neue Stellen suchen** in der Seitenleiste, **Neu suchen** auf dem Dashboard bzw. **Neue Suche starten** unter **Stellen**.
 
 ![Cockpit: Einstellungen -> Suchprofil mit Suchbegriffen, Standort und Speichern](screenshots/install/07-cockpit-suchprofil.png)
 
-Starte die Suche anschließend in diesem zweiten Terminal:
+Das Cockpit führt die Suche direkt aus deinem Projektordner im Hintergrund aus – ohne zweites Terminalfenster, ohne `.venv` und ohne zusätzliche Paket-Installation. Bundesagentur für Arbeit, Arbeitnow und Himalayas lassen sich ohne eigene API-Zugangsdaten abfragen.
 
-```bash
-python job_scout.py
-```
+Sobald der Suchlauf fertig ist, aktualisiert sich die Ansicht automatisch und zeigt alle neu bewerteten Stellen und Top-Treffer auf dem Dashboard.
 
-Bundesagentur für Arbeit, Arbeitnow und Himalayas lassen sich ohne eigene API-Zugangsdaten abfragen. Fehlt eine `.env`-Datei für Adzuna, überspringt JobScout Adzuna automatisch mit einem Hinweis und fragt die übrigen Quellen weiter ab.
+![Cockpit: Dashboard nach Suchlauf mit neu gefundenen Stellen](screenshots/install/09-cockpit-dashboard-nach-suche.png)
 
-![Terminal: Suchlauf mit python job_scout.py, Ergebnis-Zusammenfassung und Top 5](screenshots/install/08-terminal-job-scout-run.png)
-
-Nach dem Suchlauf lade das Cockpit im Browser neu (`Cmd + R`). Auf dem Dashboard erscheinen sofort alle neu bewerteten Stellen und Top-Treffer.
-
-![Cockpit: Dashboard nach Reload mit neu gefundenen Stellen](screenshots/install/09-cockpit-dashboard-nach-suche.png)
-
-Für spätere Suchläufe aktiviere die Umgebung im Projektordner erneut mit `source .venv/bin/activate` und starte `python job_scout.py`. Der Suchbutton im Cockpit verwendet derzeit ein Skript mit einem festen lokalen Pfad – die Suche im Terminal funktioniert direkt aus deinem eigenen Projektordner.
+> **Optional für die Kommandozeile:** Falls du den Suchlauf lieber im Terminal verfolgen möchtest, kannst du im Projektordner jederzeit `python3 job_scout.py` ausführen (und das Live-Log unter **Automatisierungen → Job-Scraping → Log anzeigen** einsehen).
 
 ---
 
