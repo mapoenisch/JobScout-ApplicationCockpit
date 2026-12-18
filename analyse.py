@@ -37,6 +37,7 @@ from pathlib import Path
 
 import cv_editor as cv
 import lokale_ki
+import plattform
 import posting_guard
 
 ANALYSE_DIR = cv.BASIS / "analyse"
@@ -119,8 +120,7 @@ def _frage_claude(prompt: str, timeout: int = 300, tools: str = "") -> dict:
     claude = cv._claude()
     if not claude:
         raise RuntimeError("Claude Code (claude) wurde nicht gefunden")
-    env = dict(os.environ)
-    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + env.get("PATH", "")
+    env = plattform.erweitere_env()
     cmd = [claude, "-p", "--output-format", "json", "--model", "sonnet"]
     if tools:
         cmd += ["--allowedTools", tools]

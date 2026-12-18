@@ -29,6 +29,8 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
+import plattform
+
 import lokale_ki
 
 BASIS = Path(__file__).resolve().parent
@@ -296,13 +298,7 @@ def pdf_quellen() -> list[dict]:
 
 
 def _werkzeug(name: str, extra: list[str]) -> str | None:
-    gefunden = shutil.which(name)
-    if gefunden:
-        return gefunden
-    for p in extra:
-        if Path(p).exists():
-            return p
-    return None
+    return plattform.finde_werkzeug(name, extra)
 
 
 def _pdftotext() -> str | None:
@@ -318,13 +314,7 @@ def _claude() -> str | None:
 
 
 def _chrome() -> str | None:
-    for p in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-              "/Applications/Chromium.app/Contents/MacOS/Chromium",
-              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-              "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"):
-        if Path(p).exists():
-            return p
-    return None
+    return plattform.finde_chrome()
 
 
 # Typische Ligatur-/Kodierungsfehler aus PDF-Exporten (Word, Canva …)
@@ -385,12 +375,8 @@ def word_zu_pdf(quelle: Path, ziel: Path):
 
 def sicher_in(pfad, *basen) -> Path:
     """Kanonischer Pfad, der innerhalb einer der Basen liegen muss. Bewusst mit
-    realpath + startswith: diese Prüfung erkennt auch CodeQL."""
-    ziel = os.path.realpath(pfad)
-    praefixe = tuple(os.path.join(os.path.realpath(b), "") for b in basen)
-    if not ziel.startswith(praefixe):
-        raise ValueError("Pfad nicht erlaubt")
-    return Path(ziel)
+    realpath + normcase + startswith: CodeQL-tauglich und Windows-sicher."""
+    return plattform.pfad_in(pfad, *basen)
 
 
 TEXT_ENDUNGEN = (".md", ".markdown", ".txt")
@@ -692,8 +678,7 @@ def strukturiere_mit_claude(text: str) -> dict:
         raise RuntimeError("Claude Code (claude) wurde nicht gefunden")
     prompt = (IMPORT_PROMPT.replace("{SCHEMA}", _schema_beispiel())
               .replace("{TEXT}", text))
-    env = dict(os.environ)
-    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + env.get("PATH", "")
+    env = plattform.erweitere_env()
     with tempfile.TemporaryDirectory() as tmp:   # kein Projekt-Kontext laden
         r = subprocess.run(
             [claude, "-p", "--output-format", "json", "--model", "sonnet"],
@@ -1124,8 +1109,7 @@ def claude_datei(datei: Path, prompt: str) -> dict:
         except RuntimeError:
             text = ""
     prompt = prompt.replace("{DATEI}", str(datei)).replace("{TEXT}", text)
-    env = dict(os.environ)
-    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + env.get("PATH", "")
+    env = plattform.erweitere_env()
     r = subprocess.run(
         [claude, "-p", "--output-format", "json", "--model", "sonnet",
          "--allowedTools", "Read"],

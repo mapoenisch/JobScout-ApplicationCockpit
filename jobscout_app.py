@@ -44,6 +44,7 @@ import freigabe
 import interview_coach
 import lokale_ki
 import pipeline_log
+import plattform
 import skill_gap
 import unterlagen
 
@@ -69,11 +70,7 @@ FOLLOWUP_TAGE = 12          # Standard, im Cockpit unter Einstellungen änderbar
 
 def _find_python_scout() -> str:
     """Bevorzugt eine lokale .venv im Projektordner, sonst das laufende Python."""
-    for kandidat in (BASIS / ".venv" / "bin" / "python3",
-                     BASIS / ".venv" / "bin" / "python"):
-        if kandidat.exists():
-            return str(kandidat)
-    return sys.executable
+    return plattform.finde_python_venv(BASIS)
 
 
 PYTHON_SCOUT = _find_python_scout()
@@ -538,9 +535,7 @@ def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
     ziel = erlaubt.get(ziel)
     if ziel is None or not ziel.exists():
         raise ValueError("Datei nicht freigegeben")
-    subprocess.run(["open", "-R", str(ziel)] if im_finder
-                   else ["open", str(ziel)], check=True)
-    return {"ok": True}
+    return plattform.oeffne_pfad(ziel, im_finder)
 
 
 def dokumente_api() -> dict:
