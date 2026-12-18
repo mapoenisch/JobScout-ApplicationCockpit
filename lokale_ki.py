@@ -32,7 +32,7 @@ MODELL_GROESSE = "3,3 GB"
 INSTALL_LINK = "https://ollama.com/download"
 MAC_APP = Path("/Applications/Ollama.app")
 
-MODI = ("claude", "lokal", "aus")
+MODI = ("claude", "codex", "opencode", "gemini", "custom", "handoff", "lokal", "aus")
 
 # Zustand des laufenden Downloads – die Oberfläche fragt ihn regelmäßig ab.
 _download_lock = threading.Lock()

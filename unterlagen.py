@@ -24,6 +24,7 @@ from datetime import date
 from pathlib import Path
 
 import cv_editor as cv
+import ki_provider
 import lokale_ki
 import plattform
 
@@ -155,8 +156,15 @@ def nachweis_auswerten(daten: dict) -> dict:
         _pruefe_nachweis(roh)
         pruefung = cv.unsichere_angaben(roh, text,
                                        felder=("aussteller", "datum", "note"))
-    else:
+    elif modus == "claude":
         roh = cv.claude_datei(datei, NACHWEIS_PROMPT.replace("{TYP}", typ))
+    else:
+        roh = ki_provider.datei_json(
+            datei,
+            NACHWEIS_PROMPT_LOKAL.replace("{TYP}", typ),
+            NACHWEIS_SCHEMA,
+            modus=modus,
+        )
     if isinstance(roh.get("auswertung"), list):
         roh["auswertung"] = "\n".join(f"- {x}" for x in roh["auswertung"])
     muster = {"titel": "", "aussteller": "", "datum": "", "note": "",

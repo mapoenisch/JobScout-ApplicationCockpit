@@ -169,8 +169,10 @@ def uebersicht() -> dict:
             except (ValueError, KeyError):
                 continue
     eintraege.sort(key=lambda x: x["geaendert"], reverse=True)
+    import ki_provider
+    agent = ki_provider.agent_info(lokale_ki.ki_modus())
     return {"entwuerfe": eintraege, "claude": bool(cv._claude()),
-            "chrome": bool(cv._chrome()), "ki": lokale_ki.info()}
+            "agent": agent, "chrome": bool(cv._chrome()), "ki": lokale_ki.info()}
 
 
 def entwurf_lesen(eid: str) -> dict:

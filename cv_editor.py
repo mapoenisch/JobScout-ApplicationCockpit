@@ -33,6 +33,7 @@ from pathlib import Path
 
 import plattform
 
+import ki_provider
 import lokale_ki
 
 BASIS = Path(__file__).resolve().parent
@@ -331,10 +332,7 @@ def _libreoffice() -> str | None:
 
 
 def _claude() -> str | None:
-    return _werkzeug("claude", ["/opt/homebrew/bin/claude",
-                                "/usr/local/bin/claude",
-                                str(Path.home() / ".claude/local/claude"),
-                                str(Path.home() / ".local/bin/claude")])
+    return ki_provider.finde_cli("claude")
 
 
 def _chrome() -> str | None:
@@ -824,27 +822,13 @@ def _json_aus_antwort(text: str) -> dict:
     return json.loads(text[start:ende + 1])
 
 
-def strukturiere_mit_claude(text: str) -> dict:
-    claude = _claude()
-    if not claude:
-        raise RuntimeError("Claude Code (claude) wurde nicht gefunden")
+def strukturiere_mit_claude(text: str, modus: str = "claude") -> dict:
     prompt = (IMPORT_PROMPT.replace("{SCHEMA}", _schema_beispiel())
               .replace("{TEXT}", text))
-    env = plattform.erweitere_env()
-    with tempfile.TemporaryDirectory() as tmp:   # kein Projekt-Kontext laden
-        r = subprocess.run(
-            [claude, "-p", "--output-format", "json", "--model", "sonnet"],
-            input=prompt.encode("utf-8"), capture_output=True, timeout=300,
-            cwd=tmp, env=env)
-    roh = r.stdout.decode("utf-8", "replace")
-    if r.returncode != 0:
-        fehler = (r.stderr.decode("utf-8", "replace") or roh).strip()[:400]
-        raise RuntimeError(f"Claude-Aufruf fehlgeschlagen: {fehler}")
-    try:
-        antwort = json.loads(roh).get("result", "")
-    except ValueError:
-        antwort = roh
-    daten = _json_aus_antwort(antwort)
+    schema = None if modus == "claude" else schema_aus_vorlage(
+        {"profil": PROFIL_STANDARD, "lebenslauf": LEBENSLAUF_STANDARD}
+    )
+    daten = ki_provider.frage_json(prompt, schema=schema, timeout=300, modus=modus)
     return {
         "profil": normalisiere(daten.get("profil"), PROFIL_STANDARD),
         "lebenslauf": normalisiere(daten.get("lebenslauf"), LEBENSLAUF_STANDARD),
@@ -1003,8 +987,10 @@ def importiere_pdfs(daten: dict) -> dict:
                            "einen Modus wählen oder die Daten manuell pflegen.")
     if modus == "lokal":
         ergebnis = strukturiere_mit_lokal(gesamt)
-    else:
+    elif modus == "claude":
         ergebnis = strukturiere_mit_claude(gesamt)
+    else:
+        ergebnis = strukturiere_mit_claude(gesamt, modus=modus)
     ergebnis["quellen"] = [n for n, _ in texte]
     ergebnis["pruefung"] = unsichere_angaben(
         {"profil": ergebnis["profil"], "lebenslauf": ergebnis["lebenslauf"]},
@@ -1252,33 +1238,12 @@ ZERT_SCHEMA = {
 }
 
 
-def claude_datei(datei: Path, prompt: str) -> dict:
-    """Lässt Claude eine Datei (Bild/PDF) per Read-Tool lesen; JSON-Antwort."""
-    claude = _claude()
-    if not claude:
-        raise RuntimeError("Claude Code (claude) wurde nicht gefunden")
-    text = ""
-    if datei.suffix == ".pdf":
-        try:
-            text = "Extrahierter Text (falls hilfreich):\n" + pdf_text(datei)[:12000]
-        except RuntimeError:
-            text = ""
-    prompt = prompt.replace("{DATEI}", str(datei)).replace("{TEXT}", text)
-    env = plattform.erweitere_env()
-    r = subprocess.run(
-        [claude, "-p", "--output-format", "json", "--model", "sonnet",
-         "--allowedTools", "Read"],
-        input=prompt.encode("utf-8"), capture_output=True, timeout=240,
-        cwd=str(datei.parent), env=env)
-    roh = r.stdout.decode("utf-8", "replace")
-    if r.returncode != 0:
-        raise RuntimeError("Claude-Aufruf fehlgeschlagen: "
-                           + (r.stderr.decode("utf-8", "replace") or roh)[:300])
-    try:
-        antwort = json.loads(roh).get("result", "")
-    except ValueError:
-        antwort = roh
-    return _json_aus_antwort(antwort)
+def claude_datei(datei: Path, prompt: str, *, schema: dict | None = None,
+                 modus: str = "claude") -> dict:
+    """Lässt Claude (oder einen anderen Agenten) eine Datei auswerten."""
+    return ki_provider.datei_json(
+        datei, prompt, schema=schema or {}, timeout=240, modus=modus
+    )
 
 
 def zertifikat_auslesen(daten: dict) -> dict:
@@ -1292,8 +1257,10 @@ def zertifikat_auslesen(daten: dict) -> dict:
                            "Modus wählen.")
     if modus == "lokal":
         roh = lokal_datei(datei, ZERT_PROMPT_LOKAL, ZERT_SCHEMA)
-    else:
+    elif modus == "claude":
         roh = claude_datei(datei, ZERT_PROMPT)
+    else:
+        roh = ki_provider.datei_json(datei, ZERT_PROMPT_LOKAL, ZERT_SCHEMA, modus=modus)
     return {"ok": True, "zertifikat": normalisiere(roh, muster)}
 
 

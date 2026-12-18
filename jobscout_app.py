@@ -561,7 +561,12 @@ def dokumente_api() -> dict:
 # ============================================================
 
 EINSTELLUNGEN_PFAD = BASIS / "einstellungen.json"
-KI_STANDARD = {"modus": "claude"}   # claude | lokal | aus
+KI_STANDARD = {
+    "modus": "claude",   # claude | codex | opencode | gemini | custom | handoff | lokal | aus
+    "modell": "",
+    "custom_cmd": "",
+    "custom_interactive_cmd": "",
+}
 BEWERBUNG_STANDARD = {
     "followup_tage": FOLLOWUP_TAGE,
     "min_score": 50,          # Kurzliste im kompletten Workflow
@@ -745,7 +750,9 @@ def _pruefe_einstellungen(daten: dict) -> dict:
     b["max_stellen"] = max(1, min(50, b["max_stellen"]))
     k = out["ki"]
     if k["modus"] not in lokale_ki.MODI:
-        raise ValueError("KI-Modus: claude, lokal oder aus erwartet")
+        raise ValueError(
+            "KI-Modus: " + ", ".join(lokale_ki.MODI) + " erwartet"
+        )
     # Beim Wechsel auf Lokal muss die Einrichtung nachweislich bereit sein.
     if (k["modus"] == "lokal"
             and ((_gespeichert().get("ki") or {}).get("modus") != "lokal")):
