@@ -55,6 +55,7 @@ class InterviewChatTest(unittest.TestCase):
             patch.object(ic, "CHATS", self.chats),
             patch.object(ic, "TRACKER_PFAD", self.tracker),
             patch.object(ic, "FAELLE_DATEI", self.faelle),
+            patch.object(ic.ki_provider, "aktiver_modus", return_value="lokal"),
             patch.object(ic.lokale_ki, "ki_modus", return_value="lokal"),
             patch.object(ic.lokale_ki, "pruefe_bereit"),
             patch.object(ic.lokale_ki, "info",
@@ -115,15 +116,63 @@ class InterviewChatTest(unittest.TestCase):
         self.assertEqual(neu["nachrichten"][1]["rolle"], "coach")
         self.assertTrue(neu["gespeichert"])
 
-    def test_modus_aus_und_claude_lehnen_ab(self):
-        for modus, wort in (("aus", "aus"), ("claude", "lokalen")):
-            with patch.object(ic.lokale_ki, "ki_modus", return_value=modus), \
-                 patch.object(ic.lokale_ki, "chat") as chat:
+    def test_modus_aus_und_handoff_lehnen_ab(self):
+        for modus, wort in (("aus", "aus"), ("handoff", "Übergabe")):
+            with patch.object(ic.ki_provider, "aktiver_modus", return_value=modus), \
+                 patch.object(ic.lokale_ki, "chat") as chat, \
+                 patch.object(ic.ki_provider, "chat_json") as cli_chat:
                 with self.assertRaises(ValueError) as fehler:
                     ic.chat_senden({"firma": "SoftwareOne", "text": "Hallo"})
             self.assertIn(wort, str(fehler.exception))
             chat.assert_not_called()
+            cli_chat.assert_not_called()
         self.assertFalse(self.chats.exists())
+
+    def test_cli_agent_nutzt_ki_provider_chat_json_und_speichert_verlauf(self):
+        antwort = {
+            "antwort": "Gute Rückfrage – wie hast du die Zahl erreicht?",
+            "vorschlaege": [{"bereich": "einwand", "inhalt": "Branchenwechsel → CRM-Brücke"}],
+        }
+        for modus in ("claude", "codex", "opencode", "gemini", "custom"):
+            with self.subTest(modus=modus):
+                if self.chats.exists():
+                    self.chats.unlink()
+                with patch.object(ic.ki_provider, "aktiver_modus", return_value=modus), \
+                     patch.object(ic.ki_provider, "chat_json", return_value=antwort) as cli_chat, \
+                     patch.object(ic.lokale_ki, "chat") as local_chat, \
+                     patch.object(ic.lokale_ki, "pruefe_bereit") as pruefe:
+                    r = ic.chat_senden({"firma": "SoftwareOne", "position": "Presales",
+                                        "text": "Wie erkläre ich meinen Wechsel?"})
+                self.assertTrue(r["ok"])
+                self.assertEqual(r["agent"], modus)
+                self.assertTrue(r["gespeichert"])
+                self.assertEqual(len(r["nachrichten"]), 2)
+                self.assertEqual(r["nachrichten"][1]["text"], antwort["antwort"])
+                self.assertEqual(len(r["nachrichten"][1]["vorschlaege"]), 1)
+                cli_chat.assert_called_once()
+                self.assertEqual(cli_chat.call_args[0][1], ic.CHAT_SCHEMA)
+                local_chat.assert_not_called()
+                pruefe.assert_not_called()
+                self.assertTrue(self.chats.exists())
+                # Zustand bleibt bis zur manuellen Übernahme unverändert
+                self.assertNotIn("Branchenwechsel", self.zustand.read_text(encoding="utf-8"))
+
+    def test_cli_fehler_veraendert_verlauf_und_state_nicht(self):
+        vorher_state = self.zustand.read_text(encoding="utf-8")
+        for exc in (
+            RuntimeError("Claude hat zu lange gebraucht (Zeitüberschreitung nach 300 s)"),
+            RuntimeError("Codex-Aufruf fehlgeschlagen: exit 1"),
+            RuntimeError("OpenCode hat keine gültige JSON-Antwort geliefert."),
+        ):
+            with self.subTest(fehler=str(exc)):
+                with patch.object(ic.ki_provider, "aktiver_modus", return_value="claude"), \
+                     patch.object(ic.ki_provider, "chat_json", side_effect=exc):
+                    with self.assertRaises(RuntimeError) as ctx:
+                        ic.chat_senden({"firma": "SoftwareOne", "position": "Presales",
+                                        "text": "Hallo"})
+                self.assertIn(str(exc), str(ctx.exception))
+                self.assertFalse(self.chats.exists())
+                self.assertEqual(self.zustand.read_text(encoding="utf-8"), vorher_state)
 
     def test_kaputter_verlauf_wird_gemeldet_und_nicht_ueberschrieben(self):
         self.chats.write_text("{kaputt", encoding="utf-8")
