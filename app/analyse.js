@@ -16,16 +16,23 @@ const AN = {
   laufendeAktionen: new Map(), veraltetFaelle: new Set(), ki: null,
 };
 
-/* Aktiver KI-Modus (Claude, Lokal oder Aus) für Hinweise und Formulierungen. */
+/* Aktiver KI-Modus für Hinweise und Formulierungen. */
 const anKi = () => AN.ki || AN.uebersicht?.ki || { modus: "claude" };
-const anKiName = () => (anKi().modus === "lokal" ? "Die lokale KI" : "Claude");
+const anKiName = () => {
+  const m = anKi().modus || "claude";
+  if (m === "lokal") return "Die lokale KI";
+  return typeof kiName === "function" ? kiName(m) : "Der KI-Agent";
+};
 function anKiHinweis() {
   const k = anKi();
   if (k.modus === "aus") {
     return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>: Analyse, Vergleich, Vorschläge und Anschreiben sind deaktiviert. Die manuelle Bearbeitung bleibt möglich. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> lässt sich ein Modus wählen.</div></div>`;
   }
+  if (k.modus === "handoff") {
+    return `<div class="hinweis info">${ICON.doc}<div>Der Übergabe-Modus ist aktiv: Bei KI-Aktionen erzeugt JobScout fertige Prompts unter <code>.cockpit/</code> für Antigravity oder andere IDE-Agenten.</div></div>`;
+  }
   if (k.modus === "lokal" && !k.lokal_bereit) {
-    return `<div class="hinweis">${ICON.bell}<div>Der lokale KI-Modus ist gewählt, aber Ollama oder das Modell ist noch nicht bereit. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> einrichten oder auf Claude Code wechseln.</div></div>`;
+    return `<div class="hinweis">${ICON.bell}<div>Der lokale KI-Modus ist gewählt, aber Ollama oder das Modell ist noch nicht bereit. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> einrichten oder unter Einstellungen → KI einen anderen Modus wählen.</div></div>`;
   }
   return "";
 }
@@ -268,7 +275,7 @@ function zeichneCvBibliothek() {
       <div class="card-head"><h2>Lebensläufe hochladen</h2><div class="spacer"></div>
         <span class="chip ${voll ? "warn" : ""}">${u.cvs.length} / ${u.max_cvs} belegt</span></div>
       <p class="muted" style="margin:0 0 12px">Lege bis zu ${u.max_cvs} Lebenslauf-Varianten an (z. B. „Vertrieb“, „RevOps“, „Quereinstieg“). In einer Analyse stellst du bis zu ${u.max_vergleich} davon der Stelle gegenüber.</p>
-      ${!u.claude ? `<div class="hinweis">${ICON.bell}<div>Claude Code wurde nicht gefunden – das Auslesen hochgeladener Dateien braucht <code>claude</code>.</div></div>` : ""}
+      ${anKi().modus === "claude" && !u.claude ? `<div class="hinweis">${ICON.bell}<div>${esc(anKiName())} wurde nicht gefunden – das Auslesen hochgeladener Dateien braucht einen aktiven KI-Agenten oder <b>Lokal</b>.</div></div>` : ""}
       <div class="an-cv-aktion">
         <label class="dropzone" id="an-cv-drop" ${voll ? 'style="opacity:.5;pointer-events:none"' : ""}>${AN_ICON.upload}<span><b>PDF, Word, Markdown oder Bild hierher ziehen</b> oder klicken</span>
           <input type="file" id="an-cv-datei" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.txt,.png,.jpg,.jpeg" multiple ${voll ? "disabled" : ""}></label>
@@ -728,7 +735,7 @@ function pStelle(f) {
       ${f.link ? `<a class="chip info" href="${safeUrl(f.link)}" target="_blank" rel="noopener">Original-Anzeige ${ICON.ext}</a>` : ""}
       ${f.text ? `<span class="chip">${f.text.length.toLocaleString("de-DE")} Zeichen</span>` : ""}
       <span class="muted small" id="an-stelle-status" role="status">${AN.stelleDirty ? "Ungespeichert …" : ""}</span></div>
-    ${textLos ? `<div class="hinweis info">${ICON.bell}<div>Der Anzeigentext konnte nicht automatisch geladen werden (viele Jobportale blockieren das). ${anKi().modus === "lokal" ? "Im lokalen Modus kann die KI die Seite nicht selbst abrufen – bitte den Text hier einfügen oder die Anzeige als PDF hochladen." : "Claude versucht, die Seite direkt abzurufen – sicherer ist es, den Text hier einzufügen oder die Anzeige als PDF hochzuladen."}</div></div>` : ""}
+    ${textLos ? `<div class="hinweis info">${ICON.bell}<div>Der Anzeigentext konnte nicht automatisch geladen werden (viele Jobportale blockieren das). ${anKi().modus === "claude" ? `${esc(anKiName())} versucht, die Seite direkt abzurufen – sicherer ist es, den Text hier einzufügen oder die Anzeige als PDF hochzuladen.` : "Im aktuellen Modus kann die KI die Seite nicht selbst abrufen – bitte den Text hier einfügen oder die Anzeige als PDF hochladen."}</div></div>` : ""}
     <div class="an-form-zeile">
       <label class="feld">Firma<input type="text" id="an-firma" data-fall-id="${esc(f.id)}" value="${esc(f.firma)}"></label>
     </div>

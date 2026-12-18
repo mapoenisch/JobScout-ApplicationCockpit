@@ -236,6 +236,8 @@ def status_api() -> dict:
         "skill_report": _mtime(BASIS / "skill_report.html"),
         "followup_tage": followup_tage(),
         "ki": {"modus": lokale_ki.ki_modus()},
+        "os": plattform.os_name(),
+        "agenten": ki_provider.alle_agenten_status(),
         "tasks": {k: _task_info(k) for k in TASKS},
     }
 

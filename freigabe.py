@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Abschließende Prüfung der lokalen KI-Einstiege, Werkzeuge und Modi.
 
-Die Prüfung sammelt nur Fakten (Modus, Ollama, Werkzeuge, Daten) und leitet
-daraus eine Freigabe-Checkliste ab. Sie startet nichts und lädt nichts
+Die Prüfung sammelt nur Fakten (Modus, aktiver Agent, Ollama, Werkzeuge, Daten)
+und leitet daraus eine Freigabe-Checkliste ab. Sie startet nichts und lädt nichts
 herunter. Die Oberfläche zeigt die Liste unter Einstellungen → KI.
 """
 
@@ -12,12 +12,22 @@ import os
 from pathlib import Path
 
 import cv_editor
+import ki_provider
 import lokale_ki
+import plattform
 
 BASIS = Path(__file__).resolve().parent
 
-MODUS_NAMEN = {"claude": "Claude Code", "lokal": "Lokal (Qwen3.5 4B)",
-               "aus": "Aus"}
+MODUS_NAMEN = {
+    "claude": "Claude Code",
+    "codex": "Codex CLI",
+    "opencode": "OpenCode",
+    "gemini": "Gemini CLI",
+    "custom": "Eigener CLI-Agent",
+    "handoff": "Übergabe (Handoff)",
+    "lokal": "Lokal (Qwen3.5 4B)",
+    "aus": "Aus",
+}
 
 STATUS_RANG = {"fehlt": 0, "hinweis": 1, "ok": 2}
 
@@ -28,43 +38,73 @@ def _punkt(gruppe: str, name: str, status: str, detail: str,
             "detail": detail, "naechster": naechster}
 
 
+def _install_hinweis(werkzeug: str, os_typ: str | None = None) -> str:
+    if os_typ and os_typ in ("macos", "windows", "linux"):
+        return plattform._INSTALL_HINWEISE.get(werkzeug, {}).get(
+            os_typ, plattform.hinweis_install(werkzeug)
+        )
+    return plattform.hinweis_install(werkzeug)
+
+
 def pruefe_fakten(fakten: dict) -> dict:
     """Reine Auswertung – ohne Umgebungszugriffe, damit sie testbar bleibt."""
     ki = fakten.get("ki") or {}
     wt = fakten.get("werkzeuge") or {}
     web = fakten.get("web") or {}
     daten = fakten.get("daten") or {}
+    os_typ = fakten.get("os") or plattform.os_name()
+
     modus = ki.get("modus") if ki.get("modus") in MODUS_NAMEN else "claude"
+    agent = ki.get("agent") or {}
+    agent_name = agent.get("name") or MODUS_NAMEN[modus]
+    ist_cli = modus in ki_provider.CLI_MODI
     lokal_bereit = bool(ki.get("lokal_bereit"))
-    claude_da = bool(wt.get("claude"))
+
+    if "installiert" in agent:
+        cli_da = bool(agent.get("installiert"))
+    elif modus == "claude":
+        cli_da = bool(wt.get("claude"))
+    else:
+        cli_da = False
+
     punkte: list[dict] = []
 
-    def ki_einstieg(name: str, *, nur_lokal: bool = False,
-                    braucht_katalog: bool = False) -> None:
+    def _fehlt_cli_naechster() -> str:
+        if modus == "custom":
+            return ("Unter Einstellungen → KI einen gültigen Befehl (custom_cmd) "
+                    "eintragen oder einen anderen Modus wählen.")
+        return (f"{agent_name} installieren oder unter Einstellungen → KI einen "
+                "anderen Modus (z. B. Übergabe oder Lokal) wählen.")
+
+    def ki_einstieg(name: str, *, braucht_katalog: bool = False) -> None:
         if modus == "lokal" and not lokal_bereit:
             punkte.append(_punkt(
                 "Lokale Einstiege", name, "fehlt",
                 "Lokaler Modus gewählt, aber Ollama oder das Modell fehlt.",
-                "Einstellungen → KI: Ollama starten bzw. Modell herunterladen."))
+                f"Einstellungen → KI: Ollama starten bzw. Modell herunterladen ({_install_hinweis('ollama', os_typ)})."))
         elif modus == "lokal":
-            punkte.append(_punkt("Lokale Einstiege", name, "ok",
-                                 "Läuft über Ollama/Qwen auf diesem Mac."))
-        elif modus == "claude":
-            if nur_lokal:
-                punkte.append(_punkt(
-                    "Lokale Einstiege", name, "hinweis",
-                    "Im Cockpit nur im lokalen Modus; mit Claude Code läuft "
-                    "dieser Schritt im Terminal.",
-                    "Für den Chat im Cockpit auf „Lokal“ wechseln."))
-            elif not claude_da:
+            punkte.append(_punkt(
+                "Lokale Einstiege", name, "ok",
+                "Läuft über Ollama/Qwen auf diesem Rechner."))
+        elif ist_cli:
+            if not cli_da:
+                grund = (
+                    "Eigener CLI-Agent gewählt, aber `custom_cmd` fehlt oder ist nicht ausführbar."
+                    if modus == "custom"
+                    else f"{agent_name}-Modus gewählt, aber die CLI fehlt."
+                )
                 punkte.append(_punkt(
                     "Lokale Einstiege", name, "fehlt",
-                    "Claude-Modus gewählt, aber der Befehl `claude` fehlt.",
-                    "Claude Code installieren oder auf „Lokal“ wechseln."))
+                    grund, _fehlt_cli_naechster()))
             else:
                 punkte.append(_punkt(
                     "Lokale Einstiege", name, "ok",
-                    "Läuft über die vorhandene Claude-Code-Anmeldung."))
+                    f"Läuft im Cockpit über {agent_name}."))
+        elif modus == "handoff":
+            punkte.append(_punkt(
+                "Lokale Einstiege", name, "hinweis",
+                "Prompt-Übergabe bereit (Antigravity / IDE-Agenten) – kein direkter Modellaufruf im Cockpit.",
+                "Übergabe-Prompt kopieren und im IDE-Agenten ausführen."))
         else:
             punkte.append(_punkt(
                 "Lokale Einstiege", name, "hinweis",
@@ -80,9 +120,13 @@ def pruefe_fakten(fakten: dict) -> dict:
     punkte.append(_punkt("KI-Modi", "Aktiver Modus", "ok",
                          f"Gespeichert: {MODUS_NAMEN[modus]}."))
     punkte.append(_punkt(
-        "KI-Modi", "Wechsel zu Claude Code oder Aus", "ok",
+        "KI-Modi", "Wechsel zwischen Agenten, Übergabe oder Aus", "ok",
         "Der Moduswechsel prüft kein lokales Modell und lädt nichts "
         "herunter; eine Einrichtung wird nur im lokalen Modus verlangt."))
+    if modus == "handoff":
+        punkte.append(_punkt(
+            "KI-Modi", "Übergabe-Modus", "ok",
+            "Prompt-Übergabe bereit (Antigravity / IDE-Agenten)."))
     if modus == "lokal":
         if lokal_bereit:
             punkte.append(_punkt("KI-Modi", "Lokales Modell", "ok",
@@ -91,11 +135,11 @@ def pruefe_fakten(fakten: dict) -> dict:
             punkte.append(_punkt(
                 "KI-Modi", "Lokales Modell", "fehlt",
                 "Ollama nicht erreichbar oder Modell nicht eingerichtet.",
-                "Einstellungen → KI: Ollama starten bzw. Modell laden."))
+                f"Einstellungen → KI: Ollama starten bzw. Modell laden ({_install_hinweis('ollama', os_typ)})."))
     else:
         punkte.append(_punkt(
             "KI-Modi", "Lokales Modell", "hinweis",
-            "Wird erst im lokalen Modus geprüft – Claude Code und Aus "
+            "Wird erst im lokalen Modus geprüft – CLI-Agenten, Übergabe und Aus "
             "funktionieren ohne Ollama."))
 
     # ---------- Lokale Einstiege ----------
@@ -103,30 +147,41 @@ def pruefe_fakten(fakten: dict) -> dict:
     ki_einstieg("Zertifikate & Nachweise auswerten")
     ki_einstieg("Stellenanalyse & Bewerbungsentwürfe")
     ki_einstieg("CV formulieren")
-    ki_einstieg("Interview-Chat im Cockpit", nur_lokal=True)
+    ki_einstieg("Interview-Chat im Cockpit")
     ki_einstieg("Skill-Gap & Kursempfehlungen", braucht_katalog=True)
     punkte.append(_punkt("Lokale Einstiege", "Bewerbungsablauf vorbereiten",
                          "ok", "Legt Analysefälle an und pflegt Wiedervorlagen "
                          "im Tracker – ohne Modellaufruf."))
     if wt.get("chrome"):
         punkte.append(_punkt("Lokale Einstiege", "Bewerbungsmappe & PDF",
-                             "ok", "Google Chrome gefunden."))
+                             "ok", "Browser für PDF-Export gefunden (Chrome/Chromium/Edge)."))
     else:
         punkte.append(_punkt(
             "Lokale Einstiege", "Bewerbungsmappe & PDF", "fehlt",
-            "Google Chrome fehlt – ohne ihn werden keine PDFs/Sammelmappen "
-            "erzeugt.", "Google Chrome installieren."))
+            "Kein Chrome/Chromium/Edge gefunden – ohne ihn werden keine PDFs/Sammelmappen "
+            "erzeugt.", _install_hinweis("chrome", os_typ)))
 
     # ---------- Werkzeuge ----------
+    word_zweck = (
+        "optional – sonst LibreOffice oder textutil + Chrome"
+        if os_typ == "macos"
+        else "optional – LibreOffice für .doc/.docx-Export empfohlen"
+    )
+    ocr_zweck = "nur für Scans und Bilder nötig"
+    if os_typ == "macos":
+        ocr_naechster = f"Tesseract ({_install_hinweis('tesseract', os_typ)}) oder Xcode Command Line Tools."
+    else:
+        ocr_naechster = _install_hinweis("tesseract", os_typ)
+
     werkzeuge = [
-        ("Google Chrome (PDF-Export)", wt.get("chrome"), "optional für Text-PDFs, nötig für Mappe",
-         "Google Chrome installieren."),
-        ("Poppler / pdftotext", wt.get("pdftotext"), "nötig für mehrseitige PDF-Texte",
-         "brew install poppler"),
-        ("Texterkennung (OCR)", wt.get("ocr"), "nur für Scans und Bilder nötig",
-         "Xcode Command Line Tools installieren."),
-        ("Microsoft Word", wt.get("word"), "optional – sonst textutil + Chrome",
-         "Optional: Microsoft Word installieren."),
+        ("Chrome / Chromium (PDF-Export)", wt.get("chrome"),
+         "optional für Text-PDFs, nötig für Mappe", _install_hinweis("chrome", os_typ)),
+        ("Poppler / pdftotext", wt.get("pdftotext"),
+         "nötig für mehrseitige PDF-Texte", _install_hinweis("poppler", os_typ)),
+        ("Texterkennung (OCR)", wt.get("ocr"),
+         ocr_zweck, ocr_naechster),
+        ("Word / LibreOffice", wt.get("word") or wt.get("libreoffice"),
+         word_zweck, _install_hinweis("libreoffice", os_typ)),
     ]
     for name, da, zweck, naechster in werkzeuge:
         if da:
@@ -134,16 +189,25 @@ def pruefe_fakten(fakten: dict) -> dict:
         else:
             punkte.append(_punkt("Werkzeuge", name, "hinweis",
                                  f"Fehlt ({zweck}).", naechster))
-    if modus == "claude":
-        if claude_da:
-            punkte.append(_punkt("Werkzeuge", "Claude Code CLI", "ok",
-                                 "`claude` ist installiert."))
+
+    if ist_cli:
+        cli_label = agent_name if agent_name.endswith("CLI") else f"{agent_name} CLI"
+        if cli_da:
+            cli_detail = f"{agent_name} ist verfügbar."
+            punkte.append(_punkt("Werkzeuge", cli_label, "ok", cli_detail))
         else:
-            punkte.append(_punkt("Werkzeuge", "Claude Code CLI", "fehlt",
-                                 "`claude` ist nicht installiert.",
-                                 "Claude Code installieren oder lokal nutzen."))
+            cli_detail = (
+                "`custom_cmd` ist leer oder nicht ausführbar."
+                if modus == "custom"
+                else f"{agent_name} ist nicht installiert."
+            )
+            punkte.append(_punkt("Werkzeuge", cli_label, "fehlt",
+                                 cli_detail, _fehlt_cli_naechster()))
+    elif modus == "handoff":
+        punkte.append(_punkt("Werkzeuge", "Agenten-CLI", "hinweis",
+                             "Im Übergabe-Modus nicht nötig (Antigravity / IDE-Agenten)."))
     else:
-        punkte.append(_punkt("Werkzeuge", "Claude Code CLI", "hinweis",
+        punkte.append(_punkt("Werkzeuge", "Agenten-CLI", "hinweis",
                              "Im aktuellen Modus nicht nötig."))
 
     # ---------- Webquellen ----------
@@ -206,22 +270,31 @@ def _env_keys() -> set[str]:
 
 def umgebung() -> dict:
     """Fakten aus der echten Umgebung sammeln (ohne Downloads/Starts)."""
-    modus = lokale_ki.ki_modus()
+    os_typ = plattform.os_name()
+    agent = ki_provider.agent_info()
+    modus = agent["id"]
     st = lokale_ki.status()
     keys = _env_keys()
+    lo_da = bool(cv_editor._libreoffice())
+    word_da = os_typ == "macos" and Path("/Applications/Microsoft Word.app").exists()
     return {
-        "ki": {"modus": modus,
-               "lokal_bereit": bool(st.get("dienst_erreichbar")
-                                    and st.get("modell_vorhanden")),
-               "ollama_installiert": bool(st.get("ollama_installiert")),
-               "dienst_erreichbar": bool(st.get("dienst_erreichbar")),
-               "modell_vorhanden": bool(st.get("modell_vorhanden"))},
+        "os": os_typ,
+        "ki": {
+            "modus": modus,
+            "agent": agent,
+            "lokal_bereit": bool(st.get("dienst_erreichbar")
+                                 and st.get("modell_vorhanden")),
+            "ollama_installiert": bool(st.get("ollama_installiert")),
+            "dienst_erreichbar": bool(st.get("dienst_erreichbar")),
+            "modell_vorhanden": bool(st.get("modell_vorhanden")),
+        },
         "werkzeuge": {
             "chrome": bool(cv_editor._chrome()),
             "pdftotext": bool(cv_editor._pdftotext()),
-            "ocr": not cv_editor._ocr_werkzeuge(),
-            "word": Path("/Applications/Microsoft Word.app").exists(),
-            "claude": bool(cv_editor._claude()),
+            "ocr": bool(cv_editor._ocr_engine()),
+            "word": word_da,
+            "libreoffice": lo_da,
+            "claude": bool(ki_provider.finde_cli("claude")),
         },
         "web": {"adzuna": {"ADZUNA_APP_ID", "ADZUNA_APP_KEY"} <= keys},
         "daten": {

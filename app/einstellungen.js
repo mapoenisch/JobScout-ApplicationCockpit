@@ -67,7 +67,14 @@ async function ladeEinstellungen(neu = false) {
   if (EINST.daten && !neu) return true;
   const e = await sicher(() => api("/api/einstellungen"));
   if (!e) return false;
-  EINST.daten = { profil: e.profil, score_regeln: e.score_regeln, skill_status: e.skill_status, bewerbung: e.bewerbung, ki: e.ki || { modus: "claude" }, skill_katalog_eigen: e.skill_katalog_eigen || {} };
+  EINST.daten = {
+    profil: e.profil,
+    score_regeln: e.score_regeln,
+    skill_status: e.skill_status,
+    bewerbung: e.bewerbung,
+    ki: { modus: "claude", modell: "", custom_cmd: "", custom_interactive_cmd: "", ...(e.ki || {}) },
+    skill_katalog_eigen: e.skill_katalog_eigen || {},
+  };
   EINST.standard = e.standard;
   EINST.katalogStandard = e.skill_katalog_standard;
   EINST.gespeichert = JSON.stringify(EINST.daten);
@@ -92,7 +99,11 @@ async function speichereEinstellungen(neuBewerten) {
   // app.js liest den KI-Modus aus state.status (kiModus()) – nach dem
   // Speichern übernehmen, damit Bewerbungs- und Kursaktionen sofort passen.
   if (state.status) {
-    state.status.ki = { ...(state.status.ki || {}), modus: EINST.daten.ki.modus };
+    state.status.ki = { ...(state.status.ki || {}), ...EINST.daten.ki };
+    try {
+      const ag = await api("/api/agent/status");
+      if (ag?.agenten) state.status.agenten = ag.agenten;
+    } catch {}
   }
   renderEinstellungen();
   return true;
@@ -263,7 +274,7 @@ function tabSuchprofil() {
     ${abschnitt("Feintuning", "",
       `<div class="zahlen">
         ${zahlFeld("profil.ba_details_top_n", "BA-Beschreibungen nachladen für Top", 0, 200, "0 = aus")}
-        ${zahlFeld("profil.benachrichtigung_ab_score", "macOS-Mitteilung ab Score", 0, 100)}
+        ${zahlFeld("profil.benachrichtigung_ab_score", "Desktop-Mitteilung ab Score", 0, 100)}
       </div>`)}
   </div>`;
 }
@@ -395,7 +406,7 @@ function tabBewerbung() {
         ${seg("bewerbung.sprache", [["deutsch", "Immer Deutsch"], ["anzeige", "Wie die Anzeige"]])}</div>
        <label class="feld" style="margin-top:10px">Eigene Anweisungen
          <textarea data-text="bewerbung.zusatz" rows="4" placeholder="z. B. Weiterbildung zum Digital Sales Manager immer im ersten Absatz erwähnen. Keine Floskeln wie „hiermit bewerbe ich mich“.">${esc(b.zusatz)}</textarea></label>`)}
-    ${abschnitt("Kompletter Workflow", "Gilt für „Kompletten Bewerbungs-Workflow starten“, bei dem Claude dir zuerst eine Kurzliste zeigt.",
+    ${abschnitt("Kompletter Workflow", "Gilt für „Kompletten Bewerbungs-Workflow starten“, bei dem der aktive Agent dir zuerst eine Kurzliste zeigt.",
       `<div class="zahlen">
         ${zahlFeld("bewerbung.min_score", "Kurzliste ab Score", 0, 100)}
         ${zahlFeld("bewerbung.max_stellen", "Maximal Stellen", 1, 50)}
@@ -406,20 +417,57 @@ function tabBewerbung() {
 }
 
 /* ---------- KI-Modus und lokale Einrichtung ---------- */
+const KI_OPTIONEN = [
+  ["claude", "Claude Code", "Nutzt deine vorhandene Claude-Code-Anmeldung."],
+  ["codex", "Codex CLI", "Nutzt OpenAI Codex CLI (headless & Terminal)."],
+  ["opencode", "OpenCode", "Nutzt OpenCode CLI (headless & Terminal)."],
+  ["gemini", "Gemini CLI", "Nutzt Google Gemini CLI (headless & Terminal)."],
+  ["custom", "Eigener CLI-Agent", "Eigener Befehl ohne Shell-Expansion ({prompt_file}, {output_file}, {schema_file}, {cwd})."],
+  ["handoff", "Übergabe (Handoff)", "Für Antigravity / IDE-Agenten: Prompt-Datei + kopierbarer Text."],
+  ["lokal", "Lokal (Qwen3.5 4B)", "Läuft über Ollama auf diesem Rechner – ohne Cloud-Konto."],
+  ["aus", "Aus", "Keine KI: alle Felder werden manuell erfasst."],
+];
+const KI_CLI_MODI = new Set(["claude", "codex", "opencode", "gemini", "custom"]);
+
+function agentStatusMap() {
+  const liste = state.status?.agenten || [];
+  return Object.fromEntries(liste.map((a) => [a.id, a]));
+}
+
 function tabKi() {
   const ki = EINST.daten.ki;
   const offen = EINST.kiOffen || ki.modus === "lokal";
-  const optionen = [
-    ["claude", "Claude Code", "Nutzt deine vorhandene Claude-Code-Anmeldung."],
-    ["lokal", "Lokal (Qwen3.5 4B)", "Läuft über Ollama auf diesem Mac – ohne Claude-Konto."],
-    ["aus", "Aus", "Keine KI: alle Felder werden manuell erfasst."],
-  ];
+  const statusMap = agentStatusMap();
+  const zeigeModell = ["claude", "codex", "opencode", "gemini"].includes(ki.modus);
+  const zeigeCustom = ki.modus === "custom";
   return `<div class="einst-spalte" style="max-width:920px">
-    ${abschnitt("KI-Modus", "Bestimmt, welches Werkzeug KI-Funktionen wie „Zertifikat auslesen“ nutzt. Claude Code und Aus brauchen kein Ollama und laden nichts herunter.",
-      `<div class="ki-modus" data-ki-modus>${optionen.map(([id, name, text]) => `
-        <button type="button" class="ki-option ${ki.modus === id ? "an" : ""}" data-wert="${id}">
-          <b>${name}</b><span class="muted small">${text}</span>
-        </button>`).join("")}</div>`)}
+    ${abschnitt("KI-Modus", "Bestimmt, welches Werkzeug KI-Funktionen wie „Zertifikat auslesen“, Analyse, Interview-Chat und Workflows nutzt. CLI-Agenten, Übergabe und Aus brauchen kein Ollama und laden nichts herunter.",
+      `<div class="ki-modus" data-ki-modus>${KI_OPTIONEN.map(([id, name, text]) => {
+        const st = statusMap[id];
+        const badge = KI_CLI_MODI.has(id) && st
+          ? ` <span class="chip ${st.installiert ? "ok" : "bad"}">${st.installiert ? "installiert" : "fehlt"}</span>`
+          : id === "handoff" ? ' <span class="chip ok">bereit</span>' : "";
+        return `<button type="button" class="ki-option ${ki.modus === id ? "an" : ""}" data-wert="${id}">
+          <b>${name}${badge}</b><span class="muted small">${text}</span>
+        </button>`;
+      }).join("")}</div>
+      ${zeigeModell ? `<div class="form-grid" style="margin-top:14px">
+        <label class="feld" style="grid-column:1/-1">Modell (optional)
+          <input type="text" data-text="ki.modell" value="${esc(ki.modell || "")}" placeholder="Leer lassen für den Standard des Agenten">
+          <span class="muted small" style="font-weight:500">Nur setzen, wenn du ein bestimmtes Modell erzwingen möchtest.</span>
+        </label>
+      </div>` : ""}
+      ${zeigeCustom ? `<div class="form-grid" style="margin-top:14px">
+        <label class="feld" style="grid-column:1/-1">Befehl (Headless-Aufruf)
+          <input type="text" data-text="ki.custom_cmd" value="${esc(ki.custom_cmd || "")}" placeholder='z. B. mein-agent --prompt-file {prompt_file} --out {output_file}'>
+          <span class="muted small" style="font-weight:500">Als Leerzeichen-Befehl oder JSON-Array. Platzhalter: <code>{prompt_file}</code>, <code>{output_file}</code>, <code>{schema_file}</code>, <code>{cwd}</code>.</span>
+        </label>
+        <label class="feld" style="grid-column:1/-1">Interaktiver Befehl (Terminal-Workflows, optional)
+          <input type="text" data-text="ki.custom_interactive_cmd" value="${esc(ki.custom_interactive_cmd || "")}" placeholder='z. B. mein-agent --file {prompt_file}'>
+          <span class="muted small" style="font-weight:500">Platzhalter: <code>{prompt_file}</code>, <code>{cwd}</code>.</span>
+        </label>
+      </div>` : ""}
+      ${ki.modus === "handoff" ? `<div class="hinweis info" style="margin-top:14px">${ICON.doc}<div><b>Übergabe-Modus aktiv:</b> Für Antigravity und andere IDE-Agenten erzeugt JobScout fertige Prompt-Dateien unter <code>.cockpit/</code> und zeigt sie im Übergabe-Dialog zum Kopieren an.</div></div>` : ""}`)}
     ${offen ? kiEinrichtung() : `<div class="card">
       <div class="abschnitt-kopf"><h2>Lokale KI (optional)</h2></div>
       <p class="abschnitt-text">Ollama und das Modell Qwen3.5 4B werden nur heruntergeladen, wenn du sie brauchst.</p>

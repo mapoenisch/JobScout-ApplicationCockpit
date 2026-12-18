@@ -815,7 +815,7 @@ function zeichneAuswahl() {
       <b>${n} Stelle${n > 1 ? "n" : ""} ausgewählt</b>
       <span class="small auswahl-firmen">${[...state.auswahl.values()].map((j) => esc(j.firma)).join(" · ")}</span>
       <button class="btn btn-sm" id="auswahl-leeren">Leeren</button>
-      <button class="btn btn-primary" id="bewerbung-starten">${ICON.spark}Unterlagen mit Claude erstellen</button>
+      <button class="btn btn-primary" id="bewerbung-starten">${ICON.spark}Unterlagen mit ${esc(kiName())} erstellen</button>
     </div>` : "";
   $("#auswahl-leeren")?.addEventListener("click", () => {
     const gewaehlt = $('.job.gewaehlt input[data-merken]');
@@ -960,17 +960,73 @@ function starteDialogAktion(btn, fehlerBox, fn, erfolg, aktionKey = "claude") {
   });
 }
 
+const CLI_MODI = new Set(["claude", "codex", "opencode", "gemini", "custom"]);
+const KI_NAMEN = {
+  claude: "Claude Code",
+  codex: "Codex CLI",
+  opencode: "OpenCode",
+  gemini: "Gemini CLI",
+  custom: "Eigener CLI-Agent",
+  handoff: "Übergabe (Handoff)",
+  lokal: "Lokale KI",
+  aus: "KI aus",
+};
+
 function kiModus() { return state.status?.ki?.modus || "claude"; }
+function istCliModus(m = kiModus()) { return CLI_MODI.has(m); }
+function kiAgent(m = kiModus()) { return (state.status?.agenten || []).find((a) => a.id === m) || null; }
+function kiName(m = kiModus()) { return kiAgent(m)?.name || KI_NAMEN[m] || m; }
+function osName() { return state.status?.os || "macos"; }
+function ordnerLabel() {
+  const os = osName();
+  return os === "windows" ? "Im Explorer zeigen" : os === "linux" ? "Im Ordner zeigen" : "Im Finder zeigen";
+}
+
+function zeigeHandoffDialog(r) {
+  const pfad = r?.prompt_datei || "";
+  const befehl = r?.befehl || "";
+  const prompt = r?.prompt || "";
+  const hinweis = r?.hinweis || "Der Prompt wurde gespeichert und kann direkt in Antigravity, einem IDE-Agenten oder im Terminal genutzt werden.";
+  dialog(`
+    <div class="dialog-body">
+      <h2>Prompt zur Übergabe bereit</h2>
+      <p class="muted" style="margin:0">${esc(hinweis)}</p>
+      ${pfad ? `<div class="hinweis info">${ICON.doc}<div><b>Prompt-Datei:</b> <code>${esc(pfad)}</code></div></div>` : ""}
+      ${befehl ? `<label class="feld">Terminal-Befehl (optional)<input type="text" readonly value="${esc(befehl)}" id="hf-befehl"></label>` : ""}
+      ${prompt ? `<label class="feld">Prompt-Vorschau<textarea readonly rows="10" id="hf-prompt">${esc(prompt)}</textarea></label>` : ""}
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" data-schliessen>Schließen</button>
+      ${befehl ? `<button class="btn" id="hf-copy-cmd">Befehl kopieren</button>` : ""}
+      ${prompt ? `<button class="btn btn-primary" id="hf-copy-prompt">${ICON.doc}Prompt kopieren</button>` : ""}
+    </div>`, (d) => {
+    const kopiere = async (text, label) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast(`${label} in die Zwischenablage kopiert`);
+      } catch {
+        toast(`${label} konnte nicht automatisch kopiert werden – bitte manuell markieren`, true);
+      }
+    };
+    $("#hf-copy-prompt", d)?.addEventListener("click", () => kopiere(prompt, "Prompt"));
+    $("#hf-copy-cmd", d)?.addEventListener("click", () => kopiere(befehl, "Befehl"));
+  });
+}
 
 function bewerbungStarten() {
   const stellen = [...state.auswahl.values()];
   const modus = kiModus();
-  if (modus === "claude") {
+  if (istCliModus(modus) || modus === "handoff") {
+    const istHandoff = modus === "handoff";
+    const name = kiName(modus);
+    const btnText = istHandoff ? `${ICON.doc}Übergabe-Prompt erstellen` : `${ICON.term}Im Terminal starten`;
     dialog(`
       <div class="dialog-body">
         <h2>Bewerbungsunterlagen erstellen</h2>
-        <p class="muted" style="margin:0"><b>Was passiert:</b> Claude Code erstellt für ${stellen.length > 1 ? `die ${stellen.length} gewählten Stellen` : "die gewählte Stelle"} passende Lebenslauf- und Anschreiben-Entwürfe anhand deines Profils und trägt sie als vorbereitet in die Pipeline ein.</p>
-        <p class="muted" style="margin:0">Nach erfolgreichem Start im Terminal wird deine Stellenauswahl im Cockpit geleert.</p>
+        <p class="muted" style="margin:0"><b>Was passiert:</b> ${istHandoff
+          ? `Es wird ein fertiger Übergabe-Prompt für ${stellen.length > 1 ? `die ${stellen.length} gewählten Stellen` : "die gewählte Stelle"} unter <code>.cockpit/</code> erstellt, den du in Antigravity oder einem anderen IDE-Agenten ausführen kannst.`
+          : `${esc(name)} erstellt für ${stellen.length > 1 ? `die ${stellen.length} gewählten Stellen` : "die gewählte Stelle"} passende Lebenslauf- und Anschreiben-Entwürfe anhand deines Profils und trägt sie als vorbereitet in die Pipeline ein.`}</p>
+        ${istHandoff ? "" : `<p class="muted" style="margin:0">Nach erfolgreichem Start im Terminal wird deine Stellenauswahl im Cockpit geleert.</p>`}
         <details class="muted small"><summary style="cursor:pointer">Verwendete Dateien im Projektordner</summary>
           <p style="margin:6px 0 0">Liest Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>), Vorgaben (<code>einstellungen.json</code>) und Tracker (<code>bewerbungen_tracker.csv</code>); schreibt Word-Dateien in <code>bewerbungen/</code> und ergänzt den Tracker.</p>
         </details>
@@ -979,15 +1035,20 @@ function bewerbungStarten() {
         <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
       </div>
       <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
-        <button class="btn btn-primary" id="go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
+        <button class="btn btn-primary" id="go">${btnText}</button></div>`, (d) => {
+      let ergebnis = null;
       starteDialogAktion($("#go", d), $("#dlg-fehler", d),
-        () => api("/api/claude/bewerbung", { stellen }),
+        async () => { ergebnis = await api("/api/agent/bewerbung", { stellen }); },
         (selbeInstanz) => {
           if (selbeInstanz) {
             d.close();
-            auswahlLeeren();
+            if (ergebnis?.gestartet !== false) auswahlLeeren();
           }
-          toast("Claude Code wurde im Terminal gestartet – Ergebnisse erscheinen in bewerbungen/ und im Tracker");
+          if (ergebnis?.gestartet === false) {
+            zeigeHandoffDialog(ergebnis);
+          } else {
+            toast(`${name} wurde im Terminal gestartet – Ergebnisse erscheinen in bewerbungen/ und im Tracker`);
+          }
         }, "bewerbung");
     });
     return;
@@ -1061,28 +1122,37 @@ function bewerbungImCockpitHinweis() {
 
 function workflowStarten(name) {
   if (name === "skill_gap") return skillGapStarten();
-  if (name === "bewerbung_komplett" && kiModus() !== "claude") {
+  const modus = kiModus();
+  if (name === "bewerbung_komplett" && !istCliModus(modus) && modus !== "handoff") {
     return bewerbungImCockpitHinweis();
   }
   return workflowTerminal(name);
 }
 
 function workflowTerminal(name) {
+  const modus = kiModus();
+  const agentName = kiName(modus);
+  const istHandoff = modus === "handoff";
   const texte = {
     bewerbung_komplett: {
-      titel: "Bewerbungs-Workflow im Terminal starten",
+      titel: istHandoff ? "Bewerbungs-Workflow übergeben" : "Bewerbungs-Workflow im Terminal starten",
       was: "Prüft offene Wiedervorlagen sowie neue Top-Stellen, schlägt eine Kurzliste vor und legt für deine Auswahl Anschreiben, Lebensläufe und vorbereitete Pipeline-Einträge an.",
       dateien: "Liest Tracker (<code>bewerbungen_tracker.csv</code>), Top-Stellen (<code>jobs_ranked.csv</code>), Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>) und Vorgaben (<code>einstellungen.json</code>); speichert in <code>bewerbungen/</code>.",
     },
     skill_gap: {
-      titel: "Skill-Gap-Analyse & Kurssuche im Terminal starten",
+      titel: istHandoff ? "Skill-Gap-Prompt übergeben" : "Skill-Gap-Analyse & Kurssuche im Terminal starten",
       was: "Wertet die Marktanforderungen gegen dein Profil aus, aktualisiert das Skill-Radar und sucht passende Kursempfehlungen für deine drei größten Lücken.",
       dateien: "Liest <code>jobs_ranked.csv</code>, <code>profil.json</code> und <code>einstellungen.json</code>; schreibt das aktuelle Radar sowie <code>kurs_empfehlungen_JJJJ-MM.md</code> ins Projektverzeichnis.",
     },
   };
   const info = texte[name];
   if (!info) {
-    sicher(() => api("/api/claude/workflow", { name }), "Claude Code wurde im Terminal gestartet");
+    sicher(async () => {
+      const r = await api("/api/agent/workflow", { name });
+      if (r?.gestartet === false) zeigeHandoffDialog(r);
+      else toast(`${agentName} wurde im Terminal gestartet`);
+      return r;
+    });
     return;
   }
   dialog(`
@@ -1095,12 +1165,14 @@ function workflowTerminal(name) {
       <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
     </div>
     <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
-      <button class="btn btn-primary" id="wf-go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
+      <button class="btn btn-primary" id="wf-go">${istHandoff ? `${ICON.doc}Übergabe-Prompt erstellen` : `${ICON.term}Im Terminal starten`}</button></div>`, (d) => {
+    let ergebnis = null;
     starteDialogAktion($("#wf-go", d), $("#dlg-fehler", d),
-      () => api("/api/claude/workflow", { name }),
+      async () => { ergebnis = await api("/api/agent/workflow", { name }); },
       (selbeInstanz) => {
         if (selbeInstanz) d.close();
-        toast("Claude Code wurde im Terminal gestartet");
+        if (ergebnis?.gestartet === false) zeigeHandoffDialog(ergebnis);
+        else toast(`${agentName} wurde im Terminal gestartet`);
       }, `workflow:${name}`);
   });
 }
@@ -1537,7 +1609,7 @@ function docZeile(doc) {
     <div class="zeile-main"><div class="doc-name" title="${esc(doc.name)}">${esc(doc.name)}</div>
       <div class="muted small">${fmtDatum(doc.geaendert)} · ${Math.round(doc.groesse / 1024)} KB</div></div>
     <button class="btn btn-sm" data-oeffnen="${esc(doc.pfad)}">Öffnen</button>
-    <button class="icon-btn" style="width:30px;height:30px" title="Im Finder zeigen" aria-label="Im Finder zeigen" data-finder="${esc(doc.pfad)}">${ICON.finder}</button>
+    <button class="icon-btn" style="width:30px;height:30px" title="${ordnerLabel()}" aria-label="${ordnerLabel()}" data-finder="${esc(doc.pfad)}">${ICON.finder}</button>
   </div>`;
 }
 
@@ -1701,11 +1773,12 @@ async function renderInterview() {
     b.disabled = true;
     b.innerHTML = `<span class="an-spin" aria-hidden="true"></span>Startet …`;
     try {
-      await api("/api/interview/start", {
+      const r = await api("/api/interview/start", {
         firma: aktiv, position: info.position || "", schritt,
         datum: state.ivDatum || "", gespraechspartner: state.ivPartner || "",
       });
-      toast("Coach läuft im Terminal");
+      if (r?.gestartet === false) zeigeHandoffDialog(r);
+      else toast("Coach läuft im Terminal");
     } catch (e) {
       toast(e.message || "Coach konnte nicht gestartet werden", true);
     } finally {
@@ -1733,17 +1806,25 @@ const IV_BEREICH = { einwand: "Einwand", frage: "Frage", positionierung: "Positi
 
 function ivChatHinweis() {
   const k = (state.ivChat || {}).ki || {};
-  if (!k.modus) {
+  const modus = k.modus || kiModus();
+  if (!modus) {
     return `<div class="hinweis">${ICON.bell}<div>Der KI-Zustand konnte nicht geladen werden – bitte unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> prüfen.</div></div>`;
   }
-  if (k.modus === "aus") {
-    return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>. Chatten ist erst nach dem Wechsel zu <b>Lokal</b> unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> möglich – manuelle Arbeit bleibt offen.</div></div>`;
+  if (modus === "aus") {
+    return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>. Chatten ist erst nach der Wahl eines KI-Agenten oder von <b>Lokal</b> unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> möglich – manuelle Arbeit bleibt offen.</div></div>`;
   }
-  if (k.modus === "claude") {
-    return `<div class="hinweis">${ICON.bell}<div>Der Chat nutzt den <b>lokalen KI-Modus</b>. Für Claude Code starte links die Coach-Schritte im Terminal – oder wechsle unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> zu <b>Lokal</b>.</div></div>`;
+  if (modus === "handoff") {
+    return `<div class="hinweis info">${ICON.doc}<div style="flex:1">Der Übergabe-Modus ist aktiv. Starte links einen Coach-Schritt, um den Prompt für Antigravity / deinen IDE-Agenten zu kopieren.</div>
+      <button type="button" class="btn btn-sm" id="iv-chat-handoff">${ICON.doc}Prompt erstellen</button></div>`;
   }
-  if (k.modus === "lokal" && !k.lokal_bereit) {
+  if (modus === "lokal" && !k.lokal_bereit) {
     return `<div class="hinweis">${ICON.bell}<div>Der lokale Modus ist gewählt, aber Ollama oder das Modell ist noch nicht bereit. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> einrichten.</div></div>`;
+  }
+  if (istCliModus(modus)) {
+    const ag = kiAgent(modus);
+    if (ag && !ag.installiert) {
+      return `<div class="hinweis">${ICON.bell}<div>${esc(kiName(modus))} ist nicht installiert. Bitte installieren oder unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> einen anderen Modus wählen.</div></div>`;
+    }
   }
   return "";
 }
@@ -1780,7 +1861,9 @@ function ivChatInhalt() {
   }
   const nachrichten = Array.isArray(c.nachrichten) ? c.nachrichten : [];
   const k = c.ki || {};
-  const gesperrt = k.modus !== "lokal" || !k.lokal_bereit;
+  const modus = k.modus || kiModus();
+  const cliBereit = istCliModus(modus) && (kiAgent(modus)?.installiert ?? true);
+  const gesperrt = !((modus === "lokal" && k.lokal_bereit) || cliBereit);
   return `
     <div class="card-head"><h2>Coach-Chat</h2><span class="spacer"></span>
       <span class="muted small">${nachrichten.length} ${nachrichten.length === 1 ? "Nachricht" : "Nachrichten"}</span>
@@ -1887,6 +1970,20 @@ function bindeChat() {
     }
   });
   $("#iv-chat-neu")?.addEventListener("click", ivChatLeeren);
+  $("#iv-chat-handoff")?.addEventListener("click", async () => {
+    const c = state.ivChat;
+    if (!c) return;
+    try {
+      const r = await api("/api/interview/start", {
+        firma: c.firma, position: c.position || "", schritt: "prep",
+        datum: state.ivDatum || "", gespraechspartner: state.ivPartner || "",
+      });
+      if (r?.gestartet === false) zeigeHandoffDialog(r);
+      else toast("Coach-Prompt erstellt");
+    } catch (e) {
+      toast(e.message || "Prompt konnte nicht erstellt werden", true);
+    }
+  });
   $$("[data-iv-uebernehmen]").forEach((b) => b.addEventListener("click", () => {
     const [i, j] = b.dataset.ivUebernehmen.split(":").map(Number);
     ivChatUebernehmen(i, j);
@@ -1900,13 +1997,21 @@ async function renderSkills() {
   const s = state.status || { skill_report: null };
   const hatReport = !!s.skill_report;
   const modus = kiModus();
-  const kursLabel = modus === "lokal" ? "Kurse lokal empfehlen"
-    : modus === "claude" ? "Kurse mit Claude suchen" : "Kurse prüfen (KI aus)";
-  setHeader("Skill-Radar", hatReport ? `Letzte Auswertung: ${fmtDatum(s.skill_report)}` : "Noch keine Auswertung vorhanden",
-    `${hatReport
+  const istCli = istCliModus(modus);
+  const agentName = kiName(modus);
+  const headerButtons = [
+    hatReport
       ? `<button class="btn" data-task="radar">${ICON.refresh}Radar neu berechnen</button>`
-      : `<button class="btn" data-task="radar">${ICON.refresh}Radar berechnen</button>`}
-     <button class="btn btn-primary" data-workflow="skill_gap">${ICON.spark}${kursLabel}</button>`);
+      : `<button class="btn" data-task="radar">${ICON.refresh}Radar berechnen</button>`,
+    istCli
+      ? `<button class="btn" id="sg-live-terminal">${ICON.term}Live-Kurssuche im Terminal</button>
+         <button class="btn btn-primary" data-workflow="skill_gap">${ICON.spark}Kurse aus Katalog empfehlen</button>`
+      : modus === "handoff"
+        ? `<button class="btn btn-primary" data-workflow="skill_gap">${ICON.doc}Übergabe-Prompt erstellen</button>`
+        : `<button class="btn btn-primary" data-workflow="skill_gap">${ICON.spark}${modus === "lokal" ? "Kurse lokal empfehlen" : "Kurse prüfen (KI aus)"}</button>`,
+  ].join("");
+  setHeader("Skill-Radar", hatReport ? `Letzte Auswertung: ${fmtDatum(s.skill_report)}` : "Noch keine Auswertung vorhanden", headerButtons);
+  $("#sg-live-terminal")?.addEventListener("click", () => workflowTerminal("skill_gap"));
   const [d, sg] = await Promise.all([
     sicher(() => api("/api/dokumente")).then((x) => x || { kurse: [] }),
     sicher(() => api("/api/skill_gap")),
@@ -1916,13 +2021,15 @@ async function renderSkills() {
   $("#view").innerHTML = `
     <div class="hinweis info">${ICON.star}<div>Das Radar zählt, wie oft der Markt welche Skills fordert, und gleicht das mit deinem Profil ab.
       ${modus === "lokal"
-        ? "„Kurse lokal empfehlen“ wählt daraus passende Kurse aus deinem Katalog – ohne Claude."
-        : modus === "claude"
-          ? "„Kurse mit Claude suchen“ recherchiert für die Top-3-Lücken passende (möglichst kostenlose) Zertifikate."
-          : "KI ist aus – das Radar zeigt die Lücken, Kurse musst du selbst heraussuchen."}</div></div>
+        ? "„Kurse lokal empfehlen“ wählt daraus passende Kurse aus deinem Katalog – ohne Cloud-Abo."
+        : istCli
+          ? `„Kurse aus Katalog empfehlen“ nutzt ${esc(agentName)} im Cockpit für den Katalog. Optional recherchiert „Live-Kurssuche im Terminal“ aktuelle Zertifikate.`
+          : modus === "handoff"
+            ? "Im Übergabe-Modus erzeugt der Button einen Prompt für Antigravity / deinen IDE-Agenten."
+            : "KI ist aus – das Radar zeigt die Lücken, Kurse musst du selbst heraussuchen."}</div></div>
     <div class="card" style="margin-bottom:18px">
       <div class="card-head"><h2>Top-Lücken</h2><span class="spacer"></span>
-        <span class="chip ${modus === "lokal" ? "ok" : "info"}">${modus === "lokal" ? "Lokal" : modus === "claude" ? "Claude Code" : "KI aus"}</span></div>
+        <span class="chip ${modus === "lokal" || modus === "handoff" ? "ok" : "info"}">${esc(agentName)}</span></div>
       ${!sg ? `<p class="muted small">Lücken-Auswertung nicht abrufbar.</p>`
         : sg.fehler ? `<div class="hinweis">${ICON.bell}<div>${esc(sg.fehler)}</div></div>`
         : luecken.length ? luecken.map((l) => `
@@ -1953,7 +2060,7 @@ async function renderSkills() {
 
 function skillGapStarten() {
   const modus = kiModus();
-  if (modus === "claude") return workflowTerminal("skill_gap");
+  if (modus === "handoff") return workflowTerminal("skill_gap");
   if (modus === "aus") {
     dialog(`<div class="dialog-body">
       <h2>Kursempfehlungen bei KI „Aus“</h2>
@@ -1962,10 +2069,11 @@ function skillGapStarten() {
     <div class="dialog-foot"><button class="btn" data-schliessen>OK</button></div>`);
     return;
   }
+  const agentText = modus === "lokal" ? "Das lokale Modell" : kiName(modus);
   dialog(`
     <div class="dialog-body">
-      <h2>Kurs-Empfehlungen lokal erstellen</h2>
-      <p class="muted" style="margin:0">Das lokale Modell wählt für die Top-Lücken Kurse aus <code>skill_gap_kurse.csv</code>. Anbieter, Kosten, Dauer und Links werden aus dem Katalog übernommen – das Modell begründet nur die Auswahl.</p>
+      <h2>Kurs-Empfehlungen aus Katalog erstellen</h2>
+      <p class="muted" style="margin:0">${esc(agentText)} wählt für die Top-Lücken Kurse aus <code>skill_gap_kurse.csv</code>. Anbieter, Kosten, Dauer und Links werden aus dem Katalog übernommen – das Modell begründet nur die Auswahl.</p>
       <label class="feld" style="margin-top:10px">Eigene Kurs-Treffer einfügen (optional)
         <textarea id="sg-hits" rows="6" placeholder="Eine Zeile je Kurs: Lücke | Kurs | Anbieter | Kosten | Dauer | Link"></textarea>
         <span class="muted small" style="font-weight:500">Nur Lücke und Kurs sind Pflicht. Links werden auf http(s) geprüft.</span>
@@ -2038,10 +2146,10 @@ function renderAutomationen() {
         "Holt Stellen von Arbeitsagentur, Adzuna, Arbeitnow und Himalayas, bewertet sie mit der Scoring-Engine und erkennt neue Treffer.",
         `<button class="btn btn-primary" data-task="scout">${ICON.refresh}Jetzt starten</button>
          <a class="btn" href="/report/jobs" target="_blank">${ICON.ext}Report</a>`, "scout", t.scout)}
-      ${autoKarte(ICON.spark, "ok", "Bewerbungs-Workflow", kiModus() === "claude" ? "Claude Code · prompt_bewerbungs_workflow.txt" : "Cockpit · Bewerbungsablauf",
+      ${autoKarte(ICON.spark, "ok", "Bewerbungs-Workflow", (istCliModus() || kiModus() === "handoff") ? `${kiName()} · prompt_bewerbungs_workflow.txt` : "Cockpit · Bewerbungsablauf",
         "Follow-ups prüfen, Top-Stellen zeigen, Firma recherchieren, Lebenslauf + Anschreiben erstellen, Tracker ergänzen. Tipp: Stellen vorher unter „Stellen“ auswählen.",
         `<a class="btn btn-primary" href="#stellen">${ICON.brief}Stellen auswählen</a>
-         <button class="btn" data-workflow="bewerbung_komplett">${kiModus() === "claude" ? `${ICON.term}Kompletter Ablauf` : `${ICON.check}Im Cockpit starten`}</button>`)}
+         <button class="btn" data-workflow="bewerbung_komplett">${kiModus() === "handoff" ? `${ICON.doc}Prompt übergeben` : istCliModus() ? `${ICON.term}Kompletter Ablauf` : `${ICON.check}Im Cockpit starten`}</button>`)}
       ${autoKarte(ICON.chat, "warn", "Interview-Workspace", "interview-coach-skill + JobScout-Daten",
         "Pro Firma: Research → Decode → Einwände → Fragen → Storybank → Mock/Drill → Debrief → Gehalt. Der Coach liest deine analysierten Stellen und schreibt den gemeinsamen Zustand fort.",
         `<a class="btn btn-primary" href="#interview">${ICON.chat}Workspace öffnen</a>`)}
@@ -2049,18 +2157,20 @@ function renderAutomationen() {
         "Misst die Marktnachfrage je Skill über alle gesammelten Stellen und zeigt Lücken samt Trend.",
         `<button class="btn btn-primary" data-task="radar">${ICON.refresh}Neu berechnen</button>
          <a class="btn" href="#skills">Ansehen</a>`, "radar", t.radar)}
-      ${autoKarte(ICON.brief, "", "Skill-Gap + Kurssuche", kiModus() === "lokal" ? "skill_radar.py + lokales Modell" : kiModus() === "claude" ? "Claude Code · prompt_skill_gap_analyse.txt" : "skill_radar.py · KI aus",
+      ${autoKarte(ICON.brief, "", "Skill-Gap + Kurssuche", kiModus() === "lokal" ? "skill_radar.py + lokales Modell" : (istCliModus() || kiModus() === "handoff") ? `${kiName()} · prompt_skill_gap_analyse.txt` : "skill_radar.py · KI aus",
         kiModus() === "lokal"
           ? "Wertet die Top-Lücken aus und lässt das lokale Modell passende Kurse aus dem Katalog auswählen; Fakten kommen aus dem Katalog."
-          : "Startet das Radar, recherchiert passende Kurse für die Top-3-Lücken und schreibt kurs_empfehlungen_[Monat].md.",
-        `<button class="btn btn-primary" data-workflow="skill_gap">${kiModus() === "claude" ? `${ICON.term}Im Terminal starten` : `${ICON.spark}Kurse prüfen`}</button>`)}
+          : "Startet das Radar, wählt passende Kurse für die Top-3-Lücken und schreibt kurs_empfehlungen_[Monat].md.",
+        `<button class="btn btn-primary" data-workflow="skill_gap">${kiModus() === "handoff" ? `${ICON.doc}Prompt übergeben` : istCliModus() ? `${ICON.spark}Kurse empfehlen` : `${ICON.spark}Kurse prüfen`}</button>`)}
       ${autoKarte(ICON.bell, "warn", "Follow-up-Erinnerung", "bewerbungen_tracker.csv",
         `Bewerbungen ohne Rückmeldung nach ${state.followupTage} Tagen werden im Dashboard und in der Pipeline markiert. „Als beworben markieren“ setzt Datum und Wiedervorlage automatisch.`,
         `<a class="btn btn-primary" href="#pipeline">${ICON.pipe}Zur Pipeline</a>`)}
     </div>
-    <p class="muted small" style="margin-top:18px">${kiModus() === "claude"
-      ? "Claude-Workflows öffnen sich in einem neuen Terminal-Fenster, damit du Rückfragen beantworten und Tool-Freigaben bestätigen kannst."
-      : "Im lokalen Modus laufen die Abläufe im Cockpit; KI „Aus“ lässt nur die manuelle Bearbeitung offen."}
+    <p class="muted small" style="margin-top:18px">${istCliModus()
+      ? `${esc(kiName())}-Workflows öffnen sich in einem neuen Terminal-Fenster (bzw. als Übergabe-Dialog auf Linux ohne GUI-Terminal).`
+      : kiModus() === "handoff"
+        ? "Im Übergabe-Modus erzeugt das Cockpit fertige Prompt-Dateien unter .cockpit/ zum Kopieren in Antigravity oder andere IDE-Agenten."
+        : "Im lokalen Modus laufen die Abläufe im Cockpit; KI „Aus“ lässt nur die manuelle Bearbeitung offen."}
     Die zeitgesteuerten LaunchAgents sind derzeit stillgelegt (siehe <code>launchagents-archiv/</code>).</p>`;
 }
 

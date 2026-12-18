@@ -1,8 +1,8 @@
-# Installationsguide (macOS)
+# Installationsguide (macOS, Windows & Linux)
 
-JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start auf macOS brauchst du Python 3 und einen Browser. Claude Code, LinkedIn und Adzuna-Zugangsdaten kannst du später für die jeweiligen Zusatzfunktionen einrichten.
+JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start brauchst du Python 3.10+ und einen Browser (Chrome, Chromium, Edge oder Brave). KI-Agenten, LinkedIn und Adzuna-Zugangsdaten kannst du später für die jeweiligen Zusatzfunktionen einrichten.
 
-> Dieser Leitfaden führt Schritt für Schritt mit echten Screenshots durch die gesamte Einrichtung auf macOS.
+> Die Screenshots unten zeigen die Einrichtung auf macOS; die Schritte im Browser sind auf Windows und Linux identisch.
 
 ## Inhalt
 
@@ -40,8 +40,19 @@ JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start a
 
 ## 3. Cockpit starten
 
-Führe im Terminal aus:
+**macOS:**
+```bash
+python3 jobscout_app.py
+```
+Alternativ per Doppelklick auf `run_cockpit.command`.
 
+**Windows:**
+```bat
+py -3 jobscout_app.py
+```
+Alternativ per Doppelklick auf `start_cockpit.bat`.
+
+**Linux:**
 ```bash
 python3 jobscout_app.py
 ```
@@ -89,17 +100,36 @@ Der lokale Modus wurde auf Apple Silicon (M4 mit 16 GB) geprüft. Windows und Li
 
 ---
 
-## 6. Optionale Werkzeuge nach Funktion
+## 6. Unterstützte KI-Agenten & optionale Werkzeuge
 
-| Werkzeug | Wofür du es brauchst |
-|---|---|
-| Poppler | Text aus PDFs lesen, PDF-Seiten als Bilder verarbeiten und mehrere PDFs zur Bewerbungsmappe zusammenfügen. Mit [Homebrew](https://brew.sh/) installierst du es per `brew install poppler`. |
-| [Claude Code](https://code.claude.com/docs/en/setup) (`claude`) | Lebenslauftext beim Import in Editorfelder übernehmen, Zertifikate und Zeugnisse automatisch auswerten, Stellen analysieren sowie Bewerbungs- und Interview-Workflows ausführen. Der Claude-Free-Tarif enthält keinen Claude-Code-Zugang. Für die integrierten KI-Funktionen brauchst du einen Tarif mit Claude Code (für Einzelpersonen ab Claude Pro) oder ein Claude-Console-Konto mit nutzungsbasierter Abrechnung. [Tarife](https://claude.com/pricing) · [Claude-Code-Anmeldung](https://code.claude.com/docs/en/authentication). Alternativ übernimmt die optionale lokale KI (Qwen über Ollama) dieselben Schritte ohne Claude-Konto. |
-| Google Chrome | Lebenslauf, Anschreiben und die gerenderten Teile der Bewerbungsmappe als PDF ausgeben sowie Markdown und Bilder in PDF umwandeln. |
-| Swift (Xcode Command Line Tools) | Auf dem Mac Text aus Bildern und Scans erkennen. |
-| Microsoft Word | Word-Dokumente mit möglichst originalgetreuem Layout in PDF umwandeln. Ohne Word verwendet das Cockpit das macOS-Werkzeug `textutil` und Chrome. |
-| Adzuna-Zugangsdaten | Adzuna als zusätzliche Jobquelle aktivieren. Folge dafür der Anleitung unten. |
-| LinkedIn-MCP und LinkedIn-Anmeldung | Optional LinkedIn-Treffer manuell über eine Claude-Sitzung importieren. |
+### KI-Agenten (Einstellungen → KI)
+
+| Modus | Typ | Beschreibung |
+|---|---|---|
+| **Claude Code** (`claude`) | CLI | Headless- & Terminal-Workflows, Datei-Read & Web-Fetch |
+| **Codex CLI** (`codex`) | CLI | OpenAI Codex CLI (inkl. Bild-Eingabe) |
+| **OpenCode** (`opencode`) | CLI | OpenCode CLI (headless & Terminal) |
+| **Gemini CLI** (`gemini`) | CLI | Google Gemini CLI (headless & Terminal) |
+| **Eigener CLI-Agent** (`custom`) | CLI | Konfigurierbare Argumentliste (`custom_cmd`, `custom_interactive_cmd`) |
+| **Übergabe (`handoff`)** | Übergabe | Für **Antigravity** & IDE-Agenten: Prompt-Datei unter `.cockpit/` + Kopier-Dialog |
+| **Lokal (Qwen3.5 4B)** (`lokal`) | Lokal | Ollama auf deinem Rechner – ohne Cloud-Konto |
+| **Aus** (`aus`) | Manuell | Keine KI-Aufrufe |
+
+### Optionale Werkzeuge pro Betriebssystem
+
+| Werkzeug | Wofür du es brauchst | macOS | Windows | Linux |
+|---|---|---|---|---|
+| **Poppler** (`pdftotext`) | Text aus PDFs lesen, PDF-Seiten rendern, Mappe zusammenfügen | `brew install poppler` | `winget install oschwartz10612.Poppler` | `sudo apt install poppler-utils` |
+| **Chrome / Chromium / Edge** | Lebenslauf, Anschreiben und Bewerbungsmappe als PDF ausgeben | `brew install --cask google-chrome` | `winget install Google.Chrome` | `sudo apt install chromium` |
+| **LibreOffice** | Word-Dateien (`.doc`/`.docx`) zuverlässig in PDF umwandeln | `brew install --cask libreoffice` | `winget install TheDocumentFoundation.LibreOffice` | `sudo apt install libreoffice` |
+| **Tesseract OCR** | Text aus Bildern und Scans erkennen (macOS nutzt alternativ Vision/Xcode CLT) | `brew install tesseract tesseract-lang` | `winget install UB-Mannheim.TesseractOCR` | `sudo apt install tesseract-ocr tesseract-ocr-deu` |
+| **Ollama** | Lokales Sprachmodell (Qwen3.5 4B) ohne Cloud-Abo | `brew install --cask ollama` | `winget install Ollama.Ollama` | `curl -fsSL https://ollama.com/install.sh \| sh` |
+
+**Transparente Grenzen:**
+- **Word-Dateien:** `.docx` wird auf allen Systemen auch ohne LibreOffice gelesen; für altes `.doc` und originalgetreuen Word→PDF-Export ist LibreOffice (oder Microsoft Word auf macOS) erforderlich.
+- **Scans & Bilder:** Ohne Tesseract (bzw. Vision auf macOS) erfolgt keine lokale Texterkennung.
+- **Live-Websuche:** Im lokalen und im Katalog-Modus kommen Kursempfehlungen aus `skill_gap_kurse.csv`. Für Live-Webrecherche den Terminal-Workflow eines CLI-Agenten nutzen.
+- **Adzuna-Zugangsdaten:** Schalten Adzuna als zusätzliche Jobquelle frei (siehe Abschnitt 7).
 
 ---
 
