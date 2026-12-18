@@ -18,7 +18,7 @@ Stellenanzeigen statt Leads.
 
 ## Inhalt
 
-- [Neu in Version 2.0](#neu-in-version-20)
+- [Neu in Version 3.0](#neu-in-version-30)
 - [Schnellstart](#schnellstart)
   - [Lokale KI ohne Claude-Abo einrichten](#optional-lokale-ki-ohne-claude-abo-einrichten)
   - [Adzuna-Zugang beantragen und einrichten](#optional-adzuna-zugang-beantragen-und-einrichten)
@@ -33,21 +33,27 @@ Stellenanzeigen statt Leads.
 
 ---
 
-## Neu in Version 2.0
+## Neu in Version 3.0
 
-- **Interview-Workspace:** 12 Coach-Schritte pro Firma, von der Recherche bis
-  zur Gehaltsverhandlung ([Details](#interview-workspace))
-- **Tiefere Stellenanalyse:** sechs Blickwinkel, Angabe zur Sicherheit jeder
-  Aussage und Rückfragen an Recruiter
-- **Schutz vor manipulierten Anzeigen:** versteckter Text und an die KI
-  gerichtete Anweisungen werden vor der Übergabe an die KI entfernt
-- **Ehrlicher Lebenslauf:** Warnung, wenn aus „unterstützte“ ein „leitete“
-  wird, und eine Liste gesperrter Aussagen
-- **Score vs. Rücklauf:** die Pipeline zeigt, ob hoch bewertete Stellen auch
-  öfter antworten
-- **Darstellung** umschaltbar: Auto, Hell oder Dunkel
-- Überarbeitete Bedienung (Tastatur, Kontraste, Mobilansicht, Animationen)
-- Alle gemeldeten CodeQL-Sicherheitshinweise behoben
+- **Drei KI-Modi:** Claude Code, Lokal (Qwen3.5 4B über Ollama) oder Aus.
+  Claude Code und Aus laufen ohne Ollama und ohne Modelldateien; der lokale
+  Modus ist optional
+  ([Einrichtung](#optional-lokale-ki-ohne-claude-abo-einrichten))
+- **KI ohne Bezahlabo:** Qwen läuft nach dem einmaligen Download auf dem Mac.
+  Der Modelldownload startet erst nach ausdrücklichem Klick
+- **Dokumente lokal auswerten:** Zertifikate, Lebensläufe, mehrseitige Scans und
+  Arbeitszeugnisse importieren, prüfen und übernehmen
+- **Analyse und Entwürfe lokal:** Stellenanalyse, CV-Vorschläge und Anschreiben
+  im Cockpit erstellen und bearbeiten
+- **Interview-Coaching im Cockpit:** Chat mit gespeichertem Verlauf je
+  Bewerbung, nach einem Neustart fortsetzbar
+- **Kompletter Bewerbungsablauf lokal:** von der ausgewählten Stelle bis zur
+  Bewerbungsmappe, dazu Skill-Gap-Analyse mit Kursempfehlungen
+- **Freigabe-Check:** zeigt unter Einstellungen → KI, welche Einstiege, Werkzeuge
+  und Webquellen im gewählten Modus bereitstehen
+- **Modellvergleich dokumentiert:**
+  [Lokales Modell und Claude Code im Vergleich](#lokales-modell-und-claude-code-im-vergleich)
+  mit Stichprobe und Grenzen der lokalen Ergebnisse
 
 Alle Änderungen stehen in den
 [Releases](https://github.com/mapoenisch/JobScout-ApplicationCockpit/releases).
@@ -647,7 +653,7 @@ optional Ollama mit Qwen3.5 4B (lokale KI)
 python3 -m unittest discover -s tests
 ```
 
-Die 225 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
+Die 227 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
 werden simuliert (inkl. Fallback-Stub, falls `requests` in der aktiven
 Python-Umgebung nicht installiert ist), das lokale Modell wird in den
 KI-Tests durch Attrappen ersetzt, und der PDF-Export-Test nutzt Google
