@@ -551,10 +551,11 @@ Regeln für diese Session:
 
 
 def starte(daten: dict, starte_fn: Callable[[str, str], dict]) -> dict:
-    """Prompt bauen, Terminal starten, Lauf vermerken.
+    """Prompt bauen, Agenten starten (oder Übergabe liefern), Lauf vermerken.
 
-    ``starte_fn`` ist oeffne_claude_im_terminal aus jobscout_app – so bleibt
-    dieses Modul ohne Zirkelimport testbar.
+    ``starte_fn`` ist oeffne_agent_im_terminal aus jobscout_app – so bleibt
+    dieses Modul ohne Zirkelimport testbar und gibt Felder wie ``gestartet``,
+    ``befehl``, ``prompt_datei`` oder ``hinweis`` unverändert durch.
     """
     firma = (daten.get("firma") or "").strip()
     position = (daten.get("position") or "").strip()
