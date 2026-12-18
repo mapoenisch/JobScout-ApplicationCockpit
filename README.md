@@ -20,6 +20,7 @@ Stellenanzeigen statt Leads.
 
 - [Neu in Version 3.0](#neu-in-version-30)
 - [Schnellstart](#schnellstart)
+  - [Bebilderter Installationsguide (macOS)](docs/Installationsguide.md)
   - [Lokale KI ohne Claude-Abo einrichten](#optional-lokale-ki-ohne-claude-abo-einrichten)
   - [Adzuna-Zugang beantragen und einrichten](#optional-adzuna-zugang-beantragen-und-einrichten)
 - [Funktionen im Überblick](#funktionen-im-überblick)
@@ -61,6 +62,8 @@ Alle Änderungen stehen in den
 ---
 
 ## Schnellstart
+
+> **Neu hier?** Im **[bebilderten Installationsguide (macOS)](docs/Installationsguide.md)** findest du jeden Schritt vom GitHub-Download bis zur ersten Stellensuche mit markierten Screenshots.
 
 JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start auf
 macOS brauchst du Python 3 und einen Browser. Claude Code, LinkedIn und
