@@ -89,6 +89,14 @@ class BewerbungsablaufTest(unittest.TestCase):
         self.assertTrue(r["faelle"][0]["vorhanden"])
         self.assertEqual(r["naechster"], "f1")
 
+    def test_grosse_auswahl_wird_vollstaendig_verarbeitet(self):
+        stellen = [_stelle(titel=f"Stelle {i}", link=f"https://neu/{i}")
+                   for i in range(25)]
+        faelle = [{"ok": True, "id": f"f{i}"} for i in range(25)]
+        r, _, anlegen = self._lauf([], stellen, faelle=faelle)
+        self.assertEqual(len(r["faelle"]), 25)
+        self.assertEqual(anlegen.call_count, 25)
+
     def test_leere_auswahl_wirft_fehler(self):
         with self.assertRaises(ValueError):
             app.bewerbungsablauf({"stellen": []})

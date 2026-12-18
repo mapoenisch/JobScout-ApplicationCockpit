@@ -1014,7 +1014,7 @@ function bewerbungStarten() {
   });
 }
 
-function zeigeAblaufErgebnis(r) {
+async function zeigeAblaufErgebnis(r) {
   const teile = [];
   if (r.followups?.length) teile.push(`${r.followups.length} Wiedervorlage(n) auf Follow-up gesetzt`);
   if (r.faelle?.length) teile.push(`${r.faelle.length} Analysefall${r.faelle.length === 1 ? "" : "e"} vorbereitet`);
@@ -1023,7 +1023,11 @@ function zeigeAblaufErgebnis(r) {
   (r.uebersprungen || []).slice(0, 3).forEach((x) =>
     toast(`${x.firma || x.titel}: ${x.grund}`, true));
   auswahlLeeren();
+  // Die Vorbereitung ändert Tracker-Einträge serverseitig (z. B. fällige Wiedervorlagen → follow-up).
+  // Ohne Neuladen würden Pipeline und Dashboard weiter den alten Cache zeigen.
+  await ladeAlles();
   if (r.naechster) location.hash = `#analyse?fall=${encodeURIComponent(r.naechster)}`;
+  else await route();
 }
 
 function bewerbungImCockpitHinweis() {
@@ -1981,7 +1985,7 @@ function skillGapStarten() {
         if (!ergebnis) return;
         toast(`Kurs-Empfehlungen gespeichert: ${ergebnis.pfad}`);
         (ergebnis.warnungen || []).forEach((w) => toast(w, true));
-        renderSkills();
+        if ((location.hash || "").startsWith("#skills")) renderSkills();
       }, "skill_gap");
   });
 }
