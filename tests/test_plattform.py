@@ -42,6 +42,8 @@ class PlattformTest(unittest.TestCase):
         # Original-Dict wird nicht mutiert
         self.assertEqual(basis_env["PATH"], r"C:\Windows\System32")
 
+    @unittest.skipIf(sys.platform == "win32",
+                     "simuliert POSIX-Pfadsemantik, die es unter Windows nicht gibt")
     def test_erweitere_env_macos_und_linux(self):
         with mock.patch.object(sys, "platform", "darwin"), \
                 mock.patch.object(os, "pathsep", ":"):
@@ -75,7 +77,7 @@ class PlattformTest(unittest.TestCase):
         mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
         with mock.patch.object(sys, "platform", "darwin"), \
                 mock.patch.object(plattform.shutil, "which", return_value=None), \
-                mock.patch.object(Path, "exists", lambda self: str(self) == mac_chrome):
+                mock.patch.object(Path, "exists", lambda self: self == Path(mac_chrome)):
             self.assertEqual(plattform.finde_chrome(), mac_chrome)
 
         win_env = {

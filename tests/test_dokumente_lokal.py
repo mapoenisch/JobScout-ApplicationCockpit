@@ -28,6 +28,7 @@ class MehrseitigeOcrTest(unittest.TestCase):
                 return mock.Mock(returncode=0, stdout=b"Seitentext", stderr=b"")
 
             with mock.patch.object(cv_editor, "_ocr_werkzeuge", return_value=[]), \
+                 mock.patch.object(cv_editor, "_ocr_bild", return_value="Seitentext"), \
                  mock.patch.object(cv_editor, "_werkzeug",
                                    return_value="/usr/bin/pdftoppm"), \
                  mock.patch.object(cv_editor.subprocess, "run", side_effect=fake_run):
