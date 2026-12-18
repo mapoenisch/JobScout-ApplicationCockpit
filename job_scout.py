@@ -7,8 +7,8 @@ offiziell/öffentlich, kein Scraping). Weitere Quellen lassen sich als
 zusätzliche Fetcher-Funktionen ergänzen.
 
 Nutzung:
-    pip install requests
     python3 job_scout.py
+    (optional: pip install requests; ohne requests nutzt JobScout urllib)
 
 Ausgabe:
     jobs_ranked.csv   – alle Treffer, sortiert nach Score
@@ -27,11 +27,57 @@ import sqlite3
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
+try:
+    import requests  # type: ignore
+except ModuleNotFoundError:
+    class _RequestException(Exception):
+        pass
+
+    class _UrllibResponse:
+        def __init__(self, status_code: int, body: bytes):
+            self.status_code = status_code
+            self._body = body
+            self.text = body.decode("utf-8", errors="replace")
+
+        def json(self):
+            return json.loads(self.text)
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise _RequestException(f"HTTP {self.status_code}")
+
+    class _UrllibRequestsFallback:
+        RequestException = _RequestException
+
+        @staticmethod
+        def get(url: str, headers: dict | None = None,
+                params: dict | None = None, timeout: float = 15):
+            if params:
+                qs = urllib.parse.urlencode(
+                    {k: v for k, v in params.items() if v is not None},
+                    doseq=True,
+                )
+                if qs:
+                    sep = "&" if "?" in url else "?"
+                    url = f"{url}{sep}{qs}"
+            req = urllib.request.Request(url, headers=headers or {}, method="GET")
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return _UrllibResponse(resp.status, resp.read())
+            except urllib.error.HTTPError as e:
+                body = e.read() if hasattr(e, "read") else b""
+                return _UrllibResponse(e.code, body)
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                raise _RequestException(str(e)) from e
+
+    requests = _UrllibRequestsFallback()
 
 
 def lade_env(pfad: str = ".env"):

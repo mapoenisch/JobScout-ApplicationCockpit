@@ -104,31 +104,19 @@ Der GitHub-Download enthält die Startskripte `run_cockpit.command` und
 `start_cockpit.sh`, die auf dessen lokalen Projektpfad eingestellt sind.
 Für deinen Download verwende den Terminalbefehl oben.
 
-### 4. Optional: Automatische Stellensuche einrichten
-
-Öffne ein zweites Terminalfenster im selben Projektordner. Richte eine lokale
-Python-Umgebung ein und installiere darin das Paket für die API-Abfragen:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install requests
-```
+### 4. Stellensuche direkt im Cockpit starten
 
 Stell im geöffneten Cockpit unter **Einstellungen → Suchprofil** deine
-Suchbegriffe, deinen Ort und die gewünschten Quellen ein und speichere.
-Starte die Suche anschließend in diesem zweiten Terminal:
+Suchbegriffe, deinen Ort und die gewünschten Quellen ein und klicke auf
+**Speichern & Suche starten** (oder jederzeit auf **Neue Stellen suchen** in der
+Seitenleiste, **Neu suchen** im Dashboard bzw. **Neue Suche starten** unter
+**Stellen**). Das Cockpit startet den Suchlauf im Hintergrund, zeigt den
+Fortschritt und aktualisiert die Stellenliste automatisch.
 
-```bash
-python job_scout.py
-```
-
-Nach dem Suchlauf lade das Cockpit im Browser neu. Für spätere Suchläufe
-aktiviere die Umgebung im Projektordner erneut mit `source .venv/bin/activate`
-und starte `python job_scout.py`. Der Suchbutton im Cockpit verwendet derzeit
-ein Skript mit einem festen lokalen Pfad. Die Suche im Terminal funktioniert
-aus deinem eigenen Projektordner. Bundesagentur für Arbeit, Arbeitnow und Himalayas lassen sich ohne eigene
-API-Zugangsdaten abfragen.
+Bundesagentur für Arbeit, Arbeitnow und Himalayas lassen sich ohne eigene
+API-Zugangsdaten abfragen (kein separates `.venv` oder `pip install` nötig).
+Optional kannst du die Suche auch jederzeit direkt im Terminal per
+`python3 job_scout.py` anstoßen.
 
 ### Optional: Lokale KI ohne Claude-Abo einrichten
 

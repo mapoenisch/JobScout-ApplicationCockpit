@@ -67,11 +67,16 @@ STATUSWERTE = ["vorbereitet", "beworben", "follow-up", "interview",
                "absage", "angebot"]
 FOLLOWUP_TAGE = 12          # Standard, im Cockpit unter Einstellungen änderbar
 
-# Python mit installiertem "requests" (wie in run_job_scout.sh)
-PYTHON_SCOUT = ("/Library/Developer/CommandLineTools/Library/Frameworks/"
-                "Python3.framework/Versions/3.9/bin/python3.9")
-if not Path(PYTHON_SCOUT).exists():
-    PYTHON_SCOUT = sys.executable
+def _find_python_scout() -> str:
+    """Bevorzugt eine lokale .venv im Projektordner, sonst das laufende Python."""
+    for kandidat in (BASIS / ".venv" / "bin" / "python3",
+                     BASIS / ".venv" / "bin" / "python"):
+        if kandidat.exists():
+            return str(kandidat)
+    return sys.executable
+
+
+PYTHON_SCOUT = _find_python_scout()
 
 _tracker_lock = threading.Lock()
 
@@ -243,7 +248,7 @@ def status_api() -> dict:
 
 TASKS = {
     "scout": {"titel": "Job-Scraping (job_scout.py)",
-              "cmd": ["/bin/bash", str(BASIS / "run_job_scout.sh")],
+              "cmd": [PYTHON_SCOUT, str(BASIS / "job_scout.py")],
               "log": LAUF_LOG},
     "radar": {"titel": "Skill-Radar (skill_radar.py)",
               "cmd": [PYTHON_SCOUT, str(BASIS / "skill_radar.py")],
@@ -276,13 +281,7 @@ def starte_task(name: str) -> dict:
         return {"ok": True, "hinweis": "Läuft bereits"}
     LAUFZEIT_DIR.mkdir(exist_ok=True)
     t = TASKS[name]
-    if name == "scout":
-        # run_job_scout.sh schreibt selbst nach lauf.log
-        proc = subprocess.Popen(t["cmd"], cwd=BASIS,
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
-    else:
-        log = open(t["log"], "w", encoding="utf-8")
+    with open(t["log"], "w", encoding="utf-8") as log:
         proc = subprocess.Popen(t["cmd"], cwd=BASIS, stdout=log,
                                 stderr=subprocess.STDOUT)
     _laufend[name] = {"proc": proc,
