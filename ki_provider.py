@@ -218,7 +218,7 @@ def agent_info(modus: str | None = None) -> dict:
     meta = _AGENT_META[m]
     cli_pfad = finde_cli(m) if meta["typ"] == "cli" else None
     if m == "custom":
-        installiert = bool(ki_konfig().get("custom_cmd"))
+        installiert = bool(cli_pfad)
     elif m == "lokal":
         import lokale_ki
         installiert = lokale_ki.ist_installiert()
@@ -408,7 +408,7 @@ def frage_json(
                 "--ephemeral",
                 "-o", str(out_txt),
             ]
-            if schema is not None:
+            if schema:
                 schema_file = tmp_dir / "schema.json"
                 schema_file.write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
                 cmd += ["--output-schema", str(schema_file)]
@@ -453,7 +453,12 @@ def frage_json(
             try:
                 envelope = json.loads(roh)
                 if isinstance(envelope, dict):
-                    antwort = envelope.get("response") or envelope.get("result") or roh
+                    if envelope.get("response") is not None:
+                        antwort = envelope["response"]
+                    elif envelope.get("result") is not None:
+                        antwort = envelope["result"]
+                    else:
+                        antwort = ""
                 else:
                     antwort = roh
             except ValueError:

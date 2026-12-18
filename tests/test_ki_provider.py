@@ -286,6 +286,41 @@ class AdapterTest(unittest.TestCase):
         status = ki_provider.alle_agenten_status()
         self.assertEqual([s["id"] for s in status], list(ki_provider.MODI))
 
+    def test_gemini_leeres_oder_fehler_envelope_wirft_fehler(self):
+        self._set_ki(modus="gemini")
+        for envelope in ({"response": ""}, {"response": None}, {"error": {"msg": "boom"}}):
+            fake = mock.Mock(returncode=0, stdout=json.dumps(envelope).encode("utf-8"), stderr=b"")
+            with mock.patch.object(ki_provider, "finde_cli", return_value="/usr/bin/gemini"), \
+                 mock.patch.object(ki_provider.subprocess, "run", return_value=fake):
+                with self.assertRaises(RuntimeError):
+                    ki_provider.frage_json("Prüfe")
+
+    def test_codex_uebergibt_kein_leeres_output_schema(self):
+        self._set_ki(modus="codex")
+
+        def fake_run(cmd, **kw):
+            out_idx = cmd.index("-o") + 1
+            Path(cmd[out_idx]).write_text('{"ok": true}', encoding="utf-8")
+            self.assertNotIn("--output-schema", cmd)
+            return mock.Mock(returncode=0, stdout=b"", stderr=b"")
+
+        with mock.patch.object(ki_provider, "finde_cli", return_value="/usr/bin/codex"), \
+             mock.patch.object(ki_provider.subprocess, "run", side_effect=fake_run):
+            out = ki_provider.frage_json("Ohne Schema", schema={})
+        self.assertEqual(out, {"ok": True})
+
+    def test_custom_agent_info_prueft_cli_pfad(self):
+        for cmd in ("", "[broken", "sicher-nicht-vorhandenes-binary-xyz"):
+            self._set_ki(modus="custom", custom_cmd=cmd)
+            info = ki_provider.agent_info("custom")
+            self.assertFalse(info["installiert"])
+            self.assertIsNone(info["cli_pfad"])
+
+        self._set_ki(modus="custom", custom_cmd=f"{sys.executable} --version")
+        info = ki_provider.agent_info("custom")
+        self.assertTrue(info["installiert"])
+        self.assertIsNotNone(info["cli_pfad"])
+
 
 if __name__ == "__main__":
     unittest.main()
