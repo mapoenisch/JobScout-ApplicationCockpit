@@ -194,7 +194,13 @@ def _parse_custom_cmd(raw: str) -> list[str]:
         teile = shlex.split(text, posix=(os.name != "nt"))
     except ValueError as e:
         raise RuntimeError(f"Eigener CLI-Befehl konnte nicht gelesen werden: {e}") from e
-    return [t for t in teile if t]
+    ergebnis: list[str] = []
+    for t in teile:
+        if os.name == "nt" and len(t) >= 2 and t[0] == t[-1] and t[0] in ('"', "'"):
+            t = t[1:-1]
+        if t:
+            ergebnis.append(t)
+    return ergebnis
 
 
 def finde_cli(modus: str) -> str | None:
@@ -490,6 +496,8 @@ def frage_json(
                 for platzhalter, wert in ersetzungen.items():
                     teil = teil.replace(platzhalter, wert)
                 cmd.append(teil)
+            if cmd:
+                cmd[0] = plattform.finde_werkzeug(cmd[0]) or cmd[0]
             r = _run_cli("Eigener CLI-Agent", cmd, prompt, timeout=timeout, cwd=arbeits_dir)
             antwort = (
                 output_file.read_text(encoding="utf-8", errors="replace")
@@ -517,6 +525,21 @@ def datei_json(
             "Der KI-Modus ist aus – bitte die Felder manuell ausfüllen oder "
             "unter Einstellungen → KI einen Modus wählen."
         )
+    if aktiv == "handoff":
+        try:
+            rel_datei = datei.resolve().relative_to(BASIS.resolve()).as_posix()
+        except ValueError:
+            rel_datei = datei.name
+        final_prompt = prompt.replace("{DATEI}", rel_datei)
+        if "{TEXT}" in final_prompt:
+            final_prompt = final_prompt.replace(
+                "{TEXT}",
+                f"(Datei im Übergabe-Modus nicht vorab ausgelesen: {rel_datei})",
+            )
+        else:
+            final_prompt = f"{final_prompt}\n\nDatei: {rel_datei}"
+        pfad = _schreibe_handoff(final_prompt)
+        raise HandoffErforderlich(final_prompt, prompt_datei=pfad)
 
     suffix = datei.suffix.lower()
     bilder: list[Path] | None = None

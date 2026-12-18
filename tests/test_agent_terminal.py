@@ -142,6 +142,35 @@ class AgentTerminalTest(unittest.TestCase):
         self.assertNotIn(";", res["prompt_datei"])
         mock_term.assert_not_called()
 
+    def test_windows_uebergibt_kurze_datei_anweisung_statt_rohem_prompt(self):
+        prompt = "Zeile 1; calc.exe & whoami | more ^ test %PATH%\nZeile 2"
+        erfasst: list[str] = []
+
+        def fake_cmd(modus, prompt_datei, prompt_text):
+            erfasst.append(prompt_text)
+            return [r"C:\bin\codex.exe", prompt_text]
+
+        with (
+            patch.object(plattform, "os_name", return_value="windows"),
+            patch.object(ki_provider, "baue_interaktiv_cmd", side_effect=fake_cmd),
+            patch.object(
+                plattform,
+                "oeffne_im_terminal",
+                return_value={"ok": True, "gestartet": True, "terminal": "wt"},
+            ) as mock_term,
+        ):
+            res = jobscout_app.oeffne_agent_im_terminal(prompt, "bewerbung", modus="codex")
+
+        self.assertTrue(res["gestartet"])
+        self.assertEqual(len(erfasst), 1)
+        self.assertIn(res["prompt_datei"], erfasst[0])
+        self.assertNotIn(";", erfasst[0])
+        self.assertNotIn("&", erfasst[0])
+        self.assertNotIn("|", erfasst[0])
+        self.assertNotIn("\n", erfasst[0])
+        self.assertEqual((self.basis / res["prompt_datei"]).read_text(encoding="utf-8"), prompt)
+        mock_term.assert_called_once()
+
     def test_api_claude_routen_bleiben_alias_auf_agent(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), jobscout_app.Handler)
         port = server.server_address[1]
@@ -200,6 +229,22 @@ class AgentTerminalTest(unittest.TestCase):
                 self.assertEqual(st, 200)
                 self.assertTrue(body["ok"])
             self.assertEqual(mock_open.call_count, 4)
+
+            # HandoffErforderlich auf Headless-Route -> HTTP 409 ohne absoluten Serverpfad
+            handoff_datei = self.laufzeit / "handoff-test.md"
+            self.laufzeit.mkdir(parents=True, exist_ok=True)
+            handoff_datei.write_text("Prompt-Inhalt", encoding="utf-8")
+            with patch.object(
+                jobscout_app.interview_coach,
+                "chat_senden",
+                side_effect=ki_provider.HandoffErforderlich("Prompt-Inhalt", prompt_datei=handoff_datei),
+            ):
+                s_h, b_h = post("/api/interview/chat", {"nachricht": "Hi"})
+            self.assertEqual(s_h, 409)
+            self.assertTrue(b_h["handoff"])
+            self.assertEqual(b_h["prompt_datei"], ".cockpit/handoff-test.md")
+            self.assertEqual(b_h["prompt"], "Prompt-Inhalt")
+            self.assertIn("Handoff", b_h["fehler"])
         finally:
             server.shutdown()
             server.server_close()

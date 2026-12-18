@@ -202,7 +202,87 @@ class PlattformTest(unittest.TestCase):
         self.assertTrue(r["ok"])
         self.assertFalse(r["gestartet"])
         self.assertIn("script.sh", r["befehl"])
-        self.assertEqual(r["prompt_datei"], "/tmp/p.txt")
+        self.assertEqual(r["prompt_datei"], str(Path("/tmp/p.txt")))
+
+    def test_oeffne_im_terminal_macos_osascript(self):
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(plattform.subprocess, "run") as run:
+            r = plattform.oeffne_im_terminal(["claude", "Hallo Welt"], Path("/tmp/projekt"))
+        self.assertEqual(r, {"ok": True, "gestartet": True, "terminal": "Terminal"})
+        self.assertEqual(run.call_count, 2)
+        erster = run.call_args_list[0].args[0]
+        self.assertEqual(erster[0], "osascript")
+        self.assertIn("do script", erster[2])
+        self.assertIn("claude", erster[2])
+        self.assertEqual(run.call_args_list[1].args[0], ["osascript", "-e", 'tell application "Terminal" to activate'])
+
+    def test_oeffne_im_terminal_windows_wt_und_cmd_sicher(self):
+        cwd = Path("/tmp/projekt")
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch.object(plattform.shutil, "which", side_effect=lambda n: r"C:\wt.exe" if n == "wt" else None), \
+                mock.patch.object(plattform.subprocess, "Popen") as popen:
+            r = plattform.oeffne_im_terminal(["codex", "Lies Datei"], cwd)
+        self.assertEqual(r, {"ok": True, "gestartet": True, "terminal": "wt"})
+        popen.assert_called_once_with(["wt", "-d", str(cwd), "codex", "Lies Datei"])
+
+        # wt mit ";" darf nicht direkt ausgeführt werden
+        prompt_datei = Path("/tmp/p.txt")
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch.object(plattform.shutil, "which", side_effect=lambda n: r"C:\wt.exe" if n == "wt" else None), \
+                mock.patch.object(plattform.subprocess, "Popen") as popen:
+            r = plattform.oeffne_im_terminal(["codex", "Hallo ; calc.exe"], cwd, prompt_datei=prompt_datei)
+        popen.assert_not_called()
+        self.assertTrue(r["ok"])
+        self.assertFalse(r["gestartet"])
+        self.assertEqual(r["prompt_datei"], str(prompt_datei))
+
+        # cmd ohne Metazeichen startet sicher
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch.object(plattform.shutil, "which", return_value=None), \
+                mock.patch.object(plattform.subprocess, "Popen") as popen:
+            r = plattform.oeffne_im_terminal(["codex", "Lies Datei"], cwd)
+        self.assertEqual(r, {"ok": True, "gestartet": True, "terminal": "cmd"})
+        popen.assert_called_once()
+        self.assertEqual(popen.call_args.args[0], ["cmd", "/c", "start", "", "/D", str(cwd), "codex", "Lies Datei"])
+        self.assertIn("creationflags", popen.call_args.kwargs)
+
+        # cmd mit Metazeichen oder Zeilenumbruch fällt sicher auf gestartet=False zurück
+        for boese in ("a & b", "a | b", "a^b", "%COMSPEC%", "zeile1\nzeile2", "a;b"):
+            with self.subTest(arg=boese), \
+                    mock.patch.object(sys, "platform", "win32"), \
+                    mock.patch.object(plattform.shutil, "which", return_value=None), \
+                    mock.patch.object(plattform.subprocess, "Popen") as popen:
+                r = plattform.oeffne_im_terminal(["codex", boese], cwd, prompt_datei=prompt_datei)
+            popen.assert_not_called()
+            self.assertTrue(r["ok"])
+            self.assertFalse(r["gestartet"])
+            self.assertEqual(r["prompt_datei"], str(prompt_datei))
+
+    def test_oeffne_im_terminal_linux_gui(self):
+        cwd = Path("/tmp/projekt")
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.object(plattform.shutil, "which",
+                                  side_effect=lambda n: "/usr/bin/gnome-terminal" if n == "gnome-terminal" else None), \
+                mock.patch.object(plattform.subprocess, "Popen") as popen:
+            r = plattform.oeffne_im_terminal(["codex", "Start"], cwd)
+        self.assertEqual(r, {"ok": True, "gestartet": True, "terminal": "gnome-terminal"})
+        popen.assert_called_once_with(
+            ["gnome-terminal", f"--working-directory={cwd}", "--", "codex", "Start"],
+            cwd=str(cwd),
+            start_new_session=True,
+        )
+
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.object(plattform.shutil, "which",
+                                  side_effect=lambda n: "/usr/bin/x-terminal-emulator" if n == "x-terminal-emulator" else None), \
+                mock.patch.object(plattform.subprocess, "Popen") as popen:
+            r = plattform.oeffne_im_terminal(["codex", "Start"], cwd)
+        self.assertEqual(r, {"ok": True, "gestartet": True, "terminal": "x-terminal-emulator"})
+        popen.assert_called_once_with(
+            ["x-terminal-emulator", "-e", "codex", "Start"],
+            cwd=str(cwd),
+            start_new_session=True,
+        )
 
     def test_benachrichtige_escaped_anfuehrungszeichen_und_linux_notify_send(self):
         with mock.patch.object(sys, "platform", "darwin"), \

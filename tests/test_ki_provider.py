@@ -321,6 +321,37 @@ class AdapterTest(unittest.TestCase):
         self.assertTrue(info["installiert"])
         self.assertIsNotNone(info["cli_pfad"])
 
+    def test_parse_custom_cmd_windows_quote_stripping_und_finde_werkzeug(self):
+        raw = '"C:\\Program Files\\My Agent\\agent.exe" --flag \'wert mit leerzeichen\''
+        with mock.patch.object(ki_provider.os, "name", "nt"):
+            teile = ki_provider._parse_custom_cmd(raw)
+        self.assertEqual(
+            teile,
+            [r"C:\Program Files\My Agent\agent.exe", "--flag", "wert mit leerzeichen"],
+        )
+
+        self._set_ki(modus="custom", custom_cmd="mein-agent --prompt {prompt_file}")
+        fake = mock.Mock(returncode=0, stdout=b'{"resolved": true}', stderr=b"")
+        with mock.patch.object(ki_provider.plattform, "finde_werkzeug", return_value="/opt/bin/mein-agent") as fw, \
+             mock.patch.object(ki_provider.subprocess, "run", return_value=fake) as run:
+            out = ki_provider.frage_json("Test")
+        self.assertEqual(out, {"resolved": True})
+        fw.assert_called_once_with("mein-agent")
+        self.assertEqual(run.call_args.args[0][0], "/opt/bin/mein-agent")
+
+    def test_datei_json_handoff_vermeidet_ocr_und_nutzt_relativen_pfad(self):
+        self._set_ki(modus="handoff")
+        pdf = Path(self.tmp.name) / "zeugnis.pdf"
+        pdf.write_bytes(b"%PDF-1.4")
+        with mock.patch("cv_editor.dokument_text") as doc_text, \
+             self.assertRaises(ki_provider.HandoffErforderlich) as ctx:
+            ki_provider.datei_json(pdf, "Analysiere {DATEI}\n{TEXT}", {"type": "object"})
+        doc_text.assert_not_called()
+        err = ctx.exception
+        self.assertIn("zeugnis.pdf", err.prompt)
+        self.assertIsNotNone(err.prompt_datei)
+        self.assertTrue(err.prompt_datei.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

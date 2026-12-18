@@ -318,7 +318,7 @@ def oeffne_agent_im_terminal(
     aktiv = modus if modus in ki_provider.MODI else ki_provider.aktiver_modus()
     cli_prompt = (
         f"Lies die Datei {rel_datei} vollständig und führe den Auftrag darin aus."
-        if len(prompt) > _MAX_INLINE_PROMPT
+        if len(prompt) > _MAX_INLINE_PROMPT or plattform.os_name() == "windows"
         else prompt
     )
     cmd = ki_provider.baue_interaktiv_cmd(aktiv, datei, cli_prompt)
@@ -1169,6 +1169,21 @@ class Handler(BaseHTTPRequestHandler):
                     modus=daten.get("modus") or None,
                 ))
             self._json({"fehler": "Nicht gefunden"}, 404)
+        except ki_provider.HandoffErforderlich as e:
+            rel_prompt_datei = ""
+            if e.prompt_datei is not None:
+                try:
+                    rel_prompt_datei = (
+                        e.prompt_datei.resolve().relative_to(BASIS.resolve()).as_posix()
+                    )
+                except ValueError:
+                    rel_prompt_datei = e.prompt_datei.name
+            self._json({
+                "fehler": "Handoff-Modus aktiv: Prompt erstellt und in deinen Agenten übernehmen.",
+                "handoff": True,
+                "prompt_datei": rel_prompt_datei,
+                "prompt": e.prompt,
+            }, 409)
         except subprocess.CalledProcessError as e:
             msg = (e.stderr or b"").decode("utf-8", "replace").strip()
             self._json({"fehler": f"Start fehlgeschlagen: {msg or e}"}, 500)

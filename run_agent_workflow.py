@@ -38,7 +38,7 @@ def starte(workflow: str = "bewerbung", modus: str | None = None) -> dict:
 
     cli_prompt = (
         f"Lies die Datei {rel_datei} vollständig und führe den Auftrag darin aus."
-        if len(prompt) > _MAX_INLINE_PROMPT
+        if len(prompt) > _MAX_INLINE_PROMPT or plattform.os_name() == "windows"
         else prompt
     )
     cmd = ki_provider.baue_interaktiv_cmd(aktiv, prompt_datei, cli_prompt)

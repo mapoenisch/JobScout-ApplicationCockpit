@@ -256,6 +256,12 @@ def _befehl_text(cmd: list[str]) -> str:
     return shlex.join(cmd)
 
 
+def _ist_unsicher_windows_arg(term: str, cmd: list[str]) -> bool:
+    """Prüft auf Argument-Zeichen, die wt oder cmd /c start als Befehlstrenner deuten."""
+    verboten = (";", "\r", "\n") if term == "wt" else ("&", "|", "^", "%", "<", ">", ";", "\r", "\n")
+    return any(z in arg for arg in cmd for z in verboten)
+
+
 def oeffne_im_terminal(
     cmd: list[str], cwd: Path, prompt_datei: Path | None = None
 ) -> dict:
@@ -282,6 +288,15 @@ def oeffne_im_terminal(
         return {"ok": True, "gestartet": True, "terminal": term}
 
     if system == "windows":
+        if _ist_unsicher_windows_arg(term, cmd):
+            ergebnis = {
+                "ok": True,
+                "gestartet": False,
+                "befehl": befehl_str,
+            }
+            if prompt_datei is not None:
+                ergebnis["prompt_datei"] = str(prompt_datei)
+            return ergebnis
         if term == "wt":
             subprocess.Popen(["wt", "-d", str(cwd), *cmd])
         else:

@@ -163,8 +163,8 @@ class OcrCrossPlatformTest(unittest.TestCase):
 
         self.assertEqual(text, "Recognized English text")
         self.assertEqual(len(aufrufe), 2)
-        self.assertEqual(aufrufe[0], ["/usr/bin/tesseract", "/tmp/test.png", "stdout", "-l", "deu+eng"])
-        self.assertEqual(aufrufe[1], ["/usr/bin/tesseract", "/tmp/test.png", "stdout", "-l", "eng"])
+        self.assertEqual(aufrufe[0], ["/usr/bin/tesseract", str(Path("/tmp/test.png")), "stdout", "-l", "deu+eng"])
+        self.assertEqual(aufrufe[1], ["/usr/bin/tesseract", str(Path("/tmp/test.png")), "stdout", "-l", "eng"])
 
 
 class VorschauUndPopplerCrossPlatformTest(unittest.TestCase):

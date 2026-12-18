@@ -116,6 +116,15 @@ async function setzeZurueck() {
   const ok = await sicher(() => api("/api/einstellungen/zuruecksetzen", {}), "Auf Standard zurückgesetzt");
   if (!ok) return;
   await ladeEinstellungen(true);
+  if (state.status) {
+    state.status.ki = { ...(state.status.ki || {}), ...EINST.daten.ki };
+    try {
+      const ag = await api("/api/agent/status");
+      if (ag?.agenten) state.status.agenten = ag.agenten;
+    } catch {}
+  }
+  EINST.freigabe = null;
+  EINST.freigabeFehler = "";
   EINST.vorschau = null;
   renderEinstellungen();
   return true;
