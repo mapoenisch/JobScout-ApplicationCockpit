@@ -128,10 +128,24 @@ SKILL_KATALOG = mische_katalog(lade_einstellungen().get("skill_katalog_eigen"))
 
 # Überschreibung aus einstellungen.json (Tab "Skill-Profil" im Cockpit)
 STANDARD_STATUS = {k: list(v) for k, v in MEIN_STATUS.items()}
-_skill_status = lade_einstellungen().get("skill_status") or {}
-for _k in ("vorhanden", "weiterbildung"):
-    if isinstance(_skill_status.get(_k), list):
-        MEIN_STATUS[_k] = _skill_status[_k]
+
+
+def aktualisiere_profil() -> None:
+    """Katalog und Status neu aus einstellungen.json anwenden.
+
+    Läuft beim Import und vor jeder Analyse, damit Änderungen aus dem
+    Cockpit (Einstellungen > Skill-Profil) ohne Neustart wirken.
+    """
+    global SKILL_KATALOG
+    gespeichert = lade_einstellungen()
+    SKILL_KATALOG = mische_katalog(gespeichert.get("skill_katalog_eigen"))
+    status = gespeichert.get("skill_status") or {}
+    for k in ("vorhanden", "weiterbildung"):
+        MEIN_STATUS[k] = (list(status[k]) if isinstance(status.get(k), list)
+                          else list(STANDARD_STATUS[k]))
+
+
+aktualisiere_profil()
 
 # Nur Stellen ab diesem Score fließen in die Analyse ein
 # (damit z. B. fachfremde Arbeitnow-Treffer die Statistik nicht verzerren)
@@ -161,6 +175,7 @@ def lade_jobs() -> list[tuple[str, str]]:
 
 def analysiere(jobs: list[tuple[str, str]]) -> list[dict]:
     """Zählt je Skill, in wie vielen Stellen er gefordert wird."""
+    aktualisiere_profil()  # gespeichertes Skill-Profil kann sich geändert haben
     n = len(jobs)
     texte = [f"{t} {b}".lower() for t, b in jobs]
     ergebnisse = []

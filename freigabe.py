@@ -219,7 +219,7 @@ def umgebung() -> dict:
         "werkzeuge": {
             "chrome": bool(cv_editor._chrome()),
             "pdftotext": bool(cv_editor._pdftotext()),
-            "ocr": bool(cv_editor._ocr_werkzeuge()),
+            "ocr": not cv_editor._ocr_werkzeuge(),
             "word": Path("/Applications/Microsoft Word.app").exists(),
             "claude": bool(cv_editor._claude()),
         },

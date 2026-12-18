@@ -384,7 +384,7 @@ def bewerbungsablauf(daten: dict) -> dict:
     tracker_links = {(r.get("Link") or "").strip() for r in rows
                      if not ist_beispielzeile(r)} - {""}
     faelle, uebersprungen, gesehen = [], [], set()
-    for s in stellen[:20]:
+    for s in stellen:
         if not isinstance(s, dict):
             continue
         titel = (s.get("titel") or "").strip()
