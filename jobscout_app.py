@@ -40,9 +40,11 @@ from urllib.parse import parse_qs, quote, urlparse
 import analyse
 import cv_editor
 import cv_formulieren
+import freigabe
 import interview_coach
 import lokale_ki
 import pipeline_log
+import skill_gap
 import unterlagen
 
 # ============================================================
@@ -230,6 +232,7 @@ def status_api() -> dict:
         "letzter_lauf": _mtime(JOBS_PFAD),
         "skill_report": _mtime(BASIS / "skill_report.html"),
         "followup_tage": followup_tage(),
+        "ki": {"modus": lokale_ki.ki_modus()},
         "tasks": {k: _task_info(k) for k in TASKS},
     }
 
@@ -350,6 +353,69 @@ WORKFLOWS = {
                   lambda d: (BASIS / "prompt_skill_gap_analyse.txt")
                   .read_text(encoding="utf-8")),
 }
+
+
+def bewerbungsablauf(daten: dict) -> dict:
+    """Bereitet den Bewerbungsablauf aus der Stellenauswahl im Cockpit vor.
+
+    Wie der Terminal-Workflow: fällige Wiedervorlagen auf "follow-up" setzen,
+    Firmen aus dem Tracker überspringen und je gewählter Stelle einen
+    Analysefall anlegen (bzw. den vorhandenen wiederverwenden). Die weitere
+    Bearbeitung – Analyse, Lebenslauf, Anschreiben, Mappe, Tracker – läuft
+    danach in der Analyse-Ansicht, im lokalen Modus ohne Claude.
+    """
+    stellen = daten.get("stellen") or []
+    if not isinstance(stellen, list) or not stellen:
+        raise ValueError("Keine Stellen ausgewählt")
+    heute = date.today().isoformat()
+    followups = []
+    with _tracker_lock:
+        rows = lade_tracker()
+        geaendert = False
+        for r in rows:
+            if followup_faellig(r):
+                r["Status"] = "follow-up"
+                followups.append({"Firma": r["Firma"],
+                                  "Position": r["Position"]})
+                geaendert = True
+        if geaendert:
+            speichere_tracker(rows)
+    tracker_firmen = {_norm_firma(r["Firma"]) for r in rows
+                      if not ist_beispielzeile(r)}
+    tracker_links = {(r.get("Link") or "").strip() for r in rows
+                     if not ist_beispielzeile(r)} - {""}
+    faelle, uebersprungen, gesehen = [], [], set()
+    for s in stellen[:20]:
+        if not isinstance(s, dict):
+            continue
+        titel = (s.get("titel") or "").strip()
+        firma = (s.get("firma") or "").strip()
+        link = (s.get("link") or "").strip()
+        if not titel:
+            continue
+        schluessel = link or f"{_norm_firma(firma)}|{titel.casefold()}"
+        if schluessel in gesehen:
+            continue
+        gesehen.add(schluessel)
+        if (firma and _norm_firma(firma) in tracker_firmen) or \
+                (link and link in tracker_links):
+            uebersprungen.append({"titel": titel, "firma": firma,
+                                  "grund": "Bereits im Tracker"})
+            continue
+        try:
+            r = analyse.fall_anlegen({
+                "art": "job", "titel": titel, "firma": firma,
+                "ort": (s.get("ort") or "").strip(), "link": link,
+                "score": s.get("score"), "job_id": s.get("id")})
+        except Exception as e:  # noqa: BLE001 – eine Stelle darf den Rest nicht blockieren
+            uebersprungen.append({"titel": titel, "firma": firma,
+                                  "grund": str(e)})
+            continue
+        faelle.append({"id": r["id"], "titel": titel, "firma": firma,
+                       "vorhanden": bool(r.get("vorhanden"))})
+    return {"ok": True, "followups": followups, "faelle": faelle,
+            "uebersprungen": uebersprungen, "heute": heute,
+            "naechster": faelle[0]["id"] if faelle else ""}
 
 
 # ============================================================
@@ -907,6 +973,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(tracker_api())
             if url.path == "/api/dokumente":
                 return self._json(dokumente_api())
+            if url.path == "/api/skill_gap":
+                return self._json(skill_gap.uebersicht())
+            if url.path == "/api/freigabe":
+                return self._json(freigabe.pruefe())
             if url.path == "/api/einstellungen":
                 return self._json(einstellungen_api())
             if url.path == "/api/ki/status":
@@ -983,6 +1053,10 @@ class Handler(BaseHTTPRequestHandler):
                     pfad[len("/api/formulieren/"):], daten))
             if pfad == "/api/tracker":
                 return self._json(tracker_aktion(daten))
+            if pfad == "/api/bewerbungsablauf":
+                return self._json(bewerbungsablauf(daten))
+            if pfad == "/api/skill_gap/erzeugen":
+                return self._json(skill_gap.erzeuge_empfehlungen(daten))
             if pfad == "/api/task":
                 return self._json(starte_task(daten.get("name", "")))
             if pfad == "/api/einstellungen":
