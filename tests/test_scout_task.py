@@ -39,7 +39,7 @@ class TestScoutTask(unittest.TestCase):
             "job_scout_no_req", str(ROOT / "job_scout.py")
         )
         mod = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(sys.modules, {"requests": None}):
+        with mock.patch.dict(sys.modules, {"requests": None, "job_scout_no_req": mod}):
             spec.loader.exec_module(mod)
 
         self.assertTrue(hasattr(mod.requests, "get"))
