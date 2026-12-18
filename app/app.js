@@ -960,35 +960,110 @@ function starteDialogAktion(btn, fehlerBox, fn, erfolg, aktionKey = "claude") {
   });
 }
 
+function kiModus() { return state.status?.ki?.modus || "claude"; }
+
 function bewerbungStarten() {
   const stellen = [...state.auswahl.values()];
+  const modus = kiModus();
+  if (modus === "claude") {
+    dialog(`
+      <div class="dialog-body">
+        <h2>Bewerbungsunterlagen erstellen</h2>
+        <p class="muted" style="margin:0"><b>Was passiert:</b> Claude Code erstellt für ${stellen.length > 1 ? `die ${stellen.length} gewählten Stellen` : "die gewählte Stelle"} passende Lebenslauf- und Anschreiben-Entwürfe anhand deines Profils und trägt sie als vorbereitet in die Pipeline ein.</p>
+        <p class="muted" style="margin:0">Nach erfolgreichem Start im Terminal wird deine Stellenauswahl im Cockpit geleert.</p>
+        <details class="muted small"><summary style="cursor:pointer">Verwendete Dateien im Projektordner</summary>
+          <p style="margin:6px 0 0">Liest Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>), Vorgaben (<code>einstellungen.json</code>) und Tracker (<code>bewerbungen_tracker.csv</code>); schreibt Word-Dateien in <code>bewerbungen/</code> und ergänzt den Tracker.</p>
+        </details>
+        <div class="liste">${stellen.map((j) => `<div class="zeile"><div class="score ${scoreKlasse(j.score)}">${j.score}</div>
+          <div class="zeile-main"><div class="zeile-titel">${esc(j.titel)}</div><div class="zeile-meta">${esc(j.firma)} · ${esc(j.ort)}</div></div></div>`).join("")}</div>
+        <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
+      </div>
+      <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
+        <button class="btn btn-primary" id="go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
+      starteDialogAktion($("#go", d), $("#dlg-fehler", d),
+        () => api("/api/claude/bewerbung", { stellen }),
+        (selbeInstanz) => {
+          if (selbeInstanz) {
+            d.close();
+            auswahlLeeren();
+          }
+          toast("Claude Code wurde im Terminal gestartet – Ergebnisse erscheinen in bewerbungen/ und im Tracker");
+        }, "bewerbung");
+    });
+    return;
+  }
+  const lokal = modus === "lokal";
   dialog(`
     <div class="dialog-body">
-      <h2>Bewerbungsunterlagen erstellen</h2>
-      <p class="muted" style="margin:0"><b>Was passiert:</b> Claude Code erstellt für ${stellen.length > 1 ? `die ${stellen.length} gewählten Stellen` : "die gewählte Stelle"} passende Lebenslauf- und Anschreiben-Entwürfe anhand deines Profils und trägt sie als vorbereitet in die Pipeline ein.</p>
-      <p class="muted" style="margin:0">Nach erfolgreichem Start im Terminal wird deine Stellenauswahl im Cockpit geleert.</p>
-      <details class="muted small"><summary style="cursor:pointer">Verwendete Dateien im Projektordner</summary>
-        <p style="margin:6px 0 0">Liest Profil (<code>profil.json</code>), Lebenslauf (<code>lebenslauf.json</code>), Vorgaben (<code>einstellungen.json</code>) und Tracker (<code>bewerbungen_tracker.csv</code>); schreibt Word-Dateien in <code>bewerbungen/</code> und ergänzt den Tracker.</p>
-      </details>
+      <h2>Bewerbungen im Cockpit vorbereiten</h2>
+      <p class="muted" style="margin:0"><b>Was passiert:</b> Fällige Wiedervorlagen werden auf „Follow-up“ gesetzt, Firmen aus dem Tracker übersprungen und für ${stellen.length > 1 ? `die ${stellen.length} gewählten Stellen` : "die gewählte Stelle"} Analysefälle angelegt. Analyse, Lebenslauf, Anschreiben und Bewerbungsmappe bearbeitest du danach Schritt für Schritt im Cockpit.</p>
+      <p class="muted" style="margin:0">${lokal ? "Die Entwürfe erstellt das lokale Modell (Qwen über Ollama)." : "KI ist aus: Die Fälle werden angelegt, die Entwürfe schreibst du selbst."}</p>
       <div class="liste">${stellen.map((j) => `<div class="zeile"><div class="score ${scoreKlasse(j.score)}">${j.score}</div>
         <div class="zeile-main"><div class="zeile-titel">${esc(j.titel)}</div><div class="zeile-meta">${esc(j.firma)} · ${esc(j.ort)}</div></div></div>`).join("")}</div>
       <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
     </div>
     <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
-      <button class="btn btn-primary" id="go">${ICON.term}Im Terminal starten</button></div>`, (d) => {
+      <button class="btn btn-primary" id="go">${ICON.check}Fälle vorbereiten</button></div>`, (d) => {
+    let ergebnis = null;
     starteDialogAktion($("#go", d), $("#dlg-fehler", d),
-      () => api("/api/claude/bewerbung", { stellen }),
+      async () => { ergebnis = await api("/api/bewerbungsablauf", { stellen }); },
       (selbeInstanz) => {
-        if (selbeInstanz) {
-          d.close();
-          auswahlLeeren();
-        }
-        toast("Claude Code wurde im Terminal gestartet – Ergebnisse erscheinen in bewerbungen/ und im Tracker");
+        if (selbeInstanz) d.close();
+        if (ergebnis) zeigeAblaufErgebnis(ergebnis);
+      }, "bewerbung");
+  });
+}
+
+function zeigeAblaufErgebnis(r) {
+  const teile = [];
+  if (r.followups?.length) teile.push(`${r.followups.length} Wiedervorlage(n) auf Follow-up gesetzt`);
+  if (r.faelle?.length) teile.push(`${r.faelle.length} Analysefall${r.faelle.length === 1 ? "" : "e"} vorbereitet`);
+  if (r.uebersprungen?.length) teile.push(`${r.uebersprungen.length} übersprungen`);
+  toast(teile.join(" · ") || "Nichts zu tun");
+  (r.uebersprungen || []).slice(0, 3).forEach((x) =>
+    toast(`${x.firma || x.titel}: ${x.grund}`, true));
+  auswahlLeeren();
+  if (r.naechster) location.hash = `#analyse?fall=${encodeURIComponent(r.naechster)}`;
+}
+
+function bewerbungImCockpitHinweis() {
+  const n = state.auswahl.size;
+  const modus = kiModus();
+  dialog(`
+    <div class="dialog-body">
+      <h2>Bewerbungsablauf im Cockpit</h2>
+      <p class="muted" style="margin:0">${modus === "lokal"
+        ? "Im lokalen Modus läuft der Ablauf im Cockpit: Stelle auswählen, Analyse und Entwürfe lokal erstellen, PDFs und Bewerbungsmappe bauen, Tracker-Eintrag anlegen."
+        : "KI ist aus – der Ablauf legt nur die Fälle und Tracker-Einträge an; Texte bearbeitest du selbst."}</p>
+      <p class="muted" style="margin:0">${n
+        ? `${n} Stelle${n === 1 ? "" : "n"} ${n === 1 ? "ist" : "sind"} bereits in der Auswahl.`
+        : "Wähle zuerst auf der Stellen-Seite die gewünschten Anzeigen aus."}</p>
+      <div id="dlg-fehler" class="hinweis bad" role="alert" hidden></div>
+    </div>
+    <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
+      <a class="btn" href="#stellen?auswahl=1" data-schliessen>Zur Stellenauswahl</a>
+      ${n ? `<button class="btn btn-primary" id="wf-cockpit">Auswahl vorbereiten</button>` : ""}</div>`, (d) => {
+    if (!n) return;
+    const stellen = [...state.auswahl.values()];
+    let ergebnis = null;
+    starteDialogAktion($("#wf-cockpit", d), $("#dlg-fehler", d),
+      async () => { ergebnis = await api("/api/bewerbungsablauf", { stellen }); },
+      (selbeInstanz) => {
+        if (selbeInstanz) d.close();
+        if (ergebnis) zeigeAblaufErgebnis(ergebnis);
       }, "bewerbung");
   });
 }
 
 function workflowStarten(name) {
+  if (name === "skill_gap") return skillGapStarten();
+  if (name === "bewerbung_komplett" && kiModus() !== "claude") {
+    return bewerbungImCockpitHinweis();
+  }
+  return workflowTerminal(name);
+}
+
+function workflowTerminal(name) {
   const texte = {
     bewerbung_komplett: {
       titel: "Bewerbungs-Workflow im Terminal starten",
@@ -1820,16 +1895,39 @@ function bindeChat() {
 async function renderSkills() {
   const s = state.status || { skill_report: null };
   const hatReport = !!s.skill_report;
+  const modus = kiModus();
+  const kursLabel = modus === "lokal" ? "Kurse lokal empfehlen"
+    : modus === "claude" ? "Kurse mit Claude suchen" : "Kurse prüfen (KI aus)";
   setHeader("Skill-Radar", hatReport ? `Letzte Auswertung: ${fmtDatum(s.skill_report)}` : "Noch keine Auswertung vorhanden",
-    hatReport
-      ? `<button class="btn" data-task="radar">${ICON.refresh}Radar neu berechnen</button>
-         <button class="btn btn-primary" data-workflow="skill_gap">${ICON.spark}Kurse mit Claude suchen</button>`
-      : `<button class="btn btn-primary" data-task="radar">${ICON.refresh}Radar berechnen</button>
-         <button class="btn" data-workflow="skill_gap">${ICON.spark}Kurse mit Claude suchen</button>`);
-  const d = await sicher(() => api("/api/dokumente")) || { kurse: [] };
+    `${hatReport
+      ? `<button class="btn" data-task="radar">${ICON.refresh}Radar neu berechnen</button>`
+      : `<button class="btn" data-task="radar">${ICON.refresh}Radar berechnen</button>`}
+     <button class="btn btn-primary" data-workflow="skill_gap">${ICON.spark}${kursLabel}</button>`);
+  const [d, sg] = await Promise.all([
+    sicher(() => api("/api/dokumente")).then((x) => x || { kurse: [] }),
+    sicher(() => api("/api/skill_gap")),
+  ]);
+  const luecken = sg?.luecken || [];
+  const maxAnteil = Math.max(1, ...luecken.map((l) => l.anteil));
   $("#view").innerHTML = `
     <div class="hinweis info">${ICON.star}<div>Das Radar zählt, wie oft der Markt welche Skills fordert, und gleicht das mit deinem Profil ab.
-      „Kurse mit Claude suchen“ recherchiert für die Top-3-Lücken passende (möglichst kostenlose) Zertifikate.</div></div>
+      ${modus === "lokal"
+        ? "„Kurse lokal empfehlen“ wählt daraus passende Kurse aus deinem Katalog – ohne Claude."
+        : modus === "claude"
+          ? "„Kurse mit Claude suchen“ recherchiert für die Top-3-Lücken passende (möglichst kostenlose) Zertifikate."
+          : "KI ist aus – das Radar zeigt die Lücken, Kurse musst du selbst heraussuchen."}</div></div>
+    <div class="card" style="margin-bottom:18px">
+      <div class="card-head"><h2>Top-Lücken</h2><span class="spacer"></span>
+        <span class="chip ${modus === "lokal" ? "ok" : "info"}">${modus === "lokal" ? "Lokal" : modus === "claude" ? "Claude Code" : "KI aus"}</span></div>
+      ${!sg ? `<p class="muted small">Lücken-Auswertung nicht abrufbar.</p>`
+        : sg.fehler ? `<div class="hinweis">${ICON.bell}<div>${esc(sg.fehler)}</div></div>`
+        : luecken.length ? luecken.map((l) => `
+          <div class="skill-zeile"><span>${esc(l.skill)} <span class="muted">${esc(l.kategorie)}</span></span>
+            <div class="ki-bar" style="width:160px"><span style="width:${Math.round(100 * l.anteil / maxAnteil)}%"></span></div>
+            <span class="muted small">${l.anteil} % · ${l.anzahl}×</span></div>`).join("")
+        : `<p class="muted small">Noch keine Lücken-Auswertung – berechne zuerst das Radar.</p>`}
+      ${sg && !sg.fehler ? `<p class="muted small" style="margin-top:8px">Basis: ${sg.stellen} Stellen · Kurskatalog: ${sg.katalog_anzahl} Kurse</p>` : ""}
+    </div>
     ${d.kurse.length ? `<div class="card" style="margin-bottom:18px">
       <div class="card-head"><h2>Kurs-Empfehlungen</h2><span class="spacer"></span>
         <select id="kurs-wahl">${d.kurse.map((k, i) => `<option value="${i}">${esc(k.name)}</option>`).join("")}</select></div>
@@ -1847,6 +1945,45 @@ async function renderSkills() {
     $("#kurs-wahl").addEventListener("change", (e) => zeige(+e.target.value));
     zeige(0);
   }
+}
+
+function skillGapStarten() {
+  const modus = kiModus();
+  if (modus === "claude") return workflowTerminal("skill_gap");
+  if (modus === "aus") {
+    dialog(`<div class="dialog-body">
+      <h2>Kursempfehlungen bei KI „Aus“</h2>
+      <p class="muted" style="margin:0">Ohne KI werden keine Kurse ausgewählt. Das Radar zeigt dir die Lücken; vorhandene Empfehlungen stehen als Markdown auf dieser Seite, und du kannst Kurse selbst recherchieren.</p>
+    </div>
+    <div class="dialog-foot"><button class="btn" data-schliessen>OK</button></div>`);
+    return;
+  }
+  dialog(`
+    <div class="dialog-body">
+      <h2>Kurs-Empfehlungen lokal erstellen</h2>
+      <p class="muted" style="margin:0">Das lokale Modell wählt für die Top-Lücken Kurse aus <code>skill_gap_kurse.csv</code>. Anbieter, Kosten, Dauer und Links werden aus dem Katalog übernommen – das Modell begründet nur die Auswahl.</p>
+      <label class="feld" style="margin-top:10px">Eigene Kurs-Treffer einfügen (optional)
+        <textarea id="sg-hits" rows="6" placeholder="Eine Zeile je Kurs: Lücke | Kurs | Anbieter | Kosten | Dauer | Link"></textarea>
+        <span class="muted small" style="font-weight:500">Nur Lücke und Kurs sind Pflicht. Links werden auf http(s) geprüft.</span>
+      </label>
+      <div id="sg-fehler" class="hinweis bad" role="alert" hidden></div>
+    </div>
+    <div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
+      <button class="btn btn-primary" id="sg-go">${ICON.spark}Empfehlungen erstellen</button></div>`, (d) => {
+    let ergebnis = null;
+    starteDialogAktion($("#sg-go", d), $("#sg-fehler", d),
+      async () => {
+        ergebnis = await api("/api/skill_gap/erzeugen",
+          { hits: $("#sg-hits", d).value });
+      },
+      (selbeInstanz) => {
+        if (selbeInstanz) d.close();
+        if (!ergebnis) return;
+        toast(`Kurs-Empfehlungen gespeichert: ${ergebnis.pfad}`);
+        (ergebnis.warnungen || []).forEach((w) => toast(w, true));
+        renderSkills();
+      }, "skill_gap");
+  });
 }
 
 /* Minimaler Markdown-Renderer für die Kurs-Notizen (Text wird vorher escaped) */
@@ -1897,10 +2034,10 @@ function renderAutomationen() {
         "Holt Stellen von Arbeitsagentur, Adzuna, Arbeitnow und Himalayas, bewertet sie mit der Scoring-Engine und erkennt neue Treffer.",
         `<button class="btn btn-primary" data-task="scout">${ICON.refresh}Jetzt starten</button>
          <a class="btn" href="/report/jobs" target="_blank">${ICON.ext}Report</a>`, "scout", t.scout)}
-      ${autoKarte(ICON.spark, "ok", "Bewerbungs-Workflow", "Claude Code · prompt_bewerbungs_workflow.txt",
+      ${autoKarte(ICON.spark, "ok", "Bewerbungs-Workflow", kiModus() === "claude" ? "Claude Code · prompt_bewerbungs_workflow.txt" : "Cockpit · Bewerbungsablauf",
         "Follow-ups prüfen, Top-Stellen zeigen, Firma recherchieren, Lebenslauf + Anschreiben erstellen, Tracker ergänzen. Tipp: Stellen vorher unter „Stellen“ auswählen.",
         `<a class="btn btn-primary" href="#stellen">${ICON.brief}Stellen auswählen</a>
-         <button class="btn" data-workflow="bewerbung_komplett">${ICON.term}Kompletter Ablauf</button>`)}
+         <button class="btn" data-workflow="bewerbung_komplett">${kiModus() === "claude" ? `${ICON.term}Kompletter Ablauf` : `${ICON.check}Im Cockpit starten`}</button>`)}
       ${autoKarte(ICON.chat, "warn", "Interview-Workspace", "interview-coach-skill + JobScout-Daten",
         "Pro Firma: Research → Decode → Einwände → Fragen → Storybank → Mock/Drill → Debrief → Gehalt. Der Coach liest deine analysierten Stellen und schreibt den gemeinsamen Zustand fort.",
         `<a class="btn btn-primary" href="#interview">${ICON.chat}Workspace öffnen</a>`)}
@@ -1908,14 +2045,18 @@ function renderAutomationen() {
         "Misst die Marktnachfrage je Skill über alle gesammelten Stellen und zeigt Lücken samt Trend.",
         `<button class="btn btn-primary" data-task="radar">${ICON.refresh}Neu berechnen</button>
          <a class="btn" href="#skills">Ansehen</a>`, "radar", t.radar)}
-      ${autoKarte(ICON.brief, "", "Skill-Gap + Kurssuche", "Claude Code · prompt_skill_gap_analyse.txt",
-        "Startet das Radar, recherchiert passende Kurse für die Top-3-Lücken und schreibt kurs_empfehlungen_[Monat].md.",
-        `<button class="btn btn-primary" data-workflow="skill_gap">${ICON.term}Im Terminal starten</button>`)}
+      ${autoKarte(ICON.brief, "", "Skill-Gap + Kurssuche", kiModus() === "lokal" ? "skill_radar.py + lokales Modell" : kiModus() === "claude" ? "Claude Code · prompt_skill_gap_analyse.txt" : "skill_radar.py · KI aus",
+        kiModus() === "lokal"
+          ? "Wertet die Top-Lücken aus und lässt das lokale Modell passende Kurse aus dem Katalog auswählen; Fakten kommen aus dem Katalog."
+          : "Startet das Radar, recherchiert passende Kurse für die Top-3-Lücken und schreibt kurs_empfehlungen_[Monat].md.",
+        `<button class="btn btn-primary" data-workflow="skill_gap">${kiModus() === "claude" ? `${ICON.term}Im Terminal starten` : `${ICON.spark}Kurse prüfen`}</button>`)}
       ${autoKarte(ICON.bell, "warn", "Follow-up-Erinnerung", "bewerbungen_tracker.csv",
         `Bewerbungen ohne Rückmeldung nach ${state.followupTage} Tagen werden im Dashboard und in der Pipeline markiert. „Als beworben markieren“ setzt Datum und Wiedervorlage automatisch.`,
         `<a class="btn btn-primary" href="#pipeline">${ICON.pipe}Zur Pipeline</a>`)}
     </div>
-    <p class="muted small" style="margin-top:18px">Claude-Workflows öffnen sich in einem neuen Terminal-Fenster, damit du Rückfragen beantworten und Tool-Freigaben bestätigen kannst.
+    <p class="muted small" style="margin-top:18px">${kiModus() === "claude"
+      ? "Claude-Workflows öffnen sich in einem neuen Terminal-Fenster, damit du Rückfragen beantworten und Tool-Freigaben bestätigen kannst."
+      : "Im lokalen Modus laufen die Abläufe im Cockpit; KI „Aus“ lässt nur die manuelle Bearbeitung offen."}
     Die zeitgesteuerten LaunchAgents sind derzeit stillgelegt (siehe <code>launchagents-archiv/</code>).</p>`;
 }
 

@@ -15,6 +15,9 @@ const EINST = {
   kiFehler: "",
   kiOffen: false,    // lokale Einrichtung aufgeklappt?
   kiTimer: null,
+  freigabe: null,    // Freigabe-Check (/api/freigabe)
+  freigabeFehler: "",
+  freigabeLaeuft: false,
 };
 
 const EINST_TABS = [
@@ -86,6 +89,11 @@ async function speichereEinstellungen(neuBewerten) {
     toast("Einstellungen gespeichert");
   }
   await ladeEinstellungen(true);
+  // app.js liest den KI-Modus aus state.status (kiModus()) – nach dem
+  // Speichern übernehmen, damit Bewerbungs- und Kursaktionen sofort passen.
+  if (state.status) {
+    state.status.ki = { ...(state.status.ki || {}), modus: EINST.daten.ki.modus };
+  }
   renderEinstellungen();
 }
 
@@ -166,6 +174,7 @@ function zeichneTab() {
   verdrahte(ziel);
   if (EINST.tab === "scoring") { zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
   if (EINST.tab === "ki") {
+    if (!EINST.freigabe && !EINST.freigabeFehler && !EINST.freigabeLaeuft) ladeFreigabe();
     if (EINST.ki?.download?.laeuft) planeKiStatus(1000);
     else if ((EINST.kiOffen || EINST.daten.ki.modus === "lokal") && !EINST.ki && !EINST.kiFehler) planeKiStatus(0);
   }
@@ -400,6 +409,7 @@ function tabKi() {
       <p class="abschnitt-text">Ollama und das Modell Qwen3.5 4B werden nur heruntergeladen, wenn du sie brauchst.</p>
       <button type="button" class="btn" id="ki-oeffnen">${ICON.spark}Lokal einrichten …</button>
     </div>`}
+    ${abschnitt("Freigabe-Check", "Prüft die KI-Modi, die lokalen Einstiege, Werkzeuge, Webquellen und Daten. Die Prüfung startet nichts und lädt nichts herunter.", freigabeHtml())}
   </div>`;
 }
 
@@ -446,6 +456,43 @@ function kiEinrichtung() {
   </div>`;
 }
 function ki_modusAktiv() { return EINST.daten.ki.modus === "lokal"; }
+
+function freigabeHtml() {
+  if (EINST.freigabeFehler) {
+    return `<div class="hinweis bad">${ICON.bell}<div>Prüfung fehlgeschlagen: ${esc(EINST.freigabeFehler)}</div></div>
+      <button type="button" class="btn" id="fr-pruefen">${ICON.refresh}Erneut prüfen</button>`;
+  }
+  if (!EINST.freigabe) {
+    return `<div class="hinweis info"><span class="spinner"></span><div>Prüfe Modi, Werkzeuge und Einstiege …</div></div>`;
+  }
+  const f = EINST.freigabe;
+  const gruppen = [...new Set(f.punkte.map((p) => p.gruppe))];
+  const chip = (s) => s === "ok" ? '<span class="chip ok">bereit</span>'
+    : s === "fehlt" ? '<span class="chip bad">fehlt</span>'
+      : '<span class="chip warn">Hinweis</span>';
+  return `<div class="hinweis ${f.zaehler.fehlt ? "bad" : "info"}">${ICON.check}
+      <div><b>${esc(f.fazit)}</b><br><span class="muted small">${f.zaehler.ok} bereit · ${f.zaehler.hinweis} Hinweis(e) · ${f.zaehler.fehlt} fehlt</span></div></div>
+    ${gruppen.map((g) => `<div style="margin-top:12px">
+      <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--paper-muted)">${esc(g)}</h3>
+      ${f.punkte.filter((p) => p.gruppe === g).map((p) => `
+        <div class="skill-zeile"><span>${esc(p.name)}</span>${chip(p.status)}</div>
+        <div class="muted small" style="margin:-4px 0 8px">${esc(p.detail)}${p.naechster ? ` <b>Nächster Schritt:</b> ${esc(p.naechster)}` : ""}</div>`).join("")}
+    </div>`).join("")}
+    <div style="margin-top:10px"><button type="button" class="btn" id="fr-pruefen">${ICON.refresh}Erneut prüfen</button></div>`;
+}
+
+async function ladeFreigabe() {
+  EINST.freigabeLaeuft = true;
+  try {
+    EINST.freigabe = await api("/api/freigabe");
+    EINST.freigabeFehler = "";
+  } catch (e) {
+    EINST.freigabeFehler = e.message;
+  } finally {
+    EINST.freigabeLaeuft = false;
+  }
+  if (EINST.tab === "ki" && $("#einst-inhalt")) zeichneTab();
+}
 
 async function ladeKiStatus() {
   try {
@@ -572,6 +619,11 @@ function verdrahte(root) {
     if (EINST.ki) zeichneTab(); else ladeKiStatus();
   });
   $("#ki-pruefen", root)?.addEventListener("click", () => { EINST.kiFehler = ""; ladeKiStatus(); });
+  $("#fr-pruefen", root)?.addEventListener("click", () => {
+    EINST.freigabe = null;
+    EINST.freigabeFehler = "";
+    zeichneTab();
+  });
   $("#ki-start", root)?.addEventListener("click", async () => {
     const r = await sicher(() => api("/api/ki/start", {}), "Ollama gestartet");
     if (r) planeKiStatus(800);

@@ -20,8 +20,10 @@ Stellenanzeigen statt Leads.
 
 - [Neu in Version 2.0](#neu-in-version-20)
 - [Schnellstart](#schnellstart)
+  - [Lokale KI ohne Claude-Abo einrichten](#optional-lokale-ki-ohne-claude-abo-einrichten)
   - [Adzuna-Zugang beantragen und einrichten](#optional-adzuna-zugang-beantragen-und-einrichten)
 - [Funktionen im Überblick](#funktionen-im-überblick)
+- [Lokales Modell und Claude Code im Vergleich](#lokales-modell-und-claude-code-im-vergleich)
 - [Jobquellen](#jobquellen)
 - [Cockpit – alle Seiten im Detail](#cockpit--alle-seiten-im-detail)
 - [Kommandozeile & Skripte](#kommandozeile--skripte)
@@ -38,7 +40,7 @@ Stellenanzeigen statt Leads.
 - **Tiefere Stellenanalyse:** sechs Blickwinkel, Angabe zur Sicherheit jeder
   Aussage und Rückfragen an Recruiter
 - **Schutz vor manipulierten Anzeigen:** versteckter Text und an die KI
-  gerichtete Anweisungen werden vor der Übergabe an Claude entfernt
+  gerichtete Anweisungen werden vor der Übergabe an die KI entfernt
 - **Ehrlicher Lebenslauf:** Warnung, wenn aus „unterstützte“ ein „leitete“
   wird, und eine Liste gesperrter Aussagen
 - **Score vs. Rücklauf:** die Pipeline zeigt, ob hoch bewertete Stellen auch
@@ -119,12 +121,38 @@ ein Skript mit einem festen lokalen Pfad. Die Suche im Terminal funktioniert
 aus deinem eigenen Projektordner. Bundesagentur für Arbeit, Arbeitnow und Himalayas lassen sich ohne eigene
 API-Zugangsdaten abfragen.
 
+### Optional: Lokale KI ohne Claude-Abo einrichten
+
+Das Cockpit kennt drei KI-Modi: **Claude Code**, **Lokal (Qwen3.5 4B)** und
+**Aus**. Claude Code und Aus funktionieren ohne Ollama, ohne Modelldateien und
+ohne Modellprüfung – beim Start, beim Update und beim Öffnen der Einstellungen
+beginnt kein Download. Der lokale Modus ist optional:
+
+1. Öffne **Einstellungen → KI** und wähle **Lokal (Qwen3.5 4B)** bzw. klicke auf
+   **Lokal einrichten …**.
+2. Ist Ollama nicht installiert, zeigt das Cockpit den offiziellen
+   [Installationslink](https://ollama.com/download). Läuft Ollama nicht, erklärt
+   der Dialog, wie du die App startest.
+3. Fehlt das Modell `qwen3.5:4b-q4_K_M`, zeigt der Dialog die Downloadgröße von
+   rund **3,3 GB**. Erst der Klick auf **Modell herunterladen** startet den
+   Download über Ollama. Ein bereits vorhandenes Modell wird wiederverwendet.
+4. Nach erfolgreicher Einrichtung aktivierst du den lokalen Modus. Bis dahin
+   bleibt der bisherige Modus aktiv; beim Wechsel zu Claude Code oder Aus
+   bleiben vorhandene Modelldateien liegen.
+
+Der lokale Modus wurde auf Apple Silicon (M4 mit 16 GB) geprüft. Windows und
+Linux sind ein eigenes Vorhaben, weil dort Texterkennung und Word-Konvertierung
+andere Werkzeuge brauchen. Beim Wechsel prüft das Cockpit unter
+**Einstellungen → KI → Freigabe-Check**, welche lokalen Einstiege, Werkzeuge und
+Webquellen im gewählten Modus bereitstehen. Die Prüfung startet nichts und lädt
+nichts herunter.
+
 ### Optionale Werkzeuge nach Funktion
 
 | Werkzeug | Wofür du es brauchst |
 |---|---|
 | Poppler | Text aus PDFs lesen, PDF-Seiten als Bilder verarbeiten und mehrere PDFs zur Bewerbungsmappe zusammenfügen. Mit [Homebrew](https://brew.sh/) installierst du es per `brew install poppler`. |
-| [Claude Code](https://code.claude.com/docs/en/setup) (`claude`) | Lebenslauftext beim Import in Editorfelder übernehmen, Zertifikate und Zeugnisse automatisch auswerten, Stellen analysieren sowie Bewerbungs- und Interview-Workflows ausführen. Der Claude-Free-Tarif enthält keinen Claude-Code-Zugang. Für die integrierten KI-Funktionen brauchst du einen Tarif mit Claude Code (für Einzelpersonen ab Claude Pro) oder ein Claude-Console-Konto mit nutzungsbasierter Abrechnung. [Tarife](https://claude.com/pricing) · [Claude-Code-Anmeldung](https://code.claude.com/docs/en/authentication) |
+| [Claude Code](https://code.claude.com/docs/en/setup) (`claude`) | Lebenslauftext beim Import in Editorfelder übernehmen, Zertifikate und Zeugnisse automatisch auswerten, Stellen analysieren sowie Bewerbungs- und Interview-Workflows ausführen. Der Claude-Free-Tarif enthält keinen Claude-Code-Zugang. Für die integrierten KI-Funktionen brauchst du einen Tarif mit Claude Code (für Einzelpersonen ab Claude Pro) oder ein Claude-Console-Konto mit nutzungsbasierter Abrechnung. [Tarife](https://claude.com/pricing) · [Claude-Code-Anmeldung](https://code.claude.com/docs/en/authentication). Alternativ übernimmt die optionale lokale KI (Qwen über Ollama) dieselben Schritte ohne Claude-Konto. |
 | Google Chrome | Lebenslauf, Anschreiben und die gerenderten Teile der Bewerbungsmappe als PDF ausgeben sowie Markdown und Bilder in PDF umwandeln. |
 | Swift (Xcode Command Line Tools) | Auf dem Mac Text aus Bildern und Scans erkennen. |
 | Microsoft Word | Word-Dokumente mit möglichst originalgetreuem Layout in PDF umwandeln. Ohne Word verwendet das Cockpit das macOS-Werkzeug `textutil` und Chrome. |
@@ -183,8 +211,9 @@ API-Zugangsdaten abfragen.
 - HTML-Report mit Score-Ampel und Begründung je Stelle, CSV-Export
 
 **Bewerben**
-- Stellen im Cockpit auswählen → Claude recherchiert die Firma und schreibt
-  Lebenslauf und Anschreiben (Claude Code im Terminal)
+- Stellen im Cockpit auswählen → Claude oder das lokale Modell recherchiert
+  die Firma und schreibt Lebenslauf und Anschreiben (Claude Code im Terminal
+  oder Schritt für Schritt im Cockpit)
 - Kanban-Pipeline mit Drag & Drop und Follow-up-Erinnerungen
 - Interview-Workspace: Research, Decode, Einwände, Fragen, Storybank,
   Mock/Drill, Debrief, Gehalt – pro Firma mit gemeinsamem Coach-Zustand
@@ -216,7 +245,7 @@ API-Zugangsdaten abfragen.
 - Profilseite als zentrale Quelle für alle persönlichen Daten
 - Lebenslauf-Editor mit Live-Vorschau, ATS-Check und PDF-Export
 - PDF-Import: bestehende Lebensläufe (auch LinkedIn-Export) werden von
-  Claude strukturiert übernommen
+  Claude oder dem lokalen Modell strukturiert übernommen
 - Zertifikate, Zeugnisse und Nachweise mit Datei-Upload, Miniaturansicht und
   automatischer Auswertung
 - Bewerbungsmappe auf Knopfdruck: Deckblatt + Dokumente als ein PDF
@@ -224,8 +253,27 @@ API-Zugangsdaten abfragen.
 **Weiterentwickeln**
 - Skill-Radar: Marktnachfrage je Skill vs. eigenes Profil, Lücken und Trend
 - Skill-Editor für eigene Skills samt Synonymen
-- Skill-Gap-Analyse mit Kurssuche über Claude; die Empfehlungen
-  (`kurs_empfehlungen_<JAHR-MONAT>.md`) bleiben lokal
+- Skill-Gap-Analyse mit Kurssuche über Claude oder das lokale Modell; die
+  Empfehlungen (`kurs_empfehlungen_<JAHR-MONAT>.md`) bleiben lokal
+
+---
+
+## Lokales Modell und Claude Code im Vergleich
+
+Qwen3.5 4B läuft nach dem einmaligen Download auf dem Mac – ohne KI-Abo.
+Claude Code braucht dagegen eine Claude-Code-Anmeldung und je nach Nutzung
+einen passenden Tarif. Unabhängig vom Modell gilt: Ergebnisse vor der
+Übernahme prüfen. Die folgende Tabelle ist eine Stichprobe aus dem
+Modellvergleich, kein Qualitätsversprechen.
+
+| Aufgabe | Ergebnis mit Claude Code | Ergebnis mit Qwen3.5 4B lokal |
+|---|---|---|
+| Zertifikatsimport | 60 von 60 Feldern korrekt, einschließlich der Felder aus beiden Scans. | 55 von 60 Feldern korrekt. Acht von zwölf Dokumenten vollständig korrekt. |
+| Anschreiben | Alle drei Entwürfe lagen bei 220–280 Wörtern und nutzten die passende Anrede. Ein Entwurf hatte fünf statt höchstens vier Absätze. | 153–171 Wörter bei gleicher Zielvorgabe. Einzelne Entwürfe enthielten unbelegte oder falsch dargestellte Angaben zur Berufserfahrung. |
+| Interview-Coaching | Riet ausdrücklich, die unbelegte 30-Prozent-Angabe wegzulassen, und formulierte eine belegtreue Alternative. | Fragte gezielt nach und benannte die fehlende Grundlage für die Zahl. Bezeichnete sie zunächst dennoch als quantitativen Effekt. |
+
+Der vollständige Prüfbericht steht in
+[Pruefergebnis-Modellvergleich.md](docs/Pruefergebnis-Modellvergleich.md).
 
 ---
 
@@ -291,7 +339,7 @@ der Seitenleiste zwischen `Auto`, `Hell` und `Dunkel` umschalten.
 Die Analyse-Ebene führt eine einzelne Stelle in sechs Schritten zur fertigen Bewerbung – egal ob sie aus der automatischen Suche (Button *Analysieren*), als **hochgeladene Anzeige** (PDF, Word, Markdown oder Bild) oder als eingefügter Text kommt.
 
 1. **Stelle** – Anzeige prüfen und bei Bedarf ergänzen.
-2. **Analyse** – Claude extrahiert Rolle, Aufgaben, Anforderungen (muss/kann/persönlich), Konditionen (Gehalt, Remote/Hybrid/Vor Ort, Vertrag, Benefits …) und priorisiert die wichtigsten Fakten gegen deine Wünsche aus dem Profil.
+2. **Analyse** – Die KI extrahiert Rolle, Aufgaben, Anforderungen (muss/kann/persönlich), Konditionen (Gehalt, Remote/Hybrid/Vor Ort, Vertrag, Benefits …) und priorisiert die wichtigsten Fakten gegen deine Wünsche aus dem Profil.
 3. **Vergleich** – bis zu 3 deiner Lebensläufe werden der Stelle gegenübergestellt; die KI empfiehlt den passendsten.
 4. **Lebenslauf** – KI-Vorschläge einzeln annehmen/ablehnen (nichts wird erfunden, Lücken werden nur gemeldet) oder den gesamten Lebenslauf frei bearbeiten.
 5. **Anschreiben** – automatisch erstellen (Geschäftsbriefnorm, Sie-Form), danach den gesamten Text frei bearbeiten.
@@ -349,7 +397,7 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
   Abschnitte hinzufügen, löschen, sortieren
 - „Aus Skill-Profil übernehmen“ und „Kurzprofil aus dem Profil übernehmen“
 - **CV importieren:** PDFs, Word, Markdown oder Bilder hineinziehen oder aus
-  dem Projektordner wählen; `pdftotext` / Vision OCR liest, Claude strukturiert
+  dem Projektordner wählen; `pdftotext` / Vision OCR liest, die KI strukturiert
   und repariert kaputte Zeichen (z. B. „KommunikaQonsstärke“ →
   „Kommunikationsstärke“). Wahlweise Lebenslauf ersetzen, Profil ergänzen oder
   überschreiben
@@ -371,7 +419,7 @@ Der Tab **Meine Lebensläufe** verwaltet die Bibliothek (bis zu 10 Uploads in be
 
 ![CV neu formulieren](docs/screenshots/13-formulieren.png)
 
-Zweite Ebene im Lebenslauf-Editor. Sie braucht Claude Code.
+Zweite Ebene im Lebenslauf-Editor. Sie braucht Claude Code oder den lokalen KI-Modus.
 
 **Drei Einstiege**
 - **CV-Entwurf umformulieren:** vorhandenen Lebenslauf hochladen oder aus dem
@@ -384,7 +432,7 @@ Zweite Ebene im Lebenslauf-Editor. Sie braucht Claude Code.
 **Acht Schritte:** Stelle (bzw. Zielrichtung) · Profil · Erfahrung · Bildung ·
 Kenntnisse · Fragen · Kurzprofil · Ergebnis
 
-**Was das Modul unabhängig von Claude erzwingt**
+**Was das Modul unabhängig vom Modell erzwingt**
 - Persönliche Daten kommen nur aus dem Profil
 - Als „wörtlich“ markierte Einträge bleiben buchstabengetreu
 - Keine Station geht verloren
@@ -456,7 +504,10 @@ Sechs Reiter:
 - Nachfrage je Skill, Abgleich mit dem eigenen Status
   (vorhanden / Weiterbildung / Lücke), Trend über die Zeit
 - Report direkt im Cockpit, Neuberechnung per Klick
-- Kursempfehlungen aus der Skill-Gap-Analyse werden angezeigt
+- Top-Lücken mit Marktanteil direkt auf der Seite
+- Kursempfehlungen aus der Skill-Gap-Analyse werden angezeigt; im lokalen
+  Modus wählt Qwen Kurse aus `skill_gap_kurse.csv` (Fakten kommen aus dem
+  Katalog), im Claude-Modus startet die Recherche im Terminal
 
 ### Einstellungen
 
@@ -478,6 +529,9 @@ Sechs Reiter:
     sie fließen sofort ins Skill-Radar ein
 - **Bewerbung:** Tonfall (wie die Anzeige / förmlich / locker), Sprache,
   eigene Anweisungen, Kurzliste ab Score, maximale Stellen, Follow-up-Tage
+- **KI:** Modus (Claude Code / Lokal / Aus), lokale Einrichtung mit Download
+  erst nach Klick und ein Freigabe-Check für lokale Einstiege, Werkzeuge,
+  Webquellen und Daten
 - „Standard wiederherstellen“ (alte Datei bleibt als `.bak` erhalten)
 
 ### Automatisierungen
@@ -536,8 +590,8 @@ Die Standardwerte für Profil und Scoring stehen am Anfang von `job_scout.py`
 Cockpit.
 
 JobScout nutzt für die Stellensuche ausschließlich offizielle, öffentliche
-APIs – kein Scraping. Alle Daten bleiben lokal; Claude wird nur über die
-lokale Claude-Code-CLI aufgerufen.
+APIs – kein Scraping. Alle Daten bleiben lokal; die KI läuft über die lokale
+Claude-Code-CLI oder als lokales Modell über Ollama auf demselben Rechner.
 
 ---
 
@@ -546,6 +600,8 @@ lokale Claude-Code-CLI aufgerufen.
 ```
 job_scout.py        Fetcher (BA, Adzuna, Arbeitnow, Himalayas, LinkedIn-Datei) → Scoring → Report/CSV/SQLite
 skill_radar.py      Skill-Katalog + Status → Nachfrage-Analyse → skill_report.html
+skill_gap.py        Lokale Kurs-Empfehlungen: Radar-Lücken + Kurskatalog → geprüfte Markdown-Empfehlung
+freigabe.py         Freigabe-Check: KI-Modi, lokale Einstiege, Werkzeuge, Webquellen, Daten
 jobscout_app.py     HTTP-Server (Standardbibliothek) + API für das Cockpit
 cv_editor.py        Profil, Lebenslauf, PDF-Import/-Export, Datei-Umwandlung (Word/MD/Bild → PDF), Uploads
 unterlagen.py       Zeugnisse & Nachweise, Bewerbungsmappe
@@ -561,7 +617,7 @@ start_cockpit.sh    Lokaler Serverstarter für das separate macOS-Applet
 skills/             Claude-Skills, darunter die beiden Cockpit-Versionen samt render_cv.py
 app/                Frontend: index.html, app.css, app.js, analyse.js, einstellungen.js, lebenslauf.js, formulieren.js, fonts/
 tests/              Tests für BA-Remote-Suche, Job-Coach-Schema, „CV neu formulieren“, Tracker-Aktionen,
-                    posting_guard, Pipeline-Kalibrierung und Interview-Workspace
+                    posting_guard, Pipeline-Kalibrierung, Interview-Workspace, Skill-Gap und Freigabe-Check
 ```
 
 Verwendete Fremdbausteine (MIT): interview-coach-skill (Noam Segal), career-ops
@@ -580,7 +636,8 @@ Start bis zur Bewerbungsmappe) – [PNG](docs/Architektur/JobScout-Ablaufdiagram
 **Tech-Stack:** Python 3.9+ (nur Standardbibliothek + `requests` für den
 Scraper) · SQLite · Vanilla JavaScript ohne Build-Schritt · Selbst gehostete
 Schriften (*Archivo*, *Spline Sans Mono*) · Poppler (`pdftotext`, `pdftoppm`,
-`pdfunite`) · macOS Vision (OCR) · Chrome headless · Claude Code CLI
+`pdfunite`) · macOS Vision (OCR) · Chrome headless · Claude Code CLI ·
+optional Ollama mit Qwen3.5 4B (lokale KI)
 
 ---
 
@@ -590,8 +647,9 @@ Schriften (*Archivo*, *Spline Sans Mono*) · Poppler (`pdftotext`, `pdftoppm`,
 python3 -m unittest discover -s tests
 ```
 
-Die 109 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
+Die 225 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
 werden simuliert (inkl. Fallback-Stub, falls `requests` in der aktiven
-Python-Umgebung nicht installiert ist), und der PDF-Export-Test nutzt Google
+Python-Umgebung nicht installiert ist), das lokale Modell wird in den
+KI-Tests durch Attrappen ersetzt, und der PDF-Export-Test nutzt Google
 Chrome headless (mit automatischem `--no-sandbox`-Fallback in verschachtelten
 Sandbox-Umgebungen; fehlt Chrome, wird er übersprungen).
