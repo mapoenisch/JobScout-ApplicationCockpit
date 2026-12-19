@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Callable
 
 import cv_editor as cv
+import ki_provider
 import lokale_ki
 import posting_guard
 
@@ -45,6 +46,7 @@ TRACKER_PFAD = BASIS / "bewerbungen_tracker.csv"
 FAELLE_DATEI = BASIS / "analyse" / "faelle.json"
 MAX_JD = 14000
 MAX_CHAT_ZEICHEN = 16000
+MAX_CHAT_ZEICHEN_CLI = 48000
 MAX_CHAT_NACHRICHT = 6000
 
 _lock = threading.Lock()
@@ -551,10 +553,11 @@ Regeln für diese Session:
 
 
 def starte(daten: dict, starte_fn: Callable[[str, str], dict]) -> dict:
-    """Prompt bauen, Terminal starten, Lauf vermerken.
+    """Prompt bauen, Agenten starten (oder Übergabe liefern), Lauf vermerken.
 
-    ``starte_fn`` ist oeffne_claude_im_terminal aus jobscout_app – so bleibt
-    dieses Modul ohne Zirkelimport testbar.
+    ``starte_fn`` ist oeffne_agent_im_terminal aus jobscout_app – so bleibt
+    dieses Modul ohne Zirkelimport testbar und gibt Felder wie ``gestartet``,
+    ``befehl``, ``prompt_datei`` oder ``hinweis`` unverändert durch.
     """
     firma = (daten.get("firma") or "").strip()
     position = (daten.get("position") or "").strip()
@@ -851,7 +854,7 @@ def _chat_nachrichten(verlauf: list[dict], text: str, system_prompt: str,
 
 
 def chat_senden(daten: dict) -> dict:
-    """Eine Nutzer-Nachricht an das lokale Modell schicken und Verlauf sichern."""
+    """Eine Nutzer-Nachricht an den aktiven KI-Agenten schicken und Verlauf sichern."""
     firma = (daten.get("firma") or "").strip()
     position = (daten.get("position") or "").strip()
     text = (daten.get("text") or "").strip()
@@ -861,23 +864,30 @@ def chat_senden(daten: dict) -> dict:
         raise ValueError("Bitte eine Nachricht eingeben")
     if len(text) > MAX_CHAT_NACHRICHT:
         raise ValueError(f"Die Nachricht ist zu lang (höchstens {MAX_CHAT_NACHRICHT} Zeichen)")
-    modus = lokale_ki.ki_modus()
+    modus = ki_provider.aktiver_modus()
     if modus == "aus":
         raise ValueError("Der KI-Modus ist aus – bitte unter Einstellungen → KI "
-                         "den lokalen Modus wählen")
-    if modus == "claude":
-        raise ValueError("Der Chat im Cockpit nutzt den lokalen KI-Modus – bitte "
-                         "unter Einstellungen → KI auf Lokal wechseln oder die "
-                         "Coach-Schritte im Terminal starten")
-    lokale_ki.pruefe_bereit()
+                         "einen Modus wählen.")
+    if modus == "handoff":
+        raise ValueError(
+            "Im Übergabe-Modus (Handoff) läuft der Chat nicht direkt im Cockpit – "
+            "bitte den Coach-Prompt per Übergabe-Button kopieren oder unter "
+            "Einstellungen → KI auf einen CLI-Agenten oder Lokal wechseln."
+        )
+    if modus == "lokal":
+        lokale_ki.pruefe_bereit()
 
     # Verlauf für den Kontext lesen; gespeichert wird nach der Antwort erneut
     # unter Lock, damit parallele Runden nichts überschreiben.
     eintrag = _chat_eintrag(lade_chats(), firma, position)
     prompt = _chat_prompt(firma, position)
+    budget = MAX_CHAT_ZEICHEN if modus == "lokal" else MAX_CHAT_ZEICHEN_CLI
     nachrichten, gekuerzt = _chat_nachrichten(
-        eintrag["nachrichten"], text, prompt)
-    roh = lokale_ki.chat(nachrichten, schema=CHAT_SCHEMA)
+        eintrag["nachrichten"], text, prompt, budget=budget)
+    if modus == "lokal":
+        roh = lokale_ki.chat(nachrichten, schema=CHAT_SCHEMA)
+    else:
+        roh = ki_provider.chat_json(nachrichten, CHAT_SCHEMA)
     antwort = (roh.get("antwort") or "").strip()
     if not antwort:
         raise RuntimeError("Das Modell hat keine Antwort geliefert – "
@@ -914,7 +924,7 @@ def chat_senden(daten: dict) -> dict:
             "speicher_fehler": speicher_fehler, "kontext_gekuerzt": gekuerzt,
             "hinweis": (f"{verworfen} Vorschlag/Vorschläge ohne gültigen "
                         "Bereich wurden verworfen." if verworfen else ""),
-            "ki": lokale_ki.info()}
+            "agent": modus, "ki": lokale_ki.info()}
 
 
 def _firmen_spanne(text: str, firma: str) -> tuple[int, int] | None:

@@ -226,6 +226,18 @@ def baue_html(cv: dict, oben_mm: int = 25, umbruch_vor: int | None = None) -> st
 
 
 def chrome() -> str | None:
+    try:
+        import plattform  # type: ignore
+        return plattform.finde_chrome()
+    except ImportError:
+        repo_root = Path(__file__).resolve().parents[3]
+        if (repo_root / "plattform.py").exists():
+            sys.path.insert(0, str(repo_root))
+            try:
+                import plattform  # type: ignore
+                return plattform.finde_chrome()
+            except ImportError:
+                pass
     for c in CHROME_PFADE:
         if Path(c).exists():
             return c

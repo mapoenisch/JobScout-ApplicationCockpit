@@ -20,6 +20,7 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+import ki_provider
 import lokale_ki
 
 BASIS = Path(__file__).resolve().parent
@@ -342,7 +343,7 @@ def _markdown(ergebnis: dict, luecken_info: dict) -> str:
         "",
         "- Fakten (Kurs, Anbieter, Kosten, Dauer, Link) stammen aus dem "
         "Kurskatalog bzw. aus selbst eingefügten Treffern.",
-        "- Auswahl und Einschätzung kommen vom lokalen Modell und sind vor "
+        "- Auswahl und Einschätzung kommen vom KI-Modell und sind vor "
         "einer Buchung zu prüfen.",
         "- Maximal einen aktiven Kurs parallel zur Weiterbildung planen.",
         "",
@@ -363,14 +364,18 @@ def erzeuge_empfehlungen(daten: dict | None = None) -> dict:
     ``luecken`` (Liste für Tests) enthalten.
     """
     daten = daten or {}
-    modus = lokale_ki.ki_modus()
+    modus = ki_provider.aktiver_modus()
     if modus == "aus":
         raise RuntimeError("KI ist aus – Kursempfehlungen brauchen den lokalen "
-                           "Modus oder Claude Code.")
-    if modus == "claude":
-        raise RuntimeError("Im Claude-Modus läuft die Kurssuche im Terminal "
-                           "(prompt_skill_gap_analyse.txt).")
-    lokale_ki.pruefe_bereit()
+                           "Modus oder einen CLI-Agenten.")
+    if modus == "handoff":
+        raise RuntimeError(
+            "Im Übergabe-Modus (Handoff) läuft die Empfehlung nicht direkt im Cockpit – "
+            "bitte den Prompt für die Live-Kurssuche (prompt_skill_gap_analyse.txt) "
+            "kopieren oder unter Einstellungen → KI auf einen CLI-Agenten oder Lokal wechseln."
+        )
+    if modus == "lokal":
+        lokale_ki.pruefe_bereit()
 
     if daten.get("luecken"):
         luecken_liste = [dict(e) for e in daten["luecken"]][:MAX_LUECKEN]
@@ -390,7 +395,13 @@ def erzeuge_empfehlungen(daten: dict | None = None) -> dict:
         raise ValueError("Kein Kurskatalog vorhanden – bitte Kurse einfügen "
                          "oder skill_gap_kurse.csv prüfen.")
 
-    antwort = lokale_ki.chat_json(_prompt(luecken_liste, kurse), EMPFEHLUNG_SCHEMA)
+    prompt = _prompt(luecken_liste, kurse)
+    if modus == "lokal":
+        antwort = lokale_ki.chat_json(prompt, EMPFEHLUNG_SCHEMA)
+    else:
+        antwort = ki_provider.chat_json(
+            [{"role": "user", "content": prompt}], EMPFEHLUNG_SCHEMA
+        )
     ergebnis, warnungen = _pruefe_antwort(antwort, luecken_liste, kurse)
     markdown = _markdown(ergebnis, luecken_info)
     pfad = BASIS / f"{EMPFEHLUNG_PRAEFIX}{date.today():%Y-%m}.md"
@@ -399,7 +410,7 @@ def erzeuge_empfehlungen(daten: dict | None = None) -> dict:
             "luecken": luecken_liste, "empfehlungen": ergebnis["empfehlungen"],
             "zusammenfassung": ergebnis["zusammenfassung"],
             "start": ergebnis["start"], "warnungen": warnungen,
-            "hits": len(hits)}
+            "hits": len(hits), "agent": modus}
 
 
 # ============================================================
@@ -419,7 +430,9 @@ def uebersicht() -> dict:
         dateien.append({"name": p.name, "pfad": p.name,
                         "geaendert": datetime.fromtimestamp(p.stat().st_mtime)
                         .strftime("%Y-%m-%d %H:%M")})
-    return {"ki": {"modus": lokale_ki.ki_modus()},
+    info = ki_provider.agent_info()
+    return {"ki": {"modus": info["id"], "typ": info["typ"],
+                   "bereit": info["installiert"]},
             "luecken": radar["luecken"], "stellen": radar["stellen"],
             "anzahl_luecken": radar["anzahl"], "fehler": fehler,
             "katalog_anzahl": len(katalog),

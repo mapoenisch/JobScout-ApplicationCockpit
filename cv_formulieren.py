@@ -169,8 +169,10 @@ def uebersicht() -> dict:
             except (ValueError, KeyError):
                 continue
     eintraege.sort(key=lambda x: x["geaendert"], reverse=True)
+    import ki_provider
+    agent = ki_provider.agent_info(lokale_ki.ki_modus())
     return {"entwuerfe": eintraege, "claude": bool(cv._claude()),
-            "chrome": bool(cv._chrome()), "ki": lokale_ki.info()}
+            "agent": agent, "chrome": bool(cv._chrome()), "ki": lokale_ki.info()}
 
 
 def entwurf_lesen(eid: str) -> dict:
@@ -934,7 +936,10 @@ def _render(c: dict, ziel: Path, keywords: list[str] | None = None) -> dict:
         kpfad = ziel / "keywords.txt"
         kpfad.write_text("\n".join(keywords) + "\n", encoding="utf-8")
         befehl += ["--keywords", str(kpfad)]
-    r = subprocess.run(befehl, capture_output=True, timeout=240)
+    # UTF-8 auch auf Windows erzwingen – sonst kommt stdout in der
+    # Konsolen-Codepage (z. B. cp1252) und das JSON ist nicht dekodierbar.
+    umgebung = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run(befehl, capture_output=True, timeout=240, env=umgebung)
     if r.returncode != 0:
         raise RuntimeError("Rendern fehlgeschlagen: " + r.stderr.decode("utf-8", "replace")[-300:])
     return json.loads(r.stdout.decode("utf-8"))

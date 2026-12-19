@@ -17,6 +17,7 @@ Nur Standardbibliothek.
 from __future__ import annotations
 
 import base64
+import html as htmlmod
 import io
 import json
 import os
@@ -25,10 +26,14 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date
 from pathlib import Path
 
+import plattform
+
+import ki_provider
 import lokale_ki
 
 BASIS = Path(__file__).resolve().parent
@@ -296,13 +301,7 @@ def pdf_quellen() -> list[dict]:
 
 
 def _werkzeug(name: str, extra: list[str]) -> str | None:
-    gefunden = shutil.which(name)
-    if gefunden:
-        return gefunden
-    for p in extra:
-        if Path(p).exists():
-            return p
-    return None
+    return plattform.finde_werkzeug(name, extra)
 
 
 def _pdftotext() -> str | None:
@@ -310,21 +309,34 @@ def _pdftotext() -> str | None:
                                    "/usr/local/bin/pdftotext"])
 
 
+def _pdftoppm() -> str | None:
+    return _werkzeug("pdftoppm", ["/opt/homebrew/bin/pdftoppm",
+                                  "/usr/local/bin/pdftoppm"])
+
+
+def _libreoffice() -> str | None:
+    """Sucht LibreOffice (soffice / libreoffice) plattformübergreifend."""
+    system = plattform.os_name()
+    if system == "macos":
+        extra = ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]
+    elif system == "windows":
+        extra = []
+        for env_key in ("ProgramFiles", "ProgramFiles(x86)"):
+            wurzel = os.environ.get(env_key, "")
+            if wurzel:
+                extra.append(str(Path(wurzel) / "LibreOffice" / "program" / "soffice.exe"))
+    else:
+        extra = ["/usr/bin/soffice", "/usr/bin/libreoffice", "/usr/local/bin/soffice"]
+    return (plattform.finde_werkzeug("soffice", extra)
+            or plattform.finde_werkzeug("libreoffice", extra))
+
+
 def _claude() -> str | None:
-    return _werkzeug("claude", ["/opt/homebrew/bin/claude",
-                                "/usr/local/bin/claude",
-                                str(Path.home() / ".claude/local/claude"),
-                                str(Path.home() / ".local/bin/claude")])
+    return ki_provider.finde_cli("claude")
 
 
 def _chrome() -> str | None:
-    for p in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-              "/Applications/Chromium.app/Contents/MacOS/Chromium",
-              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-              "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"):
-        if Path(p).exists():
-            return p
-    return None
+    return plattform.finde_chrome()
 
 
 # Typische Ligatur-/Kodierungsfehler aus PDF-Exporten (Word, Canva …)
@@ -359,38 +371,138 @@ def word_endung(roh: bytes) -> str | None:
     return None
 
 
+_W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _docx_absatz_html(p_elem) -> str:
+    """Extrahiert einen w:p-Absatz als sicher escapetes HTML (erhält w:br)."""
+    teile: list[str] = []
+    for elem in p_elem.iter():
+        if elem.tag == f"{_W_NS}t" and elem.text:
+            teile.append(htmlmod.escape(elem.text))
+        elif elem.tag == f"{_W_NS}br":
+            teile.append("<br>")
+        elif elem.tag == f"{_W_NS}tab":
+            teile.append(" ")
+    return "".join(teile).strip()
+
+
+def _docx_zu_html(quelle: Path) -> str:
+    """Minimaler stdlib-Konverter von .docx (word/document.xml) nach HTML.
+
+    Erhält Absätze (w:p), Zeilenumbrüche (w:br) und einfache Tabellen (w:tbl).
+    """
+    try:
+        with zipfile.ZipFile(quelle) as z:
+            xml_bytes = z.read("word/document.xml")
+    except (zipfile.BadZipFile, KeyError, OSError) as exc:
+        raise RuntimeError(f"{quelle.name} ist keine gültige .docx-Datei") from exc
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as exc:
+        raise RuntimeError(f"{quelle.name} konnte nicht gelesen werden") from exc
+    body = root.find(f"{_W_NS}body")
+    if body is None:
+        raise RuntimeError(f"{quelle.name} enthält keinen Dokumentkörper")
+    bloecke: list[str] = []
+    for child in body:
+        if child.tag == f"{_W_NS}p":
+            inhalt = _docx_absatz_html(child)
+            if inhalt:
+                bloecke.append(f"<p>{inhalt}</p>")
+        elif child.tag == f"{_W_NS}tbl":
+            zeilen: list[str] = []
+            for tr in child.findall(f"{_W_NS}tr"):
+                zellen: list[str] = []
+                for tc in tr.findall(f"{_W_NS}tc"):
+                    absaetze = [a for p in tc.findall(f"{_W_NS}p")
+                                if (a := _docx_absatz_html(p))]
+                    zellen.append(f"<td>{'<br>'.join(absaetze)}</td>")
+                if zellen:
+                    zeilen.append(f"<tr>{''.join(zellen)}</tr>")
+            if zeilen:
+                bloecke.append(f"<table>{''.join(zeilen)}</table>")
+    koerper = "\n".join(bloecke)
+    tbl_css = (" table { border-collapse: collapse; width: 100%; margin: 0.6em 0; }"
+               " td { border: 1px solid #d0d5dd; padding: 4px 6px; vertical-align: top; }")
+    return (f'<!doctype html><html><head><meta charset="utf-8"><style>'
+            f"{_DOK_CSS}{tbl_css}</style></head><body>{koerper}</body></html>")
+
+
+def _libreoffice_zu_pdf(lo: str, quelle: Path, ziel: Path) -> bool:
+    """Konvertiert eine Word-Datei per LibreOffice headless nach ziel."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            r = subprocess.run(
+                [lo, "--headless", "--convert-to", "pdf", "--outdir", tmp, str(quelle)],
+                capture_output=True, timeout=90,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        ausgabe = Path(tmp) / f"{quelle.stem}.pdf"
+        if r.returncode == 0 and ausgabe.exists() and ausgabe.stat().st_size > 0:
+            shutil.move(str(ausgabe), str(ziel))
+            return True
+    return False
+
+
 def word_zu_pdf(quelle: Path, ziel: Path):
-    """Erst Microsoft Word (originalgetreu), sonst textutil + Chrome."""
-    if Path("/Applications/Microsoft Word.app").exists():
+    """Konvertiert Word (.docx/.doc) nach PDF.
+
+    macOS: Word (osascript) -> LibreOffice -> textutil+Chrome -> stdlib-.docx+Chrome.
+    Windows/Linux: LibreOffice -> stdlib-.docx+Chrome -> klarer Installationshinweis.
+    """
+    system = plattform.os_name()
+    if system == "macos" and Path("/Applications/Microsoft Word.app").exists():
         try:
             subprocess.run(["osascript", "-e", WORD_SKRIPT, str(quelle), str(ziel)],
                            capture_output=True, timeout=90)
-        except subprocess.TimeoutExpired:
+        except (OSError, subprocess.TimeoutExpired):
             pass
         if ziel.exists() and ziel.stat().st_size > 500:
             return
+
+    lo = _libreoffice()
+    if lo and _libreoffice_zu_pdf(lo, quelle, ziel):
+        return
+
     chrome = _chrome()
-    if not chrome:
-        raise RuntimeError("Für Word-Dateien wird Microsoft Word oder Google Chrome gebraucht")
-    r = subprocess.run(["textutil", "-convert", "html", "-stdout", str(quelle)],
-                       capture_output=True, timeout=60)
-    if r.returncode != 0:
-        raise RuntimeError(f"{quelle.name} konnte nicht umgewandelt werden")
-    html = r.stdout.decode("utf-8", "replace").replace(
-        "</head>", "<style>@page { size: A4; margin: 20mm 22mm; } body { "
-        "font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; }"
-        "</style></head>", 1)
-    _drucke(chrome, html, ziel)
+    if system == "macos" and chrome and shutil.which("textutil"):
+        r = subprocess.run(["textutil", "-convert", "html", "-stdout", str(quelle)],
+                           capture_output=True, timeout=60)
+        if r.returncode == 0:
+            html = r.stdout.decode("utf-8", "replace").replace(
+                "</head>",
+                '<style>@page { size: A4; margin: 20mm 22mm; } body { '
+                'font-family: "Liberation Sans", Arial, Helvetica, sans-serif; '
+                'font-size: 10.5pt; }</style></head>',
+                1,
+            )
+            _drucke(chrome, html, ziel)
+            return
+
+    ist_docx = quelle.suffix.lower() == ".docx"
+    if ist_docx and chrome:
+        html = _docx_zu_html(quelle)
+        _drucke(chrome, html, ziel)
+        return
+
+    lo_hinweis = plattform.hinweis_install("libreoffice")
+    if quelle.suffix.lower() == ".doc":
+        raise RuntimeError(
+            f"Alte .doc-Dateien können ohne LibreOffice nicht umgewandelt werden "
+            f"– installieren mit: {lo_hinweis} oder die Datei als .docx/.pdf speichern."
+        )
+    raise RuntimeError(
+        f"Für Word-Dateien wird LibreOffice ({lo_hinweis}) oder "
+        f"Google Chrome ({plattform.hinweis_install('chrome')}) gebraucht."
+    )
 
 
 def sicher_in(pfad, *basen) -> Path:
     """Kanonischer Pfad, der innerhalb einer der Basen liegen muss. Bewusst mit
-    realpath + startswith: diese Prüfung erkennt auch CodeQL."""
-    ziel = os.path.realpath(pfad)
-    praefixe = tuple(os.path.join(os.path.realpath(b), "") for b in basen)
-    if not ziel.startswith(praefixe):
-        raise ValueError("Pfad nicht erlaubt")
-    return Path(ziel)
+    realpath + normcase + startswith: CodeQL-tauglich und Windows-sicher."""
+    return plattform.pfad_in(pfad, *basen)
 
 
 TEXT_ENDUNGEN = (".md", ".markdown", ".txt")
@@ -458,10 +570,10 @@ def _md_zu_html(text: str) -> str:
     return "\n".join(aus)
 
 
-_DOK_CSS = ("@page { size: A4; margin: 20mm 22mm; } body { font-family: Helvetica, "
-            "Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; } "
-            "h1,h2,h3 { margin: 1.1em 0 .4em; } pre, code { font-family: Menlo, "
-            "monospace; font-size: 9pt; } pre { white-space: pre-wrap; }")
+_DOK_CSS = ('@page { size: A4; margin: 20mm 22mm; } body { font-family: "Liberation Sans", '
+            "Arial, Helvetica, sans-serif; font-size: 10.5pt; line-height: 1.45; } "
+            'h1,h2,h3 { margin: 1.1em 0 .4em; } pre, code { font-family: Menlo, Consolas, '
+            '"DejaVu Sans Mono", monospace; font-size: 9pt; } pre { white-space: pre-wrap; }')
 
 
 def _text_zu_pdf(text: str, ziel: Path, markdown: bool):
@@ -523,25 +635,47 @@ def als_pdf_bytes(roh: bytes, name: str = "Dokument") -> bytes:
 MAX_OCR_SEITEN = 30
 
 
+def _ocr_engine() -> tuple[str, str] | None:
+    """Liefert ('vision', swift_pfad), ('tesseract', tesseract_pfad) oder None."""
+    if plattform.os_name() == "macos":
+        swift = shutil.which("swift")
+        if Path(__file__).with_name("ocr.swift").exists() and swift:
+            return ("vision", swift)
+    system = plattform.os_name()
+    if system == "macos":
+        extra = ["/opt/homebrew/bin/tesseract", "/usr/local/bin/tesseract"]
+    elif system == "windows":
+        extra = [r"C:\Program Files\Tesseract-OCR\tesseract.exe"]
+    else:
+        extra = ["/usr/bin/tesseract", "/usr/local/bin/tesseract"]
+    tess = plattform.finde_werkzeug("tesseract", extra)
+    if tess:
+        return ("tesseract", tess)
+    return None
+
+
 def _ocr_werkzeuge() -> list[str]:
-    """Fehlende Werkzeuge für die macOS-Texterkennung, verständlich benannt."""
+    """Fehlende Werkzeuge für die lokale Texterkennung, plattformbezogen benannt."""
     fehlt = []
-    if not Path(__file__).with_name("ocr.swift").exists() or not shutil.which("swift"):
-        fehlt.append("swift (macOS-Entwicklerwerkzeuge)")
-    if not _werkzeug("pdftoppm", ["/opt/homebrew/bin/pdftoppm",
-                                 "/usr/local/bin/pdftoppm"]):
-        fehlt.append("pdftoppm (brew install poppler)")
+    if not _ocr_engine():
+        hinweis = plattform.hinweis_install("tesseract")
+        if plattform.os_name() == "macos":
+            fehlt.append(f"tesseract ({hinweis}) oder Xcode Command Line Tools (swift)")
+        else:
+            fehlt.append(f"tesseract ({hinweis})")
+    if not _pdftoppm():
+        fehlt.append(f"pdftoppm ({plattform.hinweis_install('poppler')})")
     return fehlt
 
 
 def _ocr_pdf(pdf: Path) -> str:
-    """Texterkennung für Scans/Bilder-PDFs (macOS Vision, alle Seiten bis
-    zur Obergrenze MAX_OCR_SEITEN)."""
+    """Texterkennung für Scans/Bilder-PDFs (Vision auf macOS, sonst Tesseract,
+    alle Seiten bis zur Obergrenze MAX_OCR_SEITEN)."""
     if _ocr_werkzeuge():
         return ""
-    skript = Path(__file__).with_name("ocr.swift")
-    tool = _werkzeug("pdftoppm", ["/opt/homebrew/bin/pdftoppm",
-                                 "/usr/local/bin/pdftoppm"])
+    tool = _pdftoppm()
+    if not tool:
+        return ""
     teile = []
     with tempfile.TemporaryDirectory() as tmp:
         # -l ist nur die Obergrenze: pdftoppm endet ohnehin am Dokumentende.
@@ -552,17 +686,19 @@ def _ocr_pdf(pdf: Path) -> str:
                         str(pdf), f"{tmp}/s"],
                        capture_output=True, timeout=300)
         for bild in sorted(Path(tmp).glob("s*.png")):
-            r = subprocess.run(["swift", str(skript), str(bild)],
-                               capture_output=True, timeout=180)
-            if r.returncode == 0:
-                teile.append(r.stdout.decode("utf-8", "replace"))
+            try:
+                teile.append(_ocr_bild(bild))
+            except RuntimeError:
+                pass
     return "\n\n".join(teile)
 
 
 def pdf_text(pdf: Path) -> str:
     tool = _pdftotext()
     if not tool:
-        raise RuntimeError("pdftotext fehlt – installieren mit: brew install poppler")
+        raise RuntimeError(
+            f"pdftotext fehlt – installieren mit: {plattform.hinweis_install('poppler')}"
+        )
     r = subprocess.run([tool, "-layout", "-enc", "UTF-8", str(pdf), "-"],
                        capture_output=True, timeout=60)
     if r.returncode != 0:
@@ -686,28 +822,13 @@ def _json_aus_antwort(text: str) -> dict:
     return json.loads(text[start:ende + 1])
 
 
-def strukturiere_mit_claude(text: str) -> dict:
-    claude = _claude()
-    if not claude:
-        raise RuntimeError("Claude Code (claude) wurde nicht gefunden")
+def strukturiere_mit_claude(text: str, modus: str = "claude") -> dict:
     prompt = (IMPORT_PROMPT.replace("{SCHEMA}", _schema_beispiel())
               .replace("{TEXT}", text))
-    env = dict(os.environ)
-    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + env.get("PATH", "")
-    with tempfile.TemporaryDirectory() as tmp:   # kein Projekt-Kontext laden
-        r = subprocess.run(
-            [claude, "-p", "--output-format", "json", "--model", "sonnet"],
-            input=prompt.encode("utf-8"), capture_output=True, timeout=300,
-            cwd=tmp, env=env)
-    roh = r.stdout.decode("utf-8", "replace")
-    if r.returncode != 0:
-        fehler = (r.stderr.decode("utf-8", "replace") or roh).strip()[:400]
-        raise RuntimeError(f"Claude-Aufruf fehlgeschlagen: {fehler}")
-    try:
-        antwort = json.loads(roh).get("result", "")
-    except ValueError:
-        antwort = roh
-    daten = _json_aus_antwort(antwort)
+    schema = None if modus == "claude" else schema_aus_vorlage(
+        {"profil": PROFIL_STANDARD, "lebenslauf": LEBENSLAUF_STANDARD}
+    )
+    daten = ki_provider.frage_json(prompt, schema=schema, timeout=300, modus=modus)
     return {
         "profil": normalisiere(daten.get("profil"), PROFIL_STANDARD),
         "lebenslauf": normalisiere(daten.get("lebenslauf"), LEBENSLAUF_STANDARD),
@@ -866,8 +987,10 @@ def importiere_pdfs(daten: dict) -> dict:
                            "einen Modus wählen oder die Daten manuell pflegen.")
     if modus == "lokal":
         ergebnis = strukturiere_mit_lokal(gesamt)
-    else:
+    elif modus == "claude":
         ergebnis = strukturiere_mit_claude(gesamt)
+    else:
+        ergebnis = strukturiere_mit_claude(gesamt, modus=modus)
     ergebnis["quellen"] = [n for n, _ in texte]
     ergebnis["pruefung"] = unsichere_angaben(
         {"profil": ergebnis["profil"], "lebenslauf": ergebnis["lebenslauf"]},
@@ -1025,10 +1148,13 @@ def _vorschau(datei: Path) -> str:
                         "-singlefile", str(datei), str(ziel.with_suffix(""))],
                        capture_output=True, timeout=60)
     else:
-        r = subprocess.run(["sips", "-Z", "480", "-s", "format", "png",
-                            str(datei), "--out", str(ziel)],
-                           capture_output=True, timeout=60)
-        if r.returncode != 0:
+        if plattform.os_name() == "macos" and shutil.which("sips"):
+            r = subprocess.run(["sips", "-Z", "480", "-s", "format", "png",
+                                str(datei), "--out", str(ziel)],
+                               capture_output=True, timeout=60)
+            if r.returncode != 0:
+                shutil.copyfile(datei, ziel)
+        else:
             shutil.copyfile(datei, ziel)
     return str(ziel.relative_to(BASIS)) if ziel.exists() else ""
 
@@ -1112,34 +1238,12 @@ ZERT_SCHEMA = {
 }
 
 
-def claude_datei(datei: Path, prompt: str) -> dict:
-    """Lässt Claude eine Datei (Bild/PDF) per Read-Tool lesen; JSON-Antwort."""
-    claude = _claude()
-    if not claude:
-        raise RuntimeError("Claude Code (claude) wurde nicht gefunden")
-    text = ""
-    if datei.suffix == ".pdf":
-        try:
-            text = "Extrahierter Text (falls hilfreich):\n" + pdf_text(datei)[:12000]
-        except RuntimeError:
-            text = ""
-    prompt = prompt.replace("{DATEI}", str(datei)).replace("{TEXT}", text)
-    env = dict(os.environ)
-    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + env.get("PATH", "")
-    r = subprocess.run(
-        [claude, "-p", "--output-format", "json", "--model", "sonnet",
-         "--allowedTools", "Read"],
-        input=prompt.encode("utf-8"), capture_output=True, timeout=240,
-        cwd=str(datei.parent), env=env)
-    roh = r.stdout.decode("utf-8", "replace")
-    if r.returncode != 0:
-        raise RuntimeError("Claude-Aufruf fehlgeschlagen: "
-                           + (r.stderr.decode("utf-8", "replace") or roh)[:300])
-    try:
-        antwort = json.loads(roh).get("result", "")
-    except ValueError:
-        antwort = roh
-    return _json_aus_antwort(antwort)
+def claude_datei(datei: Path, prompt: str, *, schema: dict | None = None,
+                 modus: str = "claude") -> dict:
+    """Lässt Claude (oder einen anderen Agenten) eine Datei auswerten."""
+    return ki_provider.datei_json(
+        datei, prompt, schema=schema or {}, timeout=240, modus=modus
+    )
 
 
 def zertifikat_auslesen(daten: dict) -> dict:
@@ -1153,19 +1257,37 @@ def zertifikat_auslesen(daten: dict) -> dict:
                            "Modus wählen.")
     if modus == "lokal":
         roh = lokal_datei(datei, ZERT_PROMPT_LOKAL, ZERT_SCHEMA)
-    else:
+    elif modus == "claude":
         roh = claude_datei(datei, ZERT_PROMPT)
+    else:
+        roh = ki_provider.datei_json(datei, ZERT_PROMPT_LOKAL, ZERT_SCHEMA, modus=modus)
     return {"ok": True, "zertifikat": normalisiere(roh, muster)}
 
 
 def _ocr_bild(bild: Path) -> str:
-    """Texterkennung für einzelne Bilder über macOS Vision."""
-    skript = Path(__file__).with_name("ocr.swift")
-    if not skript.exists() or not shutil.which("swift"):
-        raise RuntimeError("Texterkennung für Bilder fehlt – dafür werden "
-                           "macOS-Werkzeuge (swift) gebraucht.")
-    r = subprocess.run(["swift", str(skript), str(bild)],
-                       capture_output=True, timeout=180)
+    """Texterkennung für einzelne Bilder (macOS Vision oder Tesseract)."""
+    engine = _ocr_engine()
+    if not engine:
+        hinweis = plattform.hinweis_install("tesseract")
+        if plattform.os_name() == "macos":
+            raise RuntimeError(
+                f"Texterkennung für Bilder fehlt – installieren mit: {hinweis} "
+                f"(oder Xcode Command Line Tools für macOS Vision)."
+            )
+        raise RuntimeError(
+            f"Texterkennung für Bilder fehlt – installieren mit: {hinweis}"
+        )
+    art, pfad = engine
+    if art == "vision":
+        skript = Path(__file__).with_name("ocr.swift")
+        r = subprocess.run([pfad, str(skript), str(bild)],
+                           capture_output=True, timeout=180)
+    else:
+        r = subprocess.run([pfad, str(bild), "stdout", "-l", "deu+eng"],
+                           capture_output=True, timeout=180)
+        if r.returncode != 0:
+            r = subprocess.run([pfad, str(bild), "stdout", "-l", "eng"],
+                               capture_output=True, timeout=180)
     if r.returncode != 0:
         raise RuntimeError("Das Bild konnte nicht gelesen werden: "
                            + r.stderr.decode("utf-8", "replace").strip()[:200])

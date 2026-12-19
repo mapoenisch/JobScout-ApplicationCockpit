@@ -24,7 +24,9 @@ from datetime import date
 from pathlib import Path
 
 import cv_editor as cv
+import ki_provider
 import lokale_ki
+import plattform
 
 NACHWEISE_PFAD = cv.BASIS / "nachweise.json"
 
@@ -154,8 +156,15 @@ def nachweis_auswerten(daten: dict) -> dict:
         _pruefe_nachweis(roh)
         pruefung = cv.unsichere_angaben(roh, text,
                                        felder=("aussteller", "datum", "note"))
-    else:
+    elif modus == "claude":
         roh = cv.claude_datei(datei, NACHWEIS_PROMPT.replace("{TYP}", typ))
+    else:
+        roh = ki_provider.datei_json(
+            datei,
+            NACHWEIS_PROMPT_LOKAL.replace("{TYP}", typ),
+            NACHWEIS_SCHEMA,
+            modus=modus,
+        )
     if isinstance(roh.get("auswertung"), list):
         roh["auswertung"] = "\n".join(f"- {x}" for x in roh["auswertung"])
     muster = {"titel": "", "aussteller": "", "datum": "", "note": "",
@@ -255,7 +264,9 @@ def baue_mappe(daten: dict) -> dict:
     unite = cv._werkzeug("pdfunite", ["/opt/homebrew/bin/pdfunite",
                                       "/usr/local/bin/pdfunite"])
     if not unite:
-        raise RuntimeError("pdfunite fehlt – installieren mit: brew install poppler")
+        raise RuntimeError(
+            f"pdfunite fehlt – installieren mit: {plattform.hinweis_install('poppler')}"
+        )
     teile = (daten.get("teile") or [])[:40]
     if not teile:
         raise ValueError("Bitte mindestens ein Dokument auswählen")

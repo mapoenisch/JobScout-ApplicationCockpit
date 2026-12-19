@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+import plattform
+
 try:
     import requests  # type: ignore
 except ModuleNotFoundError:
@@ -643,17 +645,12 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
     return neue
 
 
-def macos_benachrichtigung(titel: str, text: str):
-    """Zeigt eine macOS-Mitteilung (wird auf anderen Systemen übersprungen)."""
-    if sys.platform != "darwin":
-        return
-    try:
-        subprocess.run(
-            ["osascript", "-e",
-             f'display notification "{text}" with title "{titel}"'],
-            check=False, capture_output=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        pass
+def desktop_benachrichtigung(titel: str, text: str):
+    """Zeigt eine Desktop-Mitteilung (macOS/Linux; auf Windows still übersprungen)."""
+    plattform.benachrichtige(titel, text)
+
+
+macos_benachrichtigung = desktop_benachrichtigung
 
 
 # ============================================================
