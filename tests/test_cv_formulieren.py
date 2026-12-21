@@ -214,7 +214,7 @@ class Formulieren(Grundlage):
         self.assertEqual(e["cv"]["berufserfahrung"][0]["punkte"], ["Ca. 30 Stammkunden betreut"])
         self.assertIn("Zweite Zeile", e["cv"]["berufserfahrung"][1]["punkte"])
         self.assertEqual(len(e["bericht"]), 6000)
-        register = (fo._ordner(self.id) / "faktenregister.md").read_text(encoding="utf-8")
+        register = (fo._ordner(self.id) / "faktenregister.md").read_text()
         self.assertIn("[wörtlich]", register)
 
     def test_faktencheck_korrigiert_kurzprofil_und_meldet_unzuordenbares(self):

@@ -104,9 +104,7 @@ class SkillGapTest(unittest.TestCase):
 
     def _erzeuge(self, antwort, hits="", chat=None, luecken=None):
         chat = chat or mock.Mock(return_value=antwort)
-        with mock.patch.object(skill_gap.ki_provider, "aktiver_modus",
-                               return_value="lokal"), \
-             mock.patch.object(skill_gap.lokale_ki, "ki_modus",
+        with mock.patch.object(skill_gap.lokale_ki, "ki_modus",
                                return_value="lokal"), \
              mock.patch.object(skill_gap.lokale_ki, "pruefe_bereit"), \
              mock.patch.object(skill_gap.lokale_ki, "chat_json", chat):
@@ -118,9 +116,7 @@ class SkillGapTest(unittest.TestCase):
     def test_empfehlungen_holen_luecken_aus_dem_radar(self):
         """Ohne vorgegebene Lücken kommt der Radar-Pfad zum Zug (kein Shadowing)."""
         chat = mock.Mock(return_value=_antwort())
-        with mock.patch.object(skill_gap.ki_provider, "aktiver_modus",
-                               return_value="lokal"), \
-             mock.patch.object(skill_gap.lokale_ki, "ki_modus",
+        with mock.patch.object(skill_gap.lokale_ki, "ki_modus",
                                return_value="lokal"), \
              mock.patch.object(skill_gap.lokale_ki, "pruefe_bereit"), \
              mock.patch.object(skill_gap, "luecken",
@@ -180,74 +176,18 @@ class SkillGapTest(unittest.TestCase):
         self.assertEqual(emp["kosten"], "10 €")
         self.assertEqual(emp["link"], "https://example.com/k")
 
-    def test_modus_aus_und_handoff_verweigern(self):
-        for modus, wort in (("aus", "aus"), ("handoff", "Übergabe")):
-            with mock.patch.object(skill_gap.ki_provider, "aktiver_modus",
+    def test_modus_aus_und_claude_verweigern(self):
+        for modus, wort in (("aus", "aus"), ("claude", "Terminal")):
+            with mock.patch.object(skill_gap.lokale_ki, "ki_modus",
                                    return_value=modus), \
-                 mock.patch.object(skill_gap.lokale_ki, "chat_json") as local_chat, \
-                 mock.patch.object(skill_gap.ki_provider, "chat_json") as cli_chat:
+                 mock.patch.object(skill_gap.lokale_ki, "chat_json") as chat:
                 with self.assertRaises(RuntimeError) as ctx:
                     skill_gap.erzeuge_empfehlungen({"luecken": LUECKEN})
             self.assertIn(wort, str(ctx.exception))
-            local_chat.assert_not_called()
-            cli_chat.assert_not_called()
-
-    def test_cli_agent_nutzt_ki_provider_und_prueft_katalog_fakten(self):
-        # Gültiger Kurs mit absichtlich falschen Zusatzfeldern vom CLI-Agenten:
-        # Fakten müssen ausschließlich aus dem Katalog stammen.
-        antwort = {
-            "zusammenfassung": "SAP hat die höchste Marktnachfrage.",
-            "empfehlungen": [{
-                "luecke": "SAP",
-                "kurs": "SAP Grundlagen",
-                "begruendung": "Deckt ERP-Grundlagen ab.",
-                "prioritaet": "hoch",
-                "anbieter": "Fake Academy",
-                "link": "https://evil.example/",
-                "kosten": "999 €",
-            }],
-            "start": "Zuerst SAP Grundlagen.",
-        }
-        for modus in ("claude", "codex", "opencode", "gemini", "custom"):
-            with self.subTest(modus=modus):
-                with mock.patch.object(skill_gap.ki_provider, "aktiver_modus",
-                                       return_value=modus), \
-                     mock.patch.object(skill_gap.ki_provider, "chat_json",
-                                       return_value=antwort) as cli_chat, \
-                     mock.patch.object(skill_gap.lokale_ki, "chat_json") as local_chat, \
-                     mock.patch.object(skill_gap.lokale_ki, "pruefe_bereit") as pruefe:
-                    r = skill_gap.erzeuge_empfehlungen({"luecken": LUECKEN, "stellen": 40})
-                self.assertTrue(r["ok"])
-                self.assertEqual(r["agent"], modus)
-                emp = r["empfehlungen"][0]
-                self.assertEqual(emp["anbieter"], "SAP Learning")
-                self.assertEqual(emp["kosten"], "Kostenlos")
-                self.assertEqual(emp["link"], "https://learning.sap.com/")
-                cli_chat.assert_called_once()
-                local_chat.assert_not_called()
-                pruefe.assert_not_called()
-
-        # Erfundener Kurs vom CLI-Agenten wird genauso verworfen wie bei lokal.
-        with mock.patch.object(skill_gap.ki_provider, "aktiver_modus",
-                               return_value="claude"), \
-             mock.patch.object(skill_gap.ki_provider, "chat_json",
-                               return_value=_antwort(kurs="Erfundener SAP Kurs")):
-            with self.assertRaises(RuntimeError):
-                skill_gap.erzeuge_empfehlungen({"luecken": LUECKEN, "stellen": 40})
-
-    def test_uebersicht_enthaelt_ki_typ_und_bereit(self):
-        fake_info = {"id": "codex", "typ": "cli", "installiert": True}
-        with mock.patch.object(skill_gap.ki_provider, "agent_info",
-                               return_value=fake_info), \
-             mock.patch.object(skill_gap, "luecken",
-                               return_value={"stellen": 0, "luecken": [], "anzahl": 0}):
-            u = skill_gap.uebersicht()
-        self.assertEqual(u["ki"], {"modus": "codex", "typ": "cli", "bereit": True})
+            chat.assert_not_called()
 
     def test_ohne_luecken_kein_modellaufruf(self):
-        with mock.patch.object(skill_gap.ki_provider, "aktiver_modus",
-                               return_value="lokal"), \
-             mock.patch.object(skill_gap.lokale_ki, "ki_modus",
+        with mock.patch.object(skill_gap.lokale_ki, "ki_modus",
                                return_value="lokal"), \
              mock.patch.object(skill_gap.lokale_ki, "pruefe_bereit"), \
              mock.patch.object(skill_gap, "luecken",

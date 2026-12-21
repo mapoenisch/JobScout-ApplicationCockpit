@@ -20,8 +20,6 @@ import time
 import urllib.request
 from pathlib import Path
 
-import plattform
-
 BASIS = Path(__file__).resolve().parent
 EINSTELLUNGEN_PFAD = BASIS / "einstellungen.json"
 
@@ -32,7 +30,7 @@ MODELL_GROESSE = "3,3 GB"
 INSTALL_LINK = "https://ollama.com/download"
 MAC_APP = Path("/Applications/Ollama.app")
 
-MODI = ("claude", "codex", "opencode", "gemini", "custom", "handoff", "lokal", "aus")
+MODI = ("claude", "lokal", "aus")
 
 # Zustand des laufenden Downloads – die Oberfläche fragt ihn regelmäßig ab.
 _download_lock = threading.Lock()
@@ -60,11 +58,18 @@ def ki_modus() -> str:
 # ============================================================
 
 def _ollama_befehl() -> str | None:
-    return plattform.finde_werkzeug("ollama", plattform.ollama_pfade())
+    gefunden = shutil.which("ollama")
+    if gefunden:
+        return gefunden
+    for p in ("/opt/homebrew/bin/ollama", "/usr/local/bin/ollama",
+              str(MAC_APP / "Contents/Resources/ollama")):
+        if Path(p).exists():
+            return p
+    return None
 
 
 def ist_installiert() -> bool:
-    return _ollama_befehl() is not None or (plattform.os_name() == "macos" and MAC_APP.exists())
+    return _ollama_befehl() is not None or MAC_APP.exists()
 
 
 def _get_json(pfad: str, timeout: float = 2.0) -> dict:
@@ -140,9 +145,15 @@ def starte_ollama() -> dict:
     """Startet Ollama auf ausdrücklichen Wunsch (macOS-App oder CLI)."""
     if dienst_erreichbar():
         return {"ok": True, "gestartet": True}
-    if not plattform.starte_ollama_prozess(_ollama_befehl()):
-        raise ValueError("Ollama ist nicht installiert – bitte von "
-                         f"{INSTALL_LINK} installieren.")
+    if MAC_APP.exists():
+        subprocess.run(["open", "-a", "Ollama"], check=False)
+    else:
+        befehl = _ollama_befehl()
+        if not befehl:
+            raise ValueError("Ollama ist nicht installiert – bitte von "
+                             f"{INSTALL_LINK} installieren.")
+        subprocess.Popen([befehl, "serve"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
     for _ in range(20):
         time.sleep(0.5)
         if dienst_erreichbar():

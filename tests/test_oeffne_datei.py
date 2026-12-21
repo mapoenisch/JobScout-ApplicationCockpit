@@ -16,21 +16,20 @@ class OeffneDateiTest(unittest.TestCase):
             (basis / "interview").mkdir()
             (basis / "interview" / "coaching_state.md").write_text("x", encoding="utf-8")
             with patch.object(app, "BASIS", basis), \
-                    patch.object(app.plattform, "oeffne_pfad",
-                                 return_value={"ok": True}) as oeffnen:
+                    patch.object(app.subprocess, "run") as run:
                 r = app.oeffne_datei("interview/coaching_state.md")
             self.assertTrue(r["ok"])
-            oeffnen.assert_called_once()
+            run.assert_called_once()
 
     def test_pfad_ausserhalb_des_projekts_wird_abgelehnt(self):
         with tempfile.TemporaryDirectory() as tmp:
             basis = Path(tmp)
             (basis / "interview").mkdir()
             with patch.object(app, "BASIS", basis), \
-                    patch.object(app.plattform, "oeffne_pfad") as oeffnen:
+                    patch.object(app.subprocess, "run") as run:
                 with self.assertRaises(ValueError):
                     app.oeffne_datei("../../etc/hosts")
-            oeffnen.assert_not_called()
+            run.assert_not_called()
 
     def test_andere_interview_dateien_bleiben_gesperrt(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -38,10 +37,10 @@ class OeffneDateiTest(unittest.TestCase):
             (basis / "interview").mkdir()
             (basis / "interview" / "coach_laeufe.json").write_text("{}", encoding="utf-8")
             with patch.object(app, "BASIS", basis), \
-                    patch.object(app.plattform, "oeffne_pfad") as oeffnen:
+                    patch.object(app.subprocess, "run") as run:
                 with self.assertRaises(ValueError):
                     app.oeffne_datei("interview/coach_laeufe.json")
-            oeffnen.assert_not_called()
+            run.assert_not_called()
 
 
 if __name__ == "__main__":

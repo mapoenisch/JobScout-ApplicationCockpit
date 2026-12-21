@@ -36,12 +36,12 @@ Stellenanzeigen statt Leads.
 
 ## Neu in Version 3.0
 
-- **Multi-Agent & Cross-Platform:** Unterstützt neben Claude Code auch Codex CLI,
-  OpenCode, Gemini CLI, eigene CLI-Befehle, einen Übergabe-Modus (`handoff`) für
-  Antigravity & andere IDE-Agenten, die lokale KI (Qwen3.5 4B über Ollama) und
-  den manuellen Modus (`aus`) – lauffähig auf **macOS**, **Windows** und **Linux**.
-- **KI ohne Bezahlabo:** Qwen läuft nach dem einmaligen Download lokal auf deinem
-  Rechner. Der Modelldownload startet erst nach ausdrücklichem Klick
+- **Drei KI-Modi:** Claude Code, Lokal (Qwen3.5 4B über Ollama) oder Aus.
+  Claude Code und Aus laufen ohne Ollama und ohne Modelldateien; der lokale
+  Modus ist optional
+  ([Einrichtung](#optional-lokale-ki-ohne-claude-abo-einrichten))
+- **KI ohne Bezahlabo:** Qwen läuft nach dem einmaligen Download auf dem Mac.
+  Der Modelldownload startet erst nach ausdrücklichem Klick
 - **Dokumente lokal auswerten:** Zertifikate, Lebensläufe, mehrseitige Scans und
   Arbeitszeugnisse importieren, prüfen und übernehmen
 - **Analyse und Entwürfe lokal:** Stellenanalyse, CV-Vorschläge und Anschreiben
@@ -89,19 +89,8 @@ einrichten.
 
 ### 3. Cockpit starten
 
-**macOS:**
-```bash
-python3 jobscout_app.py
-```
-Alternativ per Doppelklick auf `run_cockpit.command`.
+Führe im Terminal aus:
 
-**Windows:**
-```bat
-py -3 jobscout_app.py
-```
-Alternativ per Doppelklick auf `start_cockpit.bat`.
-
-**Linux:**
 ```bash
 python3 jobscout_app.py
 ```
@@ -110,37 +99,10 @@ Der Browser öffnet sich normalerweise automatisch. Falls das ausbleibt,
 öffne [http://127.0.0.1:8765](http://127.0.0.1:8765). Lass das Terminalfenster
 geöffnet, solange du das Cockpit nutzt. Mit **Ctrl+C** beendest du den Server.
 
-### Unterstützte KI-Agenten & Modi
-
-Unter **Einstellungen → KI** wählst du jederzeit, welches Werkzeug KI-Aktionen ausführt. Der Wechsel lädt nichts herunter und startet keinen Hintergrunddienst:
-
-| Modus | Typ | Hinweis |
-|---|---|---|
-| **Claude Code** (`claude`) | CLI | Headless- & Terminal-Workflows, Datei-Read & Web-Fetch |
-| **Codex CLI** (`codex`) | CLI | OpenAI Codex CLI (inkl. Bild-Eingabe) |
-| **OpenCode** (`opencode`) | CLI | OpenCode CLI (headless & Terminal) |
-| **Gemini CLI** (`gemini`) | CLI | Google Gemini CLI (headless & Terminal) |
-| **Eigener CLI-Agent** (`custom`) | CLI | Frei konfigurierbare Argumentliste (`custom_cmd`, `custom_interactive_cmd`) ohne Shell-Expansion |
-| **Übergabe (`handoff`)** | Übergabe | Für **Antigravity** & IDE-Agenten: speichert Prompts unter `.cockpit/` mit Kopier-Dialog |
-| **Lokal (Qwen3.5 4B)** (`lokal`) | Lokal | Läuft über Ollama auf deinem Rechner – ohne Cloud-Konto |
-| **Aus** (`aus`) | Manuell | Keine KI-Aufrufe; Suche, Pipeline und Editoren bleiben nutzbar |
-
-Alle CLI-Agenten und **Lokal** unterstützen den Interview-Chat sowie Katalog-Kursempfehlungen direkt im Cockpit. Für CLI-Agenten steht im Skill-Radar zusätzlich optional die **Live-Kurssuche im Terminal** bereit.
-
-### Optionale Werkzeuge & transparente Grenzen
-
-| Werkzeug | macOS | Windows | Linux |
-|---|---|---|---|
-| **Poppler** (`pdftotext`) | `brew install poppler` | `winget install oschwartz10612.Poppler` | `sudo apt install poppler-utils` |
-| **Chrome / Chromium / Edge** | `brew install --cask google-chrome` | `winget install Google.Chrome` | `sudo apt install chromium` |
-| **LibreOffice** (Word-Export) | `brew install --cask libreoffice` | `winget install TheDocumentFoundation.LibreOffice` | `sudo apt install libreoffice` |
-| **Tesseract OCR** (Scans) | `brew install tesseract tesseract-lang` | `winget install UB-Mannheim.TesseractOCR` | `sudo apt install tesseract-ocr tesseract-ocr-deu` |
-| **Ollama** (lokale KI) | `brew install --cask ollama` | `winget install Ollama.Ollama` | `curl -fsSL https://ollama.com/install.sh \| sh` |
-
-**Transparente Grenzen:**
-- **Word-Dateien:** `.docx` wird auf allen Systemen auch ohne LibreOffice gelesen; für altes `.doc` und originalgetreuen Word→PDF-Export ist LibreOffice (oder Microsoft Word auf macOS) nötig.
-- **Scans & Bilder:** Ohne Tesseract (bzw. Vision/Xcode CLT auf macOS) werden gescannte PDFs und Bilder nicht per OCR ausgelesen.
-- **Live-Websuche:** Im lokalen und im Katalog-Modus werden Kurse aus `skill_gap_kurse.csv` empfohlen; für Live-Webrecherche den Terminal-Workflow eines CLI-Agenten nutzen.
+Die Datei `JobScout.app` gehört zu einer lokalen Installation des Autors.
+Der GitHub-Download enthält die Startskripte `run_cockpit.command` und
+`start_cockpit.sh`, die auf dessen lokalen Projektpfad eingestellt sind.
+Für deinen Download verwende den Terminalbefehl oben.
 
 ### 4. Stellensuche direkt im Cockpit starten
 

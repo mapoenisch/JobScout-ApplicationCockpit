@@ -8,7 +8,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import jobscout_app  # noqa: E402
-import plattform  # noqa: E402
 
 
 class TestScoutTask(unittest.TestCase):
@@ -21,10 +20,7 @@ class TestScoutTask(unittest.TestCase):
             self.assertNotIn("run_job_scout.sh", part)
 
     def test_find_python_scout_prefers_local_venv(self):
-        if plattform.os_name() == "windows":
-            fake_venv = jobscout_app.BASIS / ".venv" / "Scripts" / "python.exe"
-        else:
-            fake_venv = jobscout_app.BASIS / ".venv" / "bin" / "python3"
+        fake_venv = jobscout_app.BASIS / ".venv" / "bin" / "python3"
         orig_exists = Path.exists
 
         def fake_exists(p: Path):

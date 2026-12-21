@@ -258,16 +258,11 @@ class EinstellungenTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_standard_ist_claude(self):
-        self.assertEqual(
-            self.app._pruefe_einstellungen({})["ki"],
-            {"modus": "claude", "modell": "", "custom_cmd": "", "custom_interactive_cmd": ""},
-        )
+        self.assertEqual(self.app._pruefe_einstellungen({})["ki"], {"modus": "claude"})
 
     def test_aus_wird_gespeichert(self):
-        self.assertEqual(
-            self.app._pruefe_einstellungen({"ki": {"modus": "aus"}})["ki"],
-            {"modus": "aus", "modell": "", "custom_cmd": "", "custom_interactive_cmd": ""},
-        )
+        self.assertEqual(self.app._pruefe_einstellungen({"ki": {"modus": "aus"}})["ki"],
+                         {"modus": "aus"})
 
     def test_unbekannter_modus_wird_abgelehnt(self):
         with self.assertRaises(ValueError):
@@ -283,10 +278,7 @@ class EinstellungenTest(unittest.TestCase):
         with mock.patch.object(self.app.lokale_ki, "pruefe_bereit") as pruefe:
             out = self.app._pruefe_einstellungen({"ki": {"modus": "lokal"}})
         pruefe.assert_called_once()
-        self.assertEqual(
-            out["ki"],
-            {"modus": "lokal", "modell": "", "custom_cmd": "", "custom_interactive_cmd": ""},
-        )
+        self.assertEqual(out["ki"], {"modus": "lokal"})
 
     def test_bereits_lokal_braucht_keine_neue_pruefung(self):
         self.pfad.write_text(json.dumps({"ki": {"modus": "lokal"}}), encoding="utf-8")

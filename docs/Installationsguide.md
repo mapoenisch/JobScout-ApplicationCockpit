@@ -1,8 +1,8 @@
-# Installationsguide (macOS, Windows & Linux)
+# Installationsguide (macOS)
 
-JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start brauchst du Python 3.10+ und einen Browser (Chrome, Chromium, Edge oder Brave). KI-Agenten, LinkedIn und Adzuna-Zugangsdaten kannst du später für die jeweiligen Zusatzfunktionen einrichten.
+JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start auf macOS brauchst du Python 3 und einen Browser. Claude Code, LinkedIn und Adzuna-Zugangsdaten kannst du später für die jeweiligen Zusatzfunktionen einrichten.
 
-> Die Screenshots unten zeigen die Einrichtung auf macOS; die Schritte im Browser sind auf Windows und Linux identisch.
+> Dieser Leitfaden führt Schritt für Schritt mit echten Screenshots durch die gesamte Einrichtung auf macOS.
 
 ## Inhalt
 
@@ -10,8 +10,8 @@ JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start b
 - [2. Terminal im Projektordner öffnen](#2-terminal-im-projektordner-öffnen)
 - [3. Cockpit starten](#3-cockpit-starten)
 - [4. Stellensuche direkt im Cockpit starten](#4-stellensuche-direkt-im-cockpit-starten)
-- [5. Optional: Lokale KI ohne Cloud-Abo einrichten](#5-optional-lokale-ki-ohne-cloud-abo-einrichten)
-- [6. Unterstützte KI-Agenten & optionale Werkzeuge](#6-unterstützte-ki-agenten--optionale-werkzeuge)
+- [5. Optional: Lokale KI ohne Claude-Abo einrichten](#5-optional-lokale-ki-ohne-claude-abo-einrichten)
+- [6. Optionale Werkzeuge nach Funktion](#6-optionale-werkzeuge-nach-funktion)
 - [7. Optional: Adzuna-Zugang beantragen und einrichten](#7-optional-adzuna-zugang-beantragen-und-einrichten)
 
 ---
@@ -40,19 +40,8 @@ JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start b
 
 ## 3. Cockpit starten
 
-**macOS:**
-```bash
-python3 jobscout_app.py
-```
-Alternativ per Doppelklick auf `run_cockpit.command`.
+Führe im Terminal aus:
 
-**Windows:**
-```bat
-py -3 jobscout_app.py
-```
-Alternativ per Doppelklick auf `start_cockpit.bat`.
-
-**Linux:**
 ```bash
 python3 jobscout_app.py
 ```
@@ -65,7 +54,7 @@ Im Browser erscheint anschließend das JobScout-Cockpit mit Navigation links und
 
 ![Browser: Geöffnetes JobScout-Cockpit unter 127.0.0.1:8765](screenshots/install/05-cockpit-browser.png)
 
-> **Hinweis zu den Startskripten:** `run_cockpit.command` (macOS), `start_cockpit.sh` (macOS/Linux) und `start_cockpit.bat` (Windows) liegen portabel im Projektordner und starten den Server über Python 3. Alternativ funktioniert auf allen Systemen der direkte Terminalbefehl oben (`python3 jobscout_app.py` bzw. `py -3 jobscout_app.py`). Die Datei `JobScout.app` gehört zu einer lokalen macOS-Installation des Autors.
+> **Hinweis zu den Startskripten:** Die Datei `JobScout.app` gehört zu einer lokalen Installation des Autors. Der GitHub-Download enthält die Startskripte `run_cockpit.command` und `start_cockpit.sh`, die auf dessen lokalen Projektpfad eingestellt sind. Für deinen Download verwende den Terminalbefehl `python3 jobscout_app.py` oben.
 
 ---
 
@@ -85,51 +74,32 @@ Sobald der Suchlauf fertig ist, aktualisiert sich die Ansicht automatisch und ze
 
 ---
 
-## 5. Optional: Lokale KI ohne Cloud-Abo einrichten
+## 5. Optional: Lokale KI ohne Claude-Abo einrichten
 
-Das Cockpit unterstützt acht KI-Modi (siehe [Abschnitt 6](#6-unterstützte-ki-agenten--optionale-werkzeuge)): fünf CLI-Agenten (**Claude Code**, **Codex CLI**, **OpenCode**, **Gemini CLI**, **Eigener CLI-Agent**), den Übergabe-Modus (**Übergabe / Handoff** für Antigravity & IDE-Agenten), **Lokal (Qwen3.5 4B)** und **Aus**. Alle CLI-Agenten, Übergabe und Aus funktionieren ohne Ollama, ohne Modelldateien und ohne Modellprüfung – beim Start, beim Update und beim Öffnen der Einstellungen beginnt kein Download. Der lokale Modus ist optional:
+Das Cockpit kennt drei KI-Modi: **Claude Code**, **Lokal (Qwen3.5 4B)** und **Aus**. Claude Code und Aus funktionieren ohne Ollama, ohne Modelldateien und ohne Modellprüfung – beim Start, beim Update und beim Öffnen der Einstellungen beginnt kein Download. Der lokale Modus ist optional:
 
 1. Öffne **Einstellungen → KI** und wähle **Lokal (Qwen3.5 4B)** bzw. klicke auf **Lokal einrichten …**.
 2. Ist Ollama nicht installiert, zeigt das Cockpit den offiziellen [Installationslink](https://ollama.com/download). Läuft Ollama nicht, erklärt der Dialog, wie du die App startest (oder bietet **Ollama starten** direkt an).
 3. Fehlt das Modell `qwen3.5:4b-q4_K_M`, zeigt der Dialog die Downloadgröße von rund **3,3 GB**. Erst der Klick auf **Modell herunterladen** startet den Download über Ollama. Ein bereits vorhandenes Modell wird wiederverwendet.
-4. Nach erfolgreicher Einrichtung aktivierst du den lokalen Modus. Bis dahin bleibt der bisherige Modus aktiv; beim Wechsel zu einem CLI-Agenten, Übergabe oder Aus bleiben vorhandene Modelldateien liegen.
+4. Nach erfolgreicher Einrichtung aktivierst du den lokalen Modus. Bis dahin bleibt der bisherige Modus aktiv; beim Wechsel zu Claude Code oder Aus bleiben vorhandene Modelldateien liegen.
 
 ![Cockpit: Einstellungen -> KI mit Moduswahl, Ollama-Hinweis und Freigabe-Check](screenshots/install/10-cockpit-lokale-ki.png)
 
-Der lokale Modus wurde auf Apple Silicon (M4 mit 16 GB) geprüft; auf Windows und Linux nutzt das Cockpit passende Fallbacks für Texterkennung (`tesseract`), Word-Konvertierung (`libreoffice`) und PDF-Export (Chrome/Chromium/Edge). Beim Wechsel prüft das Cockpit unter **Einstellungen → KI → Freigabe-Check**, welche Einstiege, Werkzeuge und Webquellen im gewählten Modus und Betriebssystem bereitstehen. Die Prüfung startet nichts und lädt nichts herunter.
+Der lokale Modus wurde auf Apple Silicon (M4 mit 16 GB) geprüft. Windows und Linux sind ein eigenes Vorhaben, weil dort Texterkennung und Word-Konvertierung andere Werkzeuge brauchen. Beim Wechsel prüft das Cockpit unter **Einstellungen → KI → Freigabe-Check**, welche lokalen Einstiege, Werkzeuge und Webquellen im gewählten Modus bereitstehen. Die Prüfung startet nichts und lädt nichts herunter.
 
 ---
 
-## 6. Unterstützte KI-Agenten & optionale Werkzeuge
+## 6. Optionale Werkzeuge nach Funktion
 
-### KI-Agenten (Einstellungen → KI)
-
-| Modus | Typ | Beschreibung |
-|---|---|---|
-| **Claude Code** (`claude`) | CLI | Headless- & Terminal-Workflows, Datei-Read & Web-Fetch |
-| **Codex CLI** (`codex`) | CLI | OpenAI Codex CLI (inkl. Bild-Eingabe) |
-| **OpenCode** (`opencode`) | CLI | OpenCode CLI (headless & Terminal) |
-| **Gemini CLI** (`gemini`) | CLI | Google Gemini CLI (headless & Terminal) |
-| **Eigener CLI-Agent** (`custom`) | CLI | Konfigurierbare Argumentliste (`custom_cmd`, `custom_interactive_cmd`) |
-| **Übergabe (`handoff`)** | Übergabe | Für **Antigravity** & IDE-Agenten: Prompt-Datei unter `.cockpit/` + Kopier-Dialog |
-| **Lokal (Qwen3.5 4B)** (`lokal`) | Lokal | Ollama auf deinem Rechner – ohne Cloud-Konto |
-| **Aus** (`aus`) | Manuell | Keine KI-Aufrufe |
-
-### Optionale Werkzeuge pro Betriebssystem
-
-| Werkzeug | Wofür du es brauchst | macOS | Windows | Linux |
-|---|---|---|---|---|
-| **Poppler** (`pdftotext`) | Text aus PDFs lesen, PDF-Seiten rendern, Mappe zusammenfügen | `brew install poppler` | `winget install oschwartz10612.Poppler` | `sudo apt install poppler-utils` |
-| **Chrome / Chromium / Edge** | Lebenslauf, Anschreiben und Bewerbungsmappe als PDF ausgeben | `brew install --cask google-chrome` | `winget install Google.Chrome` | `sudo apt install chromium` |
-| **LibreOffice** | Word-Dateien (`.doc`/`.docx`) zuverlässig in PDF umwandeln | `brew install --cask libreoffice` | `winget install TheDocumentFoundation.LibreOffice` | `sudo apt install libreoffice` |
-| **Tesseract OCR** | Text aus Bildern und Scans erkennen (macOS nutzt alternativ Vision/Xcode CLT) | `brew install tesseract tesseract-lang` | `winget install UB-Mannheim.TesseractOCR` | `sudo apt install tesseract-ocr tesseract-ocr-deu` |
-| **Ollama** | Lokales Sprachmodell (Qwen3.5 4B) ohne Cloud-Abo | `brew install --cask ollama` | `winget install Ollama.Ollama` | `curl -fsSL https://ollama.com/install.sh \| sh` |
-
-**Transparente Grenzen:**
-- **Word-Dateien:** `.docx` wird auf allen Systemen auch ohne LibreOffice gelesen; für altes `.doc` und originalgetreuen Word→PDF-Export ist LibreOffice (oder Microsoft Word auf macOS) erforderlich.
-- **Scans & Bilder:** Ohne Tesseract (bzw. Vision auf macOS) erfolgt keine lokale Texterkennung.
-- **Live-Websuche:** Im lokalen und im Katalog-Modus kommen Kursempfehlungen aus `skill_gap_kurse.csv`. Für Live-Webrecherche den Terminal-Workflow eines CLI-Agenten nutzen.
-- **Adzuna-Zugangsdaten:** Schalten Adzuna als zusätzliche Jobquelle frei (siehe Abschnitt 7).
+| Werkzeug | Wofür du es brauchst |
+|---|---|
+| Poppler | Text aus PDFs lesen, PDF-Seiten als Bilder verarbeiten und mehrere PDFs zur Bewerbungsmappe zusammenfügen. Mit [Homebrew](https://brew.sh/) installierst du es per `brew install poppler`. |
+| [Claude Code](https://code.claude.com/docs/en/setup) (`claude`) | Lebenslauftext beim Import in Editorfelder übernehmen, Zertifikate und Zeugnisse automatisch auswerten, Stellen analysieren sowie Bewerbungs- und Interview-Workflows ausführen. Der Claude-Free-Tarif enthält keinen Claude-Code-Zugang. Für die integrierten KI-Funktionen brauchst du einen Tarif mit Claude Code (für Einzelpersonen ab Claude Pro) oder ein Claude-Console-Konto mit nutzungsbasierter Abrechnung. [Tarife](https://claude.com/pricing) · [Claude-Code-Anmeldung](https://code.claude.com/docs/en/authentication). Alternativ übernimmt die optionale lokale KI (Qwen über Ollama) dieselben Schritte ohne Claude-Konto. |
+| Google Chrome | Lebenslauf, Anschreiben und die gerenderten Teile der Bewerbungsmappe als PDF ausgeben sowie Markdown und Bilder in PDF umwandeln. |
+| Swift (Xcode Command Line Tools) | Auf dem Mac Text aus Bildern und Scans erkennen. |
+| Microsoft Word | Word-Dokumente mit möglichst originalgetreuem Layout in PDF umwandeln. Ohne Word verwendet das Cockpit das macOS-Werkzeug `textutil` und Chrome. |
+| Adzuna-Zugangsdaten | Adzuna als zusätzliche Jobquelle aktivieren. Folge dafür der Anleitung unten. |
+| LinkedIn-MCP und LinkedIn-Anmeldung | Optional LinkedIn-Treffer manuell über eine Claude-Sitzung importieren. |
 
 ---
 

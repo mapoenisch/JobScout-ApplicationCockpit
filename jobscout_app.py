@@ -42,10 +42,8 @@ import cv_editor
 import cv_formulieren
 import freigabe
 import interview_coach
-import ki_provider
 import lokale_ki
 import pipeline_log
-import plattform
 import skill_gap
 import unterlagen
 
@@ -71,7 +69,11 @@ FOLLOWUP_TAGE = 12          # Standard, im Cockpit unter Einstellungen änderbar
 
 def _find_python_scout() -> str:
     """Bevorzugt eine lokale .venv im Projektordner, sonst das laufende Python."""
-    return plattform.finde_python_venv(BASIS)
+    for kandidat in (BASIS / ".venv" / "bin" / "python3",
+                     BASIS / ".venv" / "bin" / "python"):
+        if kandidat.exists():
+            return str(kandidat)
+    return sys.executable
 
 
 PYTHON_SCOUT = _find_python_scout()
@@ -236,8 +238,6 @@ def status_api() -> dict:
         "skill_report": _mtime(BASIS / "skill_report.html"),
         "followup_tage": followup_tage(),
         "ki": {"modus": lokale_ki.ki_modus()},
-        "os": plattform.os_name(),
-        "agenten": ki_provider.alle_agenten_status(),
         "tasks": {k: _task_info(k) for k in TASKS},
     }
 
@@ -290,68 +290,37 @@ def starte_task(name: str) -> dict:
 
 
 # ============================================================
-# 4. AGENTEN-WORKFLOWS IM TERMINAL STARTEN
+# 4. CLAUDE-WORKFLOWS IM TERMINAL STARTEN
 # ============================================================
 
-_MAX_INLINE_PROMPT = 7000
+
+def _applescript_string(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def oeffne_agent_im_terminal(
-    prompt: str,
-    kennung: str,
-    modus: str | None = None,
-) -> dict:
-    """Schreibt den Prompt sicher nach .cockpit/ und startet den gewählten
-    Agenten im Terminal – oder liefert im Übergabe-/Headless-Modus die
-    Prompt-Datei (bzw. einen kopierbaren Befehl) zurück."""
+def _shell_quote(s: str) -> str:
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def oeffne_claude_im_terminal(prompt: str, kennung: str) -> dict:
+    """Schreibt den Prompt in eine Datei und startet Claude Code damit in
+    einem neuen Terminal-Fenster (wie die run_*-Skripte)."""
     LAUFZEIT_DIR.mkdir(exist_ok=True)
     # Kennung ist Teil des Dateinamens: auf harmlose Zeichen begrenzen.
     kennung = (re.sub(r"[^A-Za-z0-9_-]+", "_", kennung or "").strip("_")[:40]
                or "prompt")
-    datei = plattform.pfad_in(
-        os.path.join(LAUFZEIT_DIR, f"prompt_{kennung}_{int(time.time())}.txt"),
-        LAUFZEIT_DIR,
-    )
+    datei = cv_editor.sicher_in(
+        os.path.join(LAUFZEIT_DIR, f"prompt_{kennung}_{int(time.time())}.txt"), LAUFZEIT_DIR)
     datei.write_text(prompt, encoding="utf-8")
-    rel_datei = datei.relative_to(BASIS.resolve()).as_posix()
-
-    aktiv = modus if modus in ki_provider.MODI else ki_provider.aktiver_modus()
-    cli_prompt = (
-        f"Lies die Datei {rel_datei} vollständig und führe den Auftrag darin aus."
-        if len(prompt) > _MAX_INLINE_PROMPT or plattform.os_name() == "windows"
-        else prompt
-    )
-    cmd = ki_provider.baue_interaktiv_cmd(aktiv, datei, cli_prompt)
-    if cmd is None:
-        return {
-            "ok": True,
-            "gestartet": False,
-            "modus": aktiv,
-            "prompt_datei": rel_datei,
-            "prompt": prompt,
-            "hinweis": "Prompt bereit – in Antigravity/deinen Agenten kopieren.",
-        }
-
-    ergebnis = plattform.oeffne_im_terminal(cmd, BASIS, datei)
-    if ergebnis.get("gestartet"):
-        return {
-            "ok": True,
-            "gestartet": True,
-            "agent": aktiv,
-            "terminal": ergebnis.get("terminal", ""),
-            "prompt_datei": rel_datei,
-        }
-    return {
-        "ok": True,
-        "gestartet": False,
-        "agent": aktiv,
-        "befehl": ergebnis.get("befehl", ""),
-        "prompt": prompt,
-        "prompt_datei": rel_datei,
-    }
-
-
-oeffne_claude_im_terminal = oeffne_agent_im_terminal
+    shell = (f"cd {_shell_quote(str(BASIS))} && "
+             f"claude \"$(cat {_shell_quote(str(datei))})\"")
+    script = ('tell application "Terminal"\n'
+              '  activate\n'
+              f'  do script {_applescript_string(shell)}\n'
+              'end tell')
+    subprocess.run(["osascript", "-e", script], check=True,
+                   capture_output=True, timeout=20)
+    return {"ok": True, "prompt_datei": str(datei.relative_to(BASIS))}
 
 
 def prompt_bewerbung(stellen: list[dict]) -> str:
@@ -569,7 +538,9 @@ def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
     ziel = erlaubt.get(ziel)
     if ziel is None or not ziel.exists():
         raise ValueError("Datei nicht freigegeben")
-    return plattform.oeffne_pfad(ziel, im_finder)
+    subprocess.run(["open", "-R", str(ziel)] if im_finder
+                   else ["open", str(ziel)], check=True)
+    return {"ok": True}
 
 
 def dokumente_api() -> dict:
@@ -595,12 +566,7 @@ def dokumente_api() -> dict:
 # ============================================================
 
 EINSTELLUNGEN_PFAD = BASIS / "einstellungen.json"
-KI_STANDARD = {
-    "modus": "claude",   # claude | codex | opencode | gemini | custom | handoff | lokal | aus
-    "modell": "",
-    "custom_cmd": "",
-    "custom_interactive_cmd": "",
-}
+KI_STANDARD = {"modus": "claude"}   # claude | lokal | aus
 BEWERBUNG_STANDARD = {
     "followup_tage": FOLLOWUP_TAGE,
     "min_score": 50,          # Kurzliste im kompletten Workflow
@@ -784,9 +750,7 @@ def _pruefe_einstellungen(daten: dict) -> dict:
     b["max_stellen"] = max(1, min(50, b["max_stellen"]))
     k = out["ki"]
     if k["modus"] not in lokale_ki.MODI:
-        raise ValueError(
-            "KI-Modus: " + ", ".join(lokale_ki.MODI) + " erwartet"
-        )
+        raise ValueError("KI-Modus: claude, lokal oder aus erwartet")
     # Beim Wechsel auf Lokal muss die Einrichtung nachweislich bereit sein.
     if (k["modus"] == "lokal"
             and ((_gespeichert().get("ki") or {}).get("modus") != "lokal")):
@@ -1016,11 +980,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(einstellungen_api())
             if url.path == "/api/ki/status":
                 return self._json(lokale_ki.status())
-            if url.path == "/api/agent/status":
-                return self._json({
-                    "aktiv": ki_provider.aktiver_modus(),
-                    "agenten": ki_provider.alle_agenten_status(),
-                })
             if url.path == "/api/cv":
                 return self._json(cv_editor.cv_api())
             if url.path == "/api/unterlagen":
@@ -1138,17 +1097,14 @@ class Handler(BaseHTTPRequestHandler):
             if pfad == "/api/oeffnen":
                 return self._json(oeffne_datei(daten.get("pfad", ""),
                                                bool(daten.get("finder"))))
-            if pfad in ("/api/agent/bewerbung", "/api/claude/bewerbung"):
+            if pfad == "/api/claude/bewerbung":
                 stellen = daten.get("stellen") or []
                 if not stellen:
                     raise ValueError("Keine Stellen ausgewählt")
-                return self._json(oeffne_agent_im_terminal(
-                    prompt_bewerbung(stellen),
-                    "bewerbung",
-                    modus=daten.get("modus") or None,
-                ))
+                return self._json(oeffne_claude_im_terminal(
+                    prompt_bewerbung(stellen), "bewerbung"))
             if pfad == "/api/interview/start":
-                return self._json(interview_coach.starte(daten, oeffne_agent_im_terminal))
+                return self._json(interview_coach.starte(daten, oeffne_claude_im_terminal))
             if pfad == "/api/interview/erledigt":
                 return self._json(interview_coach.erledigt(daten))
             if pfad == "/api/interview/profil":
@@ -1159,31 +1115,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(interview_coach.chat_uebernehmen(daten))
             if pfad == "/api/interview/chat/leeren":
                 return self._json(interview_coach.chat_leeren(daten))
-            if pfad in ("/api/agent/workflow", "/api/claude/workflow"):
+            if pfad == "/api/claude/workflow":
                 name = daten.get("name", "")
                 if name not in WORKFLOWS:
                     raise ValueError("Unbekannter Workflow")
-                return self._json(oeffne_agent_im_terminal(
-                    WORKFLOWS[name][1](daten),
-                    name,
-                    modus=daten.get("modus") or None,
-                ))
+                return self._json(oeffne_claude_im_terminal(
+                    WORKFLOWS[name][1](daten), name))
             self._json({"fehler": "Nicht gefunden"}, 404)
-        except ki_provider.HandoffErforderlich as e:
-            rel_prompt_datei = ""
-            if e.prompt_datei is not None:
-                try:
-                    rel_prompt_datei = (
-                        e.prompt_datei.resolve().relative_to(BASIS.resolve()).as_posix()
-                    )
-                except ValueError:
-                    rel_prompt_datei = e.prompt_datei.name
-            self._json({
-                "fehler": "Handoff-Modus aktiv: Prompt erstellt und in deinen Agenten übernehmen.",
-                "handoff": True,
-                "prompt_datei": rel_prompt_datei,
-                "prompt": e.prompt,
-            }, 409)
         except subprocess.CalledProcessError as e:
             msg = (e.stderr or b"").decode("utf-8", "replace").strip()
             self._json({"fehler": f"Start fehlgeschlagen: {msg or e}"}, 500)
