@@ -231,5 +231,24 @@ class FormulierenWeicheTest(unittest.TestCase):
         bereit.assert_called_once()
 
 
+class CvBibliothekWeicheTest(unittest.TestCase):
+    """CV-Upload in der Analyse nutzt denselben KI-Modus wie der Import."""
+
+    def test_cv_hinzufuegen_nutzt_aktiven_modus(self):
+        text = "Max Mustermann, Vertrieb, Musterfirma GmbH."
+        with mock.patch.object(analyse, "_pdf_aus_b64",
+                               return_value=(analyse.CV_PDF_DIR / "c1.pdf", "cv.pdf")), \
+             mock.patch.object(analyse.cv, "pdf_text", return_value=text), \
+             mock.patch.object(analyse.cv, "strukturiere_text",
+                               return_value={"profil": {}, "lebenslauf": _cv()}) as weiche, \
+             mock.patch.object(analyse, "_lade_cvs", return_value=[]), \
+             mock.patch.object(analyse, "_schreibe") as schreibe, \
+             mock.patch.object(analyse, "_neue_id", return_value="c1"):
+            ergebnis = analyse.cv_hinzufuegen({"name": "cv.pdf", "b64": "UEQ="})
+        weiche.assert_called_once_with(text)
+        schreibe.assert_called_once()
+        self.assertTrue(ergebnis["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

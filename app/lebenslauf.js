@@ -50,18 +50,23 @@ async function ladeCv(neu = false) {
   return true;
 }
 
-/* Aktiver KI-Modus laut Einstellungen: claude | lokal | aus */
-const kiModus = () => CV.ki?.modus || "claude";
+/* Aktiver KI-Modus für die CV-Werkzeuge (kommt aus app.js/kiModus()):
+   claude | codex | opencode | gemini | custom | handoff | lokal | aus */
 const kiModell = () => kiModus() === "lokal" ? "Qwen3.5 4B" : "Claude";
 function kiBereit() {
   const m = kiModus();
-  return m === "claude" ? CV.claude : m === "lokal" ? !!CV.ki?.lokal_bereit : false;
+  if (m === "handoff") return true;   // Prompt-Erzeugung braucht keine Installation
+  if (m === "lokal") return !!CV.ki?.lokal_bereit;
+  if (m === "aus") return false;
+  if (m === "claude") return !!CV.claude;
+  return !!kiAgent(m)?.installiert;
 }
 function kiTitel() {
   if (kiBereit()) return "Name, Aussteller, Datum, Nummer und Skills aus der Datei übernehmen";
-  if (kiModus() === "aus") return "KI-Modus ist aus – die Felder bitte manuell ausfüllen";
-  if (kiModus() === "lokal") return "Lokales Modell noch nicht eingerichtet – unter Einstellungen → KI einrichten";
-  return "Claude Code wurde nicht gefunden";
+  const m = kiModus();
+  if (m === "aus") return "KI-Modus ist aus – die Felder bitte manuell ausfüllen";
+  if (m === "lokal") return "Lokales Modell noch nicht eingerichtet – unter Einstellungen → KI einrichten";
+  return `${KI_NAMEN[m] || "CLI-Agent"} wurde nicht gefunden – unter Einstellungen → KI prüfen`;
 }
 
 const SPEICHER = { p: "profil", c: "cv", n: "nachweise", f: "formulieren" };

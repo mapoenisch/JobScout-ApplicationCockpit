@@ -321,7 +321,7 @@ def oeffne_agent_im_terminal(
         if len(prompt) > _MAX_INLINE_PROMPT or plattform.os_name() == "windows"
         else prompt
     )
-    cmd = ki_provider.baue_interaktiv_cmd(aktiv, datei, cli_prompt)
+    cmd = ki_provider.baue_interaktiv_cmd(aktiv, datei, cli_prompt, cwd=BASIS)
     if cmd is None:
         return {
             "ok": True,

@@ -55,6 +55,7 @@ class AgentTerminalTest(unittest.TestCase):
                 self.assertTrue((self.basis / res["prompt_datei"]).exists())
                 mock_cmd.assert_called_once()
                 self.assertEqual(mock_cmd.call_args[0][0], modus)
+                self.assertEqual(mock_cmd.call_args.kwargs["cwd"], self.basis)
                 mock_term.assert_called_once()
                 self.assertEqual(mock_term.call_args[0][0], [cli, "Hallo"])
                 self.assertEqual(mock_term.call_args[0][1], self.basis)
@@ -106,7 +107,7 @@ class AgentTerminalTest(unittest.TestCase):
         langer_prompt = "X" * 8000
         erfasst: list[str] = []
 
-        def fake_cmd(modus, prompt_datei, prompt_text):
+        def fake_cmd(modus, prompt_datei, prompt_text, cwd=None):
             erfasst.append(prompt_text)
             return ["/usr/local/bin/codex", prompt_text]
 
@@ -146,7 +147,7 @@ class AgentTerminalTest(unittest.TestCase):
         prompt = "Zeile 1; calc.exe & whoami | more ^ test %PATH%\nZeile 2"
         erfasst: list[str] = []
 
-        def fake_cmd(modus, prompt_datei, prompt_text):
+        def fake_cmd(modus, prompt_datei, prompt_text, cwd=None):
             erfasst.append(prompt_text)
             return [r"C:\bin\codex.exe", prompt_text]
 

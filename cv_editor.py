@@ -879,6 +879,22 @@ def strukturiere_mit_lokal(text: str) -> dict:
     return {"profil": profil, "lebenslauf": lebenslauf}
 
 
+def strukturiere_text(text: str) -> dict:
+    """Strukturiert Dokumenttext über den aktiven KI-Modus.
+
+    Gemeinsame Weiche für den Dokument-Import und die CV-Bibliothek:
+    'aus' verweigert, 'lokal' nutzt Ollama, alle übrigen Modi (auch
+    'handoff') laufen über ki_provider.
+    """
+    modus = lokale_ki.ki_modus()
+    if modus == "aus":
+        raise RuntimeError("Der KI-Modus ist aus – bitte unter Einstellungen → KI "
+                           "einen Modus wählen oder die Daten manuell pflegen.")
+    if modus == "lokal":
+        return strukturiere_mit_lokal(text)
+    return strukturiere_mit_claude(text, modus=modus)
+
+
 # ---- Unsichere Angaben: im Quelltext nicht belegbare Werte markieren ----
 
 _IMPORT_FELDER = ("rolle", "firma", "ort", "start", "ende", "abschluss",
@@ -981,16 +997,7 @@ def importiere_pdfs(daten: dict) -> dict:
     if not texte:
         raise ValueError("Keine PDF ausgewählt")
     gesamt = "\n\n".join(f"===== DOKUMENT: {n} =====\n{t}" for n, t in texte)
-    modus = lokale_ki.ki_modus()
-    if modus == "aus":
-        raise RuntimeError("Der KI-Modus ist aus – bitte unter Einstellungen → KI "
-                           "einen Modus wählen oder die Daten manuell pflegen.")
-    if modus == "lokal":
-        ergebnis = strukturiere_mit_lokal(gesamt)
-    elif modus == "claude":
-        ergebnis = strukturiere_mit_claude(gesamt)
-    else:
-        ergebnis = strukturiere_mit_claude(gesamt, modus=modus)
+    ergebnis = strukturiere_text(gesamt)
     ergebnis["quellen"] = [n for n, _ in texte]
     ergebnis["pruefung"] = unsichere_angaben(
         {"profil": ergebnis["profil"], "lebenslauf": ergebnis["lebenslauf"]},
