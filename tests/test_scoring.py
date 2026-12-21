@@ -173,7 +173,28 @@ class TexteTest(ImOrdner):
         self.assertTrue(treffer["remote"])
         self.assertIn("Remote (+20)", treffer["gruende"])
 
-    def test_texte_aus_alter_datenbank_ohne_remote_spalte(self):
+    def test_neue_anzeige_mit_gleichem_titel_nutzt_keinen_alten_text(self):
+        def neu():
+            j = _job("Kundenberater")
+            j.url = "https://example.test/neue-referenz"
+            return [j]
+        self.suchlauf([_job("Kundenberater")], {"Kundenberater": "Zeitarbeit " * 9},
+                      remote=("Kundenberater",))
+        self.assertEqual(app.lade_jobs(), [])
+        # Details der neuen Anzeige noch nicht geladen: nichts Altes übernehmen
+        self.suchlauf(neu(), top_n=0)
+        self.assertTrue(app.lade_jobs()[0]["ohne_text"])
+        self.assertFalse(app.lade_jobs()[0]["remote"])
+        with mock.patch("builtins.print"):
+            app.neu_bewerten()
+        self.assertTrue(app.lade_jobs()[0]["ohne_text"])
+        self.assertEqual(self.suchlauf(neu(), {"Kundenberater": "saas"}),
+                         ["Kundenberater"])
+        # Der kürzere neue Text ersetzt den alten dauerhaft
+        self.assertEqual(self.suchlauf(neu()), [])
+        self.assertIn("Keyword 'saas' (+15)", app.lade_jobs()[0]["gruende"])
+
+    def test_alte_datenbank_ohne_url_laedt_text_neu(self):
         con = sqlite3.connect(js.DB_PFAD)
         con.execute("CREATE TABLE gesehen (key TEXT PRIMARY KEY, erster_lauf TEXT, "
                     "titel TEXT, firma TEXT, beschreibung TEXT)")
@@ -181,8 +202,9 @@ class TexteTest(ImOrdner):
                     (_job("Kundenberater").key,))
         con.commit()
         con.close()
-        self.assertEqual(self.suchlauf([_job("Kundenberater")]), [])
-        self.assertIn("Keyword 'saas' (+15)", app.lade_jobs()[0]["gruende"])
+        self.assertEqual(self.suchlauf([_job("Kundenberater")],
+                                       {"Kundenberater": "crm"}), ["Kundenberater"])
+        self.assertIn("Keyword 'crm' (+8)", app.lade_jobs()[0]["gruende"])
 
     def test_naechster_lauf_laedt_die_naechsten_stellen(self):
         def jobs():

@@ -613,7 +613,8 @@ def lade_behalten(pfad: str | Path = BEHALTEN_PFAD) -> set[str]:
 def ergaenze_gespeicherte_texte(jobs: list[Job]):
     """Übernimmt bereits früher geladene Beschreibungen samt Remote-Angabe
     aus den BA-Details. So rückt mit jedem Lauf die nächste Gruppe von
-    BA-Stellen beim Nachladen auf."""
+    BA-Stellen beim Nachladen auf. Nur bei gleicher URL: Titel und Firma
+    können auch zu einer neuen, anderen Anzeige gehören."""
     if not Path(DB_PFAD).exists():
         return
     con = sqlite3.connect(DB_PFAD)
@@ -621,17 +622,17 @@ def ergaenze_gespeicherte_texte(jobs: list[Job]):
         # Ältere Datenbanken haben noch nicht alle Spalten
         spalten = {r[1] for r in con.execute("PRAGMA table_info(gesehen)")}
         texte = {}
-        if "beschreibung" in spalten:
+        if {"beschreibung", "url"} <= spalten:
             remote = "remote" if "remote" in spalten else "0"
-            texte = {key: (text, bool(ist_remote)) for key, text, ist_remote
-                     in con.execute(
-                         f"SELECT key, beschreibung, {remote} FROM gesehen "
+            texte = {(key, url): (text, bool(ist_remote))
+                     for key, url, text, ist_remote in con.execute(
+                         f"SELECT key, url, beschreibung, {remote} FROM gesehen "
                          "WHERE COALESCE(beschreibung, '') <> ''")}
     finally:
         con.close()
     for j in jobs:
-        if not j.beschreibung and j.key in texte:
-            j.beschreibung, ist_remote = texte[j.key]
+        if not j.beschreibung and (j.key, j.url) in texte:
+            j.beschreibung, ist_remote = texte[j.key, j.url]
             j.remote = j.remote or ist_remote
 
 
@@ -640,7 +641,9 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
 
     Noch unbekannte Stellen bekommen job.neu = True und werden mit allen
     Daten gespeichert. Bekannte Stellen werden aktualisiert (Score immer,
-    Beschreibung nur, wenn die neue länger ist). Die gespeicherten
+    Beschreibung nur, wenn die neue länger ist). Steht hinter einer
+    BA-Stelle eine neue Anzeige, ersetzt sie die alten Angaben ganz.
+    Die gespeicherten
     Beschreibungen sind die Datenbasis für skill_radar.py.
     Rückgabe: Anzahl neuer Stellen.
     """
@@ -659,7 +662,7 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
         if spalte not in spalten:
             con.execute(f"ALTER TABLE gesehen ADD COLUMN {spalte} {typ}")
 
-    bekannt = {row[0] for row in con.execute("SELECT key FROM gesehen")}
+    bekannt = dict(con.execute("SELECT key, url FROM gesehen"))
 
     neue = 0
     jetzt = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -674,6 +677,12 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (j.key, jetzt, j.titel, j.firma, j.ort, j.url,
                  j.quelle, j.score, j.beschreibung, int(j.remote)))
+        elif j.quelle == "Arbeitsagentur" and bekannt[j.key] != j.url:
+            con.execute(
+                "UPDATE gesehen SET ort = ?, url = ?, quelle = ?, score = ?, "
+                "beschreibung = ?, remote = ? WHERE key = ?",
+                (j.ort, j.url, j.quelle, j.score, j.beschreibung,
+                 int(j.remote), j.key))
         else:
             con.execute(
                 "UPDATE gesehen SET score = ?, beschreibung = CASE "
