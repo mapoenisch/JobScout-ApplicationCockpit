@@ -866,8 +866,11 @@ def _bewertbare_jobs(js) -> list:
         j = js.Job(titel=d["titel"], firma=d["firma"], ort=d["ort"],
                    veroeffentlicht=d["datum"], url=d["link"], quelle=d["quelle"],
                    remote=d["remote"])
-        if j.key in eigene and not j.beschreibung:
-            j.beschreibung = beschreibungen.get(j.key, "") or eigene[j.key].beschreibung
+        if j.key in eigene:
+            # Eigene Stelle ist maßgeblich: korrigierte Metadaten, Quelle und
+            # Text aus eigene_stellen.json gewinnen gegen die alte CSV-Zeile.
+            j = eigene[j.key]
+            j.beschreibung = j.beschreibung or beschreibungen.get(j.key, "")
         else:
             j.beschreibung = beschreibungen.get(j.key, "")
         j.neu = d["neu"]

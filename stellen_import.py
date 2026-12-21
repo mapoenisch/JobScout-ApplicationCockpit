@@ -23,6 +23,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import cv_editor as cv
 import ki_provider
@@ -64,19 +65,30 @@ _GENDER_RE = re.compile(
     re.IGNORECASE,
 )
 _REMOTE_RE = re.compile(
-    r"\b(?:100\s*%?\s*(?:remote|homeoffice|home\s*office)|"
-    r"remote(?:\s+(?:möglich|first|only|arbeit))?|homeoffice|home\s*office|"
-    r"mobiles\s+arbeiten|ortsunabhängig)\b",
+    r"\b(?:100 ?%? ?(?:remote|homeoffice|home office)|"
+    r"remote(?: (?:möglich|first|only|arbeit))?|homeoffice|home office|"
+    r"mobiles arbeiten|ortsunabhängig)\b",
     re.IGNORECASE,
 )
 _PLZ_ORT_RE = re.compile(
     r"\b\d{5}\s+([A-ZÄÖÜ][a-zäöüß-]+(?:[\s-][A-ZÄÖÜa-zäöüß.-]+){0,2})\b"
 )
+_ORT_ZUSATZ_RE = re.compile(r"remote|hybrid|home ?office|vollzeit|teilzeit", re.IGNORECASE)
+_ORT_REMOTE_RE = re.compile(r"(?:remote|hybrid|home ?office)\b", re.IGNORECASE)
 
 
 # ============================================================
 # 1. DATEI-EXTRAKTION & GUARD
 # ============================================================
+
+def _ist_google_docs_url(url: str) -> bool:
+    """Prüft den Host exakt – ein 'docs.google.com' irgendwo im String reicht nicht."""
+    try:
+        host = urlsplit(url).hostname or ""
+    except ValueError:
+        return False
+    return host.lower() == "docs.google.com"
+
 
 def _ist_gdoc(roh: bytes, name: str) -> bool:
     if name.lower().endswith((".gdoc", ".gsheet", ".gslides")):
@@ -88,7 +100,7 @@ def _ist_gdoc(roh: bytes, name: str) -> bool:
             return False
         if isinstance(obj, dict):
             url = str(obj.get("url") or "")
-            if "docs.google.com" in url and ("doc_id" in obj or "resource_id" in obj):
+            if _ist_google_docs_url(url) and ("doc_id" in obj or "resource_id" in obj):
                 return True
     return False
 
@@ -290,10 +302,52 @@ def _bereinige_zeile(z: str) -> str:
     return re.sub(r"\s+", " ", z).strip()
 
 
+def _normalisiere_abstand(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "")
+
+
+def _entferne_klammer_zusaetze(ort: str) -> str:
+    """Entfernt Klammer-Zusätze wie '(Remote)' oder '(Hybrid, Vollzeit)'.
+
+    Linearer Durchlauf statt Regex: die alten Muster konnten bei vielen
+    Klammern oder Leerzeichen quadratisch langsam werden.
+    """
+    teile: list[str] = []
+    pos = 0
+    start = 0
+    tiefe = 0
+    for i, ch in enumerate(ort):
+        if ch == "(":
+            if tiefe == 0:
+                start = i
+            tiefe += 1
+        elif ch == ")" and tiefe:
+            tiefe -= 1
+            if tiefe == 0 and _ORT_ZUSATZ_RE.search(ort[start + 1:i]):
+                teile.append(ort[pos:start])
+                pos = i + 1
+    teile.append(ort[pos:])
+    return "".join(teile)
+
+
+def _kuerze_am_remote_zusatz(ort: str) -> str:
+    """Schneidet Zusätze wie ' | Remote' oder ' / Hybrid' ab."""
+    for i, ch in enumerate(ort):
+        if ch not in "|/,–-":
+            continue
+        j = i + 1
+        while j < len(ort) and ort[j] == " ":
+            j += 1
+        if _ORT_REMOTE_RE.match(ort, j):
+            return ort[:i]
+    return ort
+
+
 def _bereinige_ort(ort: str) -> str:
-    ort = re.sub(r"\s*\([^)]*(?:remote|hybrid|home\s*office|vollzeit|teilzeit)[^)]*\)", "", ort, flags=re.I)
-    ort = re.sub(r"\s*[|/,–-]\s*(?:remote|hybrid|home\s*office)\b.*$", "", ort, flags=re.I)
-    return re.sub(r"\s+", " ", ort).strip(" ,;-–|")[:100]
+    ort = _normalisiere_abstand(ort)
+    ort = _entferne_klammer_zusaetze(ort)
+    ort = _kuerze_am_remote_zusatz(ort)
+    return _normalisiere_abstand(ort).strip(" ,;-–|")[:100]
 
 
 def _ist_boilerplate(z: str) -> bool:
@@ -332,31 +386,31 @@ def erkenne_metadaten_regeln(text: str, dateiname: str = "") -> dict:
     # 1. Explizite Feld-Labels prüfen
     for z in zeilen[:40]:
         if not titel and (m := re.match(
-            r"^(?:Jobtitel|Stellentitel|Stellenbezeichnung|Position|Titel|Rolle|Job\s*Title)\s*[:\-–]\s*(.+)$",
+            r"^(?:Jobtitel|Stellentitel|Stellenbezeichnung|Position|Titel|Rolle|Job ?Title) ?[:\-–] ?(.+)$",
             z, re.IGNORECASE,
         )):
             titel = m.group(1).strip()
             continue
         if not firma and (m := re.match(
-            r"^(?:Firma|Unternehmen|Arbeitgeber|Company|Employer)\s*[:\-–]\s*(.+)$",
+            r"^(?:Firma|Unternehmen|Arbeitgeber|Company|Employer) ?[:\-–] ?(.+)$",
             z, re.IGNORECASE,
         )):
             firma = m.group(1).strip()
             continue
         if not ort and (m := re.match(
-            r"^(?:Arbeitsort|Standort|Einsatzort|Dienstort|Ort|Location)\s*[:\-–]\s*(.+)$",
+            r"^(?:Arbeitsort|Standort|Einsatzort|Dienstort|Ort|Location) ?[:\-–] ?(.+)$",
             z, re.IGNORECASE,
         )):
             ort = _bereinige_ort(m.group(1).strip())
             continue
         if not datum and (m := re.match(
-            r"^(?:Veröffentlicht(?:\s+am)?|Eintragsdatum|Datum|Stand|Published(?:\s+on)?)\s*[:\-–]\s*(.+)$",
+            r"^(?:Veröffentlicht(?: am)?|Eintragsdatum|Datum|Stand|Published(?: on)?) ?[:\-–] ?(.+)$",
             z, re.IGNORECASE,
         )):
             datum = _parse_datum(m.group(1))
             continue
         if not link and (m := re.match(
-            r"^(?:Link|URL|Bewerbungslink|Anzeige)\s*[:\-–]\s*(https?://\S+)$",
+            r"^(?:Link|URL|Bewerbungslink|Anzeige) ?[:\-–] ?(https?://\S+)$",
             z, re.IGNORECASE,
         )):
             link = m.group(1).strip()
@@ -404,7 +458,7 @@ def erkenne_metadaten_regeln(text: str, dateiname: str = "") -> dict:
                 continue
             if _RECHTSFORM_RE.search(z):
                 kandidat = re.sub(r"^(?:©\s*\d{4}\s*|Impressum\s*:\s*|Über\s+|Bei\s+(?:der\s+)?)", "", z, flags=re.I)
-                kandidat = re.split(r"\s*[|•·]\s*", kandidat)[0].strip(" ,;-–")
+                kandidat = re.split(r"[|•·]", kandidat)[0].strip(" ,;-–")
                 if 2 <= len(kandidat) <= 80:
                     firma = kandidat
                     break
@@ -420,7 +474,7 @@ def erkenne_metadaten_regeln(text: str, dateiname: str = "") -> dict:
             kandidat = m.group(1).strip()
             if kandidat.lower() not in {"deutschland", "vollzeit", "teilzeit", "unserem", "ihrer", "deiner"}:
                 ort = kandidat
-    remote = bool(_REMOTE_RE.search(text or ""))
+    remote = bool(_REMOTE_RE.search(_normalisiere_abstand(text)))
     if not ort and remote:
         ort = "Remote"
 

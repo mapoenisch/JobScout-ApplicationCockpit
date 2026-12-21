@@ -332,6 +332,47 @@ class PersistenzUndIntegrationTest(IsoliertTestCase):
         self.assertIn(("Account Manager (m/w/d)", "Eigene"), quellen)
         self.assertIn(("Customer Success Manager", "Arbeitnow"), quellen)
 
+    def test_eigene_stelle_gewinnt_gegen_veraltete_csv_zeile(self):
+        titel = "Account Manager (m/w/d)"
+        firma = "Eigenbetrieb SaaS GmbH"
+        key = si._job_key(titel, firma)
+
+        # Alte Suchlauf-Zeile zur selben Stelle (veraltete Metadaten/Quelle)
+        js.schreibe_csv([js.Job(
+            titel=titel, firma=firma, ort="Berlin",
+            veroeffentlicht="2026-01-01", url="https://example.test/alt",
+            quelle="Arbeitnow", remote=False,
+        )], str(app.JOBS_PFAD))
+
+        # Längerer alter Text in der Gesehen-Datenbank
+        con = sqlite3.connect(str(self.ordner / "jobs_gesehen.db"))
+        try:
+            con.execute("CREATE TABLE gesehen (key TEXT, beschreibung TEXT)")
+            con.execute("INSERT INTO gesehen VALUES (?, ?)",
+                        (key, "Einsatz in Zeitarbeit. " * 20))
+            con.commit()
+        finally:
+            con.close()
+
+        # Eigene Fassung mit korrigierten Angaben und kürzerem Text
+        si.EIGENE_PFAD.write_text(json.dumps([{
+            "key": key, "titel": titel, "firma": firma,
+            "ort": "Hamburg", "datum": "2026-12-20",
+            "link": "https://example.test/neu", "quelle": "Eigene",
+            "remote": True, "beschreibung": "B2B SaaS Vertrieb mit CRM.",
+        }], ensure_ascii=False), encoding="utf-8")
+
+        paare = app._bewertbare_jobs(js)
+        treffer = [j for j, _ in paare if j.key == key]
+        self.assertEqual(len(treffer), 1)
+        j = treffer[0]
+        self.assertEqual((j.titel, j.ort, j.url),
+                         (titel, "Hamburg", "https://example.test/neu"))
+        self.assertEqual(j.veroeffentlicht, "2026-12-20")
+        self.assertTrue(j.remote)
+        self.assertEqual(j.quelle, "Eigene")
+        self.assertEqual(j.beschreibung, "B2B SaaS Vertrieb mit CRM.")
+
     def test_eigene_stelle_kann_in_analyse_und_bewerbungsablauf(self):
         vorb = si.vorbereiten({"text": MUSTERTEXT})
         si.speichere_stellen({"eintraege": vorb["eintraege"]})
