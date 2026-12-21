@@ -820,9 +820,10 @@ def score_job(job: Job) -> Job:
             gruende.append(f"Malus '{kw}' ({p})")
 
     # Titel-Malus (nur wenn der Begriff im Stellentitel steht)
-    malus_text = _LEAD_FACHBEGRIFF.sub(" ", titel_text)
     for kw, p in SCORE_REGELN["titel_malus_keywords"].items():
-        if enthaelt_wort(kw, malus_text):
+        text = (_LEAD_FACHBEGRIFF.sub(" ", titel_text) if kw == "lead"
+                else titel_text)
+        if enthaelt_wort(kw, text):
             punkte += p
             gruende.append(f"Titel-Malus '{kw}' ({p})")
 

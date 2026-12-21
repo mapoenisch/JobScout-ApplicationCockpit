@@ -85,6 +85,15 @@ class LeadTest(MitStandardregeln):
             with self.subTest(titel):
                 self.assertFalse(self.abzug(titel))
 
+    def test_andere_titel_abzuege_bleiben_wirksam(self):
+        js.SCORE_REGELN["titel_malus_keywords"] = {
+            "lead": -15, "lead management": -25, "manager": -10}
+        self.assertIn("Titel-Malus 'lead management' (-25)",
+                      self.score("Customer Success Lead Management").score_gruende)
+        gruende = self.score("Lead Manager").score_gruende
+        self.assertIn("Titel-Malus 'manager' (-10)", gruende)
+        self.assertNotIn("Titel-Malus 'lead' (-15)", gruende)
+
     def test_fuehrungsrolle_mit_abzug(self):
         for titel in ("Team Lead Sales", "Lead Developer", "Lead (m/w/d) Vertrieb",
                       "Team Lead Lead Generation"):
