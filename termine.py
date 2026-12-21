@@ -61,6 +61,8 @@ def pruefe(daten: dict, row: dict, alt: dict | None = None) -> dict:
     if all(term[k] == alt.get(k) for k in ("art", "datum", "uhrzeit", "dauer", "Firma", "Position")):
         term["erledigt"] = alt.get("erledigt", [])
         term["zustand"] = alt.get("zustand", "geplant")
+        if alt.get("erneute_einladung"):
+            term["erneute_einladung"] = True
     return term
 
 
@@ -80,8 +82,9 @@ def faellige_wechsel(termine: list[dict], bewerbungen: list[dict], jetzt: dateti
         for t in gespr:
             fertig = t.get("erledigt", [])
             phase = ziel = None
-            if (status in ("beworben", "follow-up") or
-                    (status in ("vorbereitet", "entscheidung offen") and start(t) >= jetzt)) and "einladung" not in fertig:
+            if (status in ("beworben", "follow-up", "entscheidung offen") or
+                    (status == "vorbereitet" and start(t) >= jetzt) or
+                    (status == "interview" and t.get("erneute_einladung"))) and "einladung" not in fertig:
                 phase, ziel = "einladung", "eingeladen"
             elif status == "eingeladen" and start(t).date() <= jetzt.date() and "beginn" not in fertig:
                 phase, ziel = "beginn", "interview"
