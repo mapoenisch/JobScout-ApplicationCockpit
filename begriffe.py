@@ -132,7 +132,7 @@ def _finde(vt: list[str], woerter, start: int) -> int | None:
             continue
         for anzahl in range(2, MAX_VERBUND + 1):
             if i + anzahl > len(woerter):
-                break
+                return None
             zusammen = "".join(w[0] for w in woerter[i:i + anzahl])
             if _passt(wort, zusammen):
                 i += anzahl
@@ -300,9 +300,11 @@ def fundstellen(begriff: str, text: str) -> list[tuple[int, int, str]]:
         vt = [w for w, _, _ in _index(variante)[0]]
         if not vt:
             continue
-        starts = positionen.get(vt[0]) or anfaenge.get(vt[0])
-        if not starts:
-            starts = _verbund_starts(vt[0], verbund, verbund_sortiert)
+        starts = sorted({
+            *positionen.get(vt[0], ()),
+            *anfaenge.get(vt[0], ()),
+            *_verbund_starts(vt[0], verbund, verbund_sortiert),
+        })
         for start in starts:
             ende = _finde(vt, woerter, start)
             if ende:
