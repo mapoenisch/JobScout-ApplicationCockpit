@@ -119,6 +119,54 @@ class KalenderIntegrationTest(unittest.TestCase):
         self.assertEqual(app.lade_tracker()[0]["Status"], "entscheidung offen")
         self.assertFalse(app.kalender_api()["vorschlaege"])
 
+    def test_zwei_verstrichene_interviews_werden_nacheinander_nachgeholt(self):
+        r = row("interview")
+        app.speichere_tracker([r])
+        erstes = termin(r, (date.today() - timedelta(days=2)).isoformat())
+        zweites = termin(r, (date.today() - timedelta(days=1)).isoformat())
+        termine.speichere(app._kalender_pfad(), {"termine": [erstes, zweites],
+                           "regeln": termine.REGELN, "meldungen": []})
+
+        for t in (erstes, zweites):
+            v = app.kalender_api()["vorschlaege"][0]
+            self.assertEqual((v["termin_id"], v["phase"]), (t["id"], "ende"))
+            app.kalender_aktion({"aktion": "bestaetigen", "id": t["id"], "phase": "ende"})
+            app.kalender_pruefen()
+            app.kalender_pruefen()
+        self.assertEqual(app.lade_tracker()[0]["Status"], "entscheidung offen")
+        self.assertEqual([t["zustand"] for t in app.kalender_api()["termine"]],
+                         ["stattgefunden", "stattgefunden"])
+        self.assertFalse(app.kalender_api()["vorschlaege"])
+
+    def test_verschieben_beachtet_einladungsregel(self):
+        for regel in ("aus", "bestätigen", "automatisch"):
+            with self.subTest(regel=regel):
+                r = row("interview")
+                app.speichere_tracker([r])
+                t = termin(r, (date.today() - timedelta(days=1)).isoformat())
+                regeln = {**termine.REGELN, "einladung": regel}
+                termine.speichere(app._kalender_pfad(), {"termine": [t],
+                                   "regeln": regeln, "meldungen": []})
+                morgen = (date.today() + timedelta(days=1)).isoformat()
+                app.kalender_aktion({**t, "aktion": "speichern", "datum": morgen})
+                k = app.kalender_api()
+                if regel == "automatisch":
+                    self.assertEqual(app.lade_tracker()[0]["Status"], "eingeladen")
+                    self.assertEqual(len(k["meldungen"]), 1)
+                    self.assertEqual(k["meldungen"][0]["phase"], "einladung")
+                else:
+                    self.assertEqual(app.lade_tracker()[0]["Status"], "interview")
+                    self.assertFalse(k["meldungen"])
+                    if regel == "bestätigen":
+                        v = k["vorschlaege"][0]
+                        self.assertEqual((v["termin_id"], v["phase"]), (t["id"], "einladung"))
+                        # Eine reine Notizänderung erhält den ausstehenden Vorschlag.
+                        app.kalender_aktion({**k["termine"][0], "aktion": "speichern", "notiz": "Neu"})
+                        app.kalender_aktion({"aktion": "bestaetigen", "id": t["id"], "phase": "einladung"})
+                        self.assertEqual(app.lade_tracker()[0]["Status"], "eingeladen")
+                    else:
+                        self.assertFalse(k["vorschlaege"])
+
     def test_verschieben_und_absagen(self):
         r = row("interview")
         app.speichere_tracker([r])

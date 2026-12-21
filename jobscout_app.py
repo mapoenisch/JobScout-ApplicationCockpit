@@ -668,9 +668,8 @@ def kalender_aktion(d):
             daten["termine"].append(t)
             if (alt and t["art"] in termine.GESPRÄCHE and termine.start(t) > datetime.now()
                     and termine.start(t) != termine.start(alt) and row["Status"] == "interview"):
-                v = {"termin_id": t["id"], "Firma": t["Firma"], "Position": t["Position"],
-                     "phase": "einladung", "alt": "interview", "neu": "eingeladen"}
-                _kalender_wechsel(daten, rows, v, automatisch=False)
+                # Der normale Kalenderablauf berücksichtigt die Einladungsregel.
+                t["erneute_einladung"] = True
         elif aktion in ("absagen", "loeschen"):
             if alt is None:
                 raise ValueError("Termin nicht gefunden")
