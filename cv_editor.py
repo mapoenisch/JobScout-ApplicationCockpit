@@ -47,6 +47,7 @@ NACHWEIS_DIR = UNTERLAGEN_DIR / "nachweise"
 UPLOAD_ORDNER = {"zertifikate": ZERT_DIR, "nachweise": NACHWEIS_DIR}
 UPLOAD_TYPEN = {b"%PDF": ".pdf", b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg"}
 MAX_PDF_BYTES = 15 * 1024 * 1024
+MAX_DOCX_XML_BYTES = 20 * 1024 * 1024  # entpackt, alle gelesenen Teile zusammen
 WORD_ENDUNGEN = (".docx", ".doc")
 
 # ============================================================
@@ -387,6 +388,24 @@ def _docx_absatz_html(p_elem) -> str:
     return "".join(teile).strip()
 
 
+class _OhneDoctype(ET.TreeBuilder):
+    """Bricht bei DOCTYPE ab, bevor Entities das XML aufblähen können."""
+
+    def doctype(self, name, pubid, system):
+        raise ValueError("Word-Datei enthält unzulässiges XML (DOCTYPE)")
+
+
+def docx_groesse_pruefen(zf: zipfile.ZipFile, namen: list[str]) -> None:
+    """Lehnt Word-Dateien ab, deren Text entpackt zu groß wäre."""
+    if sum(zf.getinfo(n).file_size for n in namen) > MAX_DOCX_XML_BYTES:
+        raise ValueError("Word-Datei ist entpackt zu groß")
+
+
+def docx_xml(xml_bytes: bytes) -> ET.Element:
+    """Parst XML aus einer Word-Datei; DOCTYPE und Entities sind verboten."""
+    return ET.fromstring(xml_bytes, parser=ET.XMLParser(target=_OhneDoctype()))
+
+
 def _docx_zu_html(quelle: Path) -> str:
     """Minimaler stdlib-Konverter von .docx (word/document.xml) nach HTML.
 
@@ -394,11 +413,16 @@ def _docx_zu_html(quelle: Path) -> str:
     """
     try:
         with zipfile.ZipFile(quelle) as z:
+            docx_groesse_pruefen(z, ["word/document.xml"])
             xml_bytes = z.read("word/document.xml")
     except (zipfile.BadZipFile, KeyError, OSError) as exc:
         raise RuntimeError(f"{quelle.name} ist keine gültige .docx-Datei") from exc
+    except ValueError as exc:
+        raise RuntimeError(f"{quelle.name}: {exc}") from exc
     try:
-        root = ET.fromstring(xml_bytes)
+        root = docx_xml(xml_bytes)
+    except ValueError as exc:
+        raise RuntimeError(f"{quelle.name}: {exc}") from exc
     except ET.ParseError as exc:
         raise RuntimeError(f"{quelle.name} konnte nicht gelesen werden") from exc
     body = root.find(f"{_W_NS}body")
