@@ -15,3 +15,5 @@
 - 10 Kalender-Tests decken Einladungen, Beginn, Ende, Ausfall am Termintag, mehrere Gespräche, Verschieben, Absagen, Wiedervorlagen, Rückgängig, Umbenennen, Löschen und Zeitumstellung ab.
 - Die Monats- und Agendaansicht wurden auf einem lokalen Testserver mit synthetischen Bewerbungen bei 1200 px und 390 px geprüft. Ein Termin wurde über die Oberfläche angelegt.
 - Die vollständige Testsuite war mit der offenen Korrektur aus PR #33 in einer temporären Kopie grün (376 Tests). Auf dem derzeitigen `master` besteht der bekannte T2-Fehler `test_ausschluss_mit_bindestrich`.
+
+- Die CI-Fehler in PR #36 betrafen den T2-Ausschluss-Test. Die Testquelle wurde entsprechend PR #33 von `Eigene` auf `Stepstone` geändert. Danach bestanden alle 374 Tests in der isolierten Arbeitskopie.
