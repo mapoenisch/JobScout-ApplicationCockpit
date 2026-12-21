@@ -600,6 +600,35 @@ def lade_ba_beschreibung(job: Job) -> bool:
 DB_PFAD = "jobs_gesehen.db"
 AUSSORTIERT_PFAD = "jobs_aussortiert.csv"
 BEHALTEN_PFAD = "jobs_behalten.json"
+EIGENE_PFAD = "eigene_stellen.json"
+
+
+def lade_eigene(pfad: str | Path = EIGENE_PFAD) -> list[Job]:
+    """Lädt manuell aufgenommene eigene Stellen (bleiben bei Suchläufen erhalten)."""
+    try:
+        daten = json.loads(Path(pfad).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(daten, list):
+        return []
+    jobs = []
+    for item in daten:
+        if not isinstance(item, dict):
+            continue
+        titel = str(item.get("titel") or "").strip()
+        if not titel:
+            continue
+        jobs.append(Job(
+            titel=titel,
+            firma=str(item.get("firma") or "").strip(),
+            ort=str(item.get("ort") or "").strip(),
+            veroeffentlicht=str(item.get("datum") or item.get("veroeffentlicht") or "").strip(),
+            url=str(item.get("link") or item.get("url") or "").strip(),
+            quelle="Eigene",
+            remote=bool(item.get("remote")),
+            beschreibung=str(item.get("beschreibung") or item.get("text") or ""),
+        ))
+    return jobs
 
 
 def lade_behalten(pfad: str | Path = BEHALTEN_PFAD) -> set[str]:
@@ -784,11 +813,14 @@ def score_job(job: Job) -> Job:
     punkte = 0
     gruende = []
 
-    # Ausschlüsse zuerst
+    # Ausschlüsse zuerst (eigene Stellen erhalten nur eine Warnung)
     for bad in SCORE_REGELN["blacklist"]:
         if trifft_ausschluss(bad, voll_text):
             if job.behalten:
                 gruende.append(f"Ausschluss aufgehoben: '{bad}'")
+                continue
+            if job.quelle == "Eigene":
+                gruende.append(f"Warnung: Ausschluss '{bad}' (eigene Stelle)")
                 continue
             job.score = -1
             job.score_gruende = [f"Ausschluss: '{bad}'"]
@@ -798,6 +830,9 @@ def score_job(job: Job) -> Job:
         if bad and bad.lower() in firma_text:
             if job.behalten:
                 gruende.append(f"Firmensperre aufgehoben: '{bad}'")
+                continue
+            if job.quelle == "Eigene":
+                gruende.append(f"Warnung: Firma gesperrt '{bad}' (eigene Stelle)")
                 continue
             job.score = -1
             job.score_gruende = [f"Firma gesperrt: '{bad}'"]
@@ -951,7 +986,7 @@ def schreibe_html(jobs: list[Job], pfad: str = "jobs_report.html"):
 
 def main():
     print("Job Scout startet...\n")
-    alle: dict[str, Job] = {}
+    alle: dict[str, Job] = {ej.key: ej for ej in lade_eigene()}
     q = PROFIL["quellen"]
 
     for begriff in PROFIL["suchbegriffe"]:

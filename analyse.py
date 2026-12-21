@@ -388,21 +388,35 @@ def fall_anlegen(daten: dict) -> dict:
         fall["id"] = fid
     elif art == "job":
         titel = (daten.get("titel") or "").strip()
+        firma = (daten.get("firma") or "").strip()
         link = (daten.get("link") or "").strip()
         if not titel:
             raise ValueError("Titel fehlt")
-        with _lock:   # dieselbe automatisch gefundene Stelle nicht doppelt
+        with _lock:   # dieselbe automatisch gefundene oder eigene Stelle nicht doppelt
             for f in _lade_faelle():
                 if link and f.get("link") == link:
                     return {"ok": True, "id": f["id"], "vorhanden": True}
-        text, befund = _text_und_befund_von_url(link)
-        kopf = (f"{titel}\n{daten.get('firma', '')}, {daten.get('ort', '')}\n"
-                f"Link: {link}\n\n")
-        fall = _neuer_fall(titel, (daten.get("firma") or "").strip(), "suche",
-                           (kopf + text) if len(text) > 400 else "",
-                           link=link, ort=(daten.get("ort") or "").strip(),
-                           score=daten.get("score"),
-                           text_fehlt=len(text) <= 400)
+                if not link and f.get("titel") == titel and f.get("firma") == firma and not f.get("link"):
+                    return {"ok": True, "id": f["id"], "vorhanden": True}
+        import stellen_import
+        eigene = stellen_import.hole_eigene_stelle(titel, firma)
+        kopf = (f"{titel}\n{firma}, {daten.get('ort', '')}\n"
+                + (f"Link: {link}\n\n" if link else "\n"))
+        if eigene and (eigene.get("beschreibung") or "").strip():
+            text = (eigene.get("beschreibung") or "").strip()
+            befund = eigene.get("posting_guard")
+            fall = _neuer_fall(titel, firma, "eigene",
+                               kopf + text,
+                               link=link, ort=(daten.get("ort") or "").strip(),
+                               score=daten.get("score"),
+                               text_fehlt=False)
+        else:
+            text, befund = _text_und_befund_von_url(link)
+            fall = _neuer_fall(titel, firma, "suche",
+                               (kopf + text) if len(text) > 400 else "",
+                               link=link, ort=(daten.get("ort") or "").strip(),
+                               score=daten.get("score"),
+                               text_fehlt=len(text) <= 400)
         if befund:
             fall["posting_guard"] = befund
         if fall["text_fehlt"]:

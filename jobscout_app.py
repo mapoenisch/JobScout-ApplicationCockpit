@@ -47,6 +47,7 @@ import lokale_ki
 import pipeline_log
 import plattform
 import skill_gap
+import stellen_import
 import unterlagen
 
 # ============================================================
@@ -62,6 +63,7 @@ TRACKER_PFAD = BASIS / "bewerbungen_tracker.csv"
 JOBS_PFAD = BASIS / "jobs_ranked.csv"
 AUSSORTIERT_PFAD = BASIS / "jobs_aussortiert.csv"
 BEHALTEN_PFAD = BASIS / "jobs_behalten.json"
+EIGENE_PFAD = BASIS / "eigene_stellen.json"
 BEWERBUNGEN_DIR = BASIS / "bewerbungen"
 LAUF_LOG = BASIS / "lauf.log"
 
@@ -214,7 +216,7 @@ def lade_jobs(pfad: Path | None = None) -> list[dict]:
             "link": (r.get("Link") or "").strip(),
             "quelle": (r.get("Quelle") or "").strip(),
             "ohne_text": (r.get("Text") or "").strip().lower() == "nein",
-            "im_tracker": _norm_firma(r.get("Firma") or "") in tracker_firmen,
+            "im_tracker": bool(fn := _norm_firma(r.get("Firma") or "")) and fn in tracker_firmen,
         })
     return jobs
 
@@ -846,7 +848,7 @@ def setze_einstellungen_zurueck() -> dict:
 
 
 def _bewertbare_jobs(js) -> list:
-    """Gelistete und aussortierte Stellen + Beschreibung aus jobs_gesehen.db."""
+    """Gelistete, aussortierte und eigene Stellen + Beschreibung aus jobs_gesehen.db."""
     beschreibungen = {}
     db = BASIS / "jobs_gesehen.db"
     if db.exists():
@@ -857,15 +859,28 @@ def _bewertbare_jobs(js) -> list:
         finally:
             con.close()
     behalten = js.lade_behalten(BEHALTEN_PFAD)
+    eigene = {j.key: j for j in js.lade_eigene(EIGENE_PFAD)}
     jobs = []
+    gesehen_keys = set()
     for d in lade_jobs() + lade_aussortiert():
         j = js.Job(titel=d["titel"], firma=d["firma"], ort=d["ort"],
                    veroeffentlicht=d["datum"], url=d["link"], quelle=d["quelle"],
                    remote=d["remote"])
-        j.beschreibung = beschreibungen.get(j.key, "")
+        if j.key in eigene:
+            # Eigene Stelle ist maßgeblich: korrigierte Metadaten, Quelle und
+            # Text aus eigene_stellen.json gewinnen gegen die alte CSV-Zeile.
+            j = eigene[j.key]
+            j.beschreibung = j.beschreibung or beschreibungen.get(j.key, "")
+        else:
+            j.beschreibung = beschreibungen.get(j.key, "")
         j.neu = d["neu"]
         j.behalten = j.key in behalten
+        gesehen_keys.add(j.key)
         jobs.append((j, d))
+    for k, ej in eigene.items():
+        if k not in gesehen_keys:
+            ej.behalten = k in behalten
+            jobs.append((ej, {}))
     return jobs
 
 
@@ -1164,6 +1179,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(vorschau(daten))
             if pfad == "/api/jobs/behalten":
                 return self._json(stelle_behalten(daten))
+            if pfad == "/api/stellen/import/vorbereiten":
+                return self._json(stellen_import.vorbereiten(daten))
+            if pfad == "/api/stellen/import/pruefen":
+                return self._json(stellen_import.pruefe_eintraege(daten))
+            if pfad == "/api/stellen/import/verfeinern":
+                return self._json(stellen_import.verfeinern_mit_ki(daten))
+            if pfad == "/api/stellen/import/speichern":
+                return self._json(stellen_import.speichere_stellen(daten))
             if pfad == "/api/einstellungen/neu_bewerten":
                 return self._json(neu_bewerten())
             if pfad == "/api/einstellungen/zuruecksetzen":
