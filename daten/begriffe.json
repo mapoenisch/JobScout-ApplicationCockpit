@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "stand": "2026-12-21",
+  "quelle": "Eigene Liste. ESCO wurde am 21.12.2026 geprüft: Die API liefert deutsche Bezeichnungen, aber im Format 'Online-Kundenberater/Online-Kundenberaterin' (Berufstitel statt echter Synonyme), und die vollständige Klassifikation ist viele hundert MB groß. Deshalb startet T2 mit dieser kleineren Liste; das Format hält einen späteren ESCO-Import offen.",
+  "hinweis": "Je Gruppe gehören 'begriff' und 'synonyme' zusammen. Synonyme so eng wie möglich wählen: Eine Tätigkeit ('Kundenbetreuung') ist kein Beruf ('Kundenbetreuer'). Eigene Synonyme in begriffe_eigen.json ergänzen oder abwählen.",
+  "gruppen": [
+    {
+      "id": "kundenberater",
+      "bereich": "Vertrieb & Kundenkontakt",
+      "begriff": "Kundenberater",
+      "synonyme": ["Kundenbetreuer", "Customer Advisor", "Client Advisor", "Kundenmanager"]
+    },
+    {
+      "id": "kundenservice",
+      "bereich": "Vertrieb & Kundenkontakt",
+      "begriff": "Kundenservice",
+      "synonyme": ["Customer Service", "Kundensupport", "Customer Support", "Servicemitarbeiter", "Callcenter-Agent"]
+    },
+    {
+      "id": "vertriebsmitarbeiter",
+      "bereich": "Vertrieb & Kundenkontakt",
+      "begriff": "Vertriebsmitarbeiter",
+      "synonyme": ["Sales Representative", "Vertriebsreferent", "Sales Consultant"]
+    },
+    {
+      "id": "aussendienst",
+      "bereich": "Vertrieb & Kundenkontakt",
+      "begriff": "Außendienstmitarbeiter",
+      "synonyme": ["Field Sales", "Außendienstler", "Außendienst"]
+    },
+    {
+      "id": "vertriebsleitung",
+      "bereich": "Vertrieb & Kundenkontakt",
+      "begriff": "Vertriebsleiter",
+      "synonyme": ["Head of Sales", "Sales Director", "Vertriebsmanager"]
+    },
+    {
+      "id": "sales-development",
+      "bereich": "Vertrieb & Kundenkontakt",
+      "begriff": "Sales Development Representative",
+      "synonyme": ["SDR"]
+    },
+    {
+      "id": "business-development",
+      "bereich": "Vertrieb & Kundenkontakt",
+      "begriff": "Business Development Representative",
+      "synonyme": ["BDR"]
+    },
+    {
+      "id": "crm",
+      "bereich": "Fachbegriffe",
+      "begriff": "CRM",
+      "synonyme": ["Customer Relationship Management"]
+    },
+    {
+      "id": "saas",
+      "bereich": "Fachbegriffe",
+      "begriff": "SaaS",
+      "synonyme": ["Software as a Service"]
+    },
+    {
+      "id": "b2b",
+      "bereich": "Fachbegriffe",
+      "begriff": "B2B",
+      "synonyme": ["Business to Business"]
+    },
+    {
+      "id": "e-commerce",
+      "bereich": "Fachbegriffe",
+      "begriff": "E-Commerce",
+      "synonyme": ["Onlinehandel"]
+    },
+    {
+      "id": "softwareentwickler",
+      "bereich": "IT",
+      "begriff": "Softwareentwickler",
+      "synonyme": ["Software Developer", "Software Engineer", "Programmierer", "Anwendungsentwickler", "Full Stack Developer"]
+    },
+    {
+      "id": "datenanalyse",
+      "bereich": "IT",
+      "begriff": "Datenanalyst",
+      "synonyme": ["Data Analyst", "BI-Analyst", "Business Intelligence Analyst"]
+    },
+    {
+      "id": "it-support",
+      "bereich": "IT",
+      "begriff": "IT-Support",
+      "synonyme": ["Systemadministrator", "IT-Administrator", "Helpdesk"]
+    },
+    {
+      "id": "projektmanager",
+      "bereich": "IT & Organisation",
+      "begriff": "Projektmanager",
+      "synonyme": ["Project Manager", "Projektleitung", "Projektleiter"]
+    },
+    {
+      "id": "pflegefachkraft",
+      "bereich": "Pflege & Gesundheit",
+      "begriff": "Pflegefachkraft",
+      "synonyme": ["Pflegekraft", "Krankenpfleger", "Altenpfleger", "Gesundheits- und Krankenpfleger", "Pflegefachmann", "Pflegefachfrau"]
+    },
+    {
+      "id": "arzt",
+      "bereich": "Pflege & Gesundheit",
+      "begriff": "Arzt",
+      "synonyme": ["Ärztin", "Mediziner", "Assistenzarzt"]
+    },
+    {
+      "id": "erzieher",
+      "bereich": "Pflege & Gesundheit",
+      "begriff": "Erzieher",
+      "synonyme": ["Pädagogische Fachkraft", "Kindheitspädagoge"]
+    },
+    {
+      "id": "sozialarbeiter",
+      "bereich": "Pflege & Gesundheit",
+      "begriff": "Sozialarbeiter",
+      "synonyme": ["Sozialpädagoge"]
+    },
+    {
+      "id": "buchhalter",
+      "bereich": "Finanzen & Verwaltung",
+      "begriff": "Buchhalter",
+      "synonyme": ["Finanzbuchhalter", "Bilanzbuchhalter", "Rechnungswesen", "Accounting"]
+    },
+    {
+      "id": "personalreferent",
+      "bereich": "Finanzen & Verwaltung",
+      "begriff": "Personalreferent",
+      "synonyme": ["HR Manager", "Human Resources", "Personaler", "Personalmanager"]
+    },
+    {
+      "id": "sekretariat",
+      "bereich": "Finanzen & Verwaltung",
+      "begriff": "Sekretär",
+      "synonyme": ["Büroassistenz", "Office Manager", "Verwaltungsfachangestellter"]
+    },
+    {
+      "id": "empfang",
+      "bereich": "Finanzen & Verwaltung",
+      "begriff": "Empfangsmitarbeiter",
+      "synonyme": ["Rezeptionist", "Empfangskraft", "Front Office"]
+    },
+    {
+      "id": "elektriker",
+      "bereich": "Handwerk & Produktion",
+      "begriff": "Elektriker",
+      "synonyme": ["Elektroniker", "Elektroinstallateur"]
+    },
+    {
+      "id": "mechatroniker",
+      "bereich": "Handwerk & Produktion",
+      "begriff": "Mechatroniker",
+      "synonyme": ["Industriemechaniker", "Anlagenmechaniker", "Mechaniker"]
+    },
+    {
+      "id": "tischler",
+      "bereich": "Handwerk & Produktion",
+      "begriff": "Tischler",
+      "synonyme": ["Schreiner"]
+    },
+    {
+      "id": "lagerist",
+      "bereich": "Handwerk & Produktion",
+      "begriff": "Lagerist",
+      "synonyme": ["Lagerarbeiter", "Kommissionierer", "Lagerlogistik", "Lagerfachkraft"]
+    },
+    {
+      "id": "kraftfahrer",
+      "bereich": "Handwerk & Produktion",
+      "begriff": "Kraftfahrer",
+      "synonyme": ["Berufskraftfahrer", "LKW-Fahrer", "Lastkraftwagenfahrer"]
+    },
+    {
+      "id": "produktionsmitarbeiter",
+      "bereich": "Handwerk & Produktion",
+      "begriff": "Produktionsmitarbeiter",
+      "synonyme": ["Produktionshelfer", "Maschinenbediener", "Fertigungsmitarbeiter", "Anlagenführer"]
+    },
+    {
+      "id": "reinigungskraft",
+      "bereich": "Handwerk & Produktion",
+      "begriff": "Reinigungskraft",
+      "synonyme": ["Gebäudereiniger", "Raumpfleger", "Putzkraft", "Reiniger"]
+    },
+    {
+      "id": "koch",
+      "bereich": "Gastronomie & Handel",
+      "begriff": "Koch",
+      "synonyme": ["Köchin", "Küchenchef", "Commis de Cuisine"]
+    },
+    {
+      "id": "servicekraft",
+      "bereich": "Gastronomie & Handel",
+      "begriff": "Servicekraft",
+      "synonyme": ["Kellner", "Restaurantfachkraft", "Gastronomiefachkraft"]
+    },
+    {
+      "id": "verkaeufer",
+      "bereich": "Gastronomie & Handel",
+      "begriff": "Verkäufer",
+      "synonyme": ["Einzelhandelskaufmann", "Kassierer", "Handelsangestellter", "Verkaufskraft"]
+    },
+    {
+      "id": "marketingmanager",
+      "bereich": "Marketing & Kreativ",
+      "begriff": "Marketingmanager",
+      "synonyme": ["Marketing Manager", "Marketingmitarbeiter", "Online-Marketing-Manager"]
+    },
+    {
+      "id": "online-marketing",
+      "bereich": "Marketing & Kreativ",
+      "begriff": "Online Marketing",
+      "synonyme": ["Performance Marketing", "SEA Manager", "SEO Manager", "Social Media Manager"]
+    },
+    {
+      "id": "grafikdesigner",
+      "bereich": "Marketing & Kreativ",
+      "begriff": "Grafikdesigner",
+      "synonyme": ["Graphic Designer", "Mediengestalter", "Kommunikationsdesigner"]
+    },
+    {
+      "id": "content-creator",
+      "bereich": "Marketing & Kreativ",
+      "begriff": "Content Creator",
+      "synonyme": ["Texter", "Copywriter", "Redakteur", "Content Manager"]
+    },
+    {
+      "id": "lehrer",
+      "bereich": "Bildung",
+      "begriff": "Lehrer",
+      "synonyme": ["Lehrkraft"]
+    }
+  ]
+}
