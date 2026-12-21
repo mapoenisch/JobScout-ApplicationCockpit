@@ -226,7 +226,7 @@ def cv_hinzufuegen(daten: dict) -> dict:
         pfad, dateiname = _pdf_aus_b64(daten, CV_PDF_DIR, cid)
         try:
             text = cv.pdf_text(pfad)
-            lb = cv.strukturiere_mit_claude(text)["lebenslauf"]
+            lb = cv.strukturiere_text(text)["lebenslauf"]
         except Exception:
             pfad.unlink(missing_ok=True)
             raise

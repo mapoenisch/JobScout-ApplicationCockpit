@@ -336,9 +336,42 @@ def _schreibe_handoff(prompt: str) -> Path:
     return pfad
 
 
+def _codex_schema(schema: dict) -> dict:
+    """Kopie des Schemas mit additionalProperties: false an jedem Objekt.
+
+    Codex' --output-schema nutzt strikte Structured Outputs: Dort muss jedes
+    Objekt additionalProperties: false setzen – auch verschachtelte Objekte
+    und Objekte innerhalb von Listen.
+    """
+    def strikt(wert):
+        if isinstance(wert, list):
+            return [strikt(x) for x in wert]
+        if not isinstance(wert, dict):
+            return wert
+        out = {k: strikt(v) for k, v in wert.items()}
+        if out.get("type") == "object" or "properties" in out:
+            out["additionalProperties"] = False
+        return out
+
+    return strikt(schema)
+
+
 # ============================================================
 # 3. HEADLESS-AUFRUFE (frage_json, datei_json, chat_json)
 # ============================================================
+
+def _schema_hinweis(schema: dict) -> str:
+    """JSON-Vorgabe für Provider ohne native Schema-Erzwingung."""
+    return (
+        "Antworte ausschließlich mit einem gültigen JSON-Objekt passend zu diesem Schema:\n"
+        + json.dumps(schema, ensure_ascii=False)
+    )
+
+
+# Provider, deren CLI kein Schema entgegennimmt – dort muss die Vorgabe in
+# den Prompt (Codex: --output-schema, Custom: {schema_file}, Lokal: chat_json).
+_SCHEMA_IM_PROMPT = ("claude", "gemini", "opencode")
+
 
 def frage_json(
     prompt: str,
@@ -374,6 +407,11 @@ def frage_json(
         import lokale_ki
         lokale_ki.pruefe_bereit()
         return lokale_ki.chat_json(prompt, schema or {})
+
+    # Claude, Gemini und OpenCode erzwingen kein Schema über die CLI –
+    # die JSON-Vorgabe muss in den Prompt.
+    if schema and aktiv in _SCHEMA_IM_PROMPT:
+        prompt = f"{prompt}\n\n{_schema_hinweis(schema)}"
 
     meta = _AGENT_META[aktiv]
     if tools and "WebFetch" in tools and not meta["supports_web"]:
@@ -416,7 +454,9 @@ def frage_json(
             ]
             if schema:
                 schema_file = tmp_dir / "schema.json"
-                schema_file.write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
+                schema_file.write_text(
+                    json.dumps(_codex_schema(schema), ensure_ascii=False),
+                    encoding="utf-8")
                 cmd += ["--output-schema", str(schema_file)]
             if modell:
                 cmd += ["-m", modell]
@@ -611,11 +651,9 @@ def chat_json(
 
     rollen_name = {"system": "SYSTEM", "user": "NUTZER", "assistant": "ASSISTENT"}
     zeilen = [f"{rollen_name[n['role']]}:\n{n['content']}" for n in geprueft]
-    schema_hinweis = (
-        "Antworte ausschließlich mit einem gültigen JSON-Objekt passend zu diesem Schema:\n"
-        + json.dumps(schema, ensure_ascii=False)
-    )
-    prompt = "\n\n---\n\n".join(zeilen) + "\n\n---\n\n" + schema_hinweis
+    prompt = "\n\n---\n\n".join(zeilen)
+    if aktiv not in _SCHEMA_IM_PROMPT:
+        prompt += "\n\n---\n\n" + _schema_hinweis(schema)
     return frage_json(prompt, schema=schema, timeout=timeout, modus=aktiv)
 
 
@@ -623,8 +661,13 @@ def baue_interaktiv_cmd(
     modus: str,
     prompt_datei: Path,
     prompt_text: str,
+    cwd: Path | None = None,
 ) -> list[str] | None:
-    """Baut den Startbefehl für eine interaktive Terminal-Sitzung."""
+    """Baut den Startbefehl für eine interaktive Terminal-Sitzung.
+
+    ``cwd`` ist das Arbeitsverzeichnis des Workflows; ohne Angabe wird der
+    Ordner der Prompt-Datei verwendet.
+    """
     if modus in ("handoff", "lokal", "aus") or modus not in MODI:
         return None
     if modus == "custom":
@@ -632,9 +675,10 @@ def baue_interaktiv_cmd(
         teile = _parse_custom_cmd(raw)
         if not teile:
             return None
+        arbeits_dir = Path(cwd) if cwd is not None else Path(prompt_datei).parent
         ersetzungen = {
             "{prompt_file}": str(prompt_datei),
-            "{cwd}": str(Path(prompt_datei).parent),
+            "{cwd}": str(arbeits_dir),
         }
         cmd = []
         for teil in teile:
@@ -649,7 +693,7 @@ def baue_interaktiv_cmd(
     if modus in ("claude", "codex"):
         return [cli, prompt_text]
     if modus == "opencode":
-        return [cli]
+        return [cli, "--prompt", prompt_text]
     if modus == "gemini":
         return [cli, "-i", prompt_text]
     return None

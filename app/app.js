@@ -84,7 +84,17 @@ async function api(pfad, daten) {
   };
   const res = await fetch(pfad, opt);
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.fehler || `Fehler ${res.status}`);
+  if (!res.ok) {
+    if (json.handoff) {
+      // Übergabe-Modus: Der Prompt wurde erzeugt – nicht als Fehler oder
+      // fertiges Ergebnis weiterreichen, sondern den Handoff-Dialog öffnen.
+      zeigeHandoffDialog(json);
+      const e = new Error(json.fehler || "Übergabe-Modus: Prompt wurde erstellt.");
+      e.handoff = true;
+      throw e;
+    }
+    throw new Error(json.fehler || `Fehler ${res.status}`);
+  }
   return json;
 }
 
@@ -133,7 +143,7 @@ async function sicher(fn, erfolg) {
     if (erfolg) toast(erfolg);
     return r;
   } catch (e) {
-    toast(e.message, true);
+    if (!e.handoff) toast(e.message, true);
     return null;
   }
 }
@@ -942,6 +952,7 @@ function starteDialogAktion(btn, fehlerBox, fn, erfolg, aktionKey = "claude") {
       const selbeInstanz = !!(dlg?.isConnected && dlg.open && state.dialogSeq === meineDlg);
       erfolg(selbeInstanz);
     } catch (e) {
+      if (e.handoff) return;   // Übergabe-Dialog wurde bereits geöffnet.
       const selbeInstanz = !!(dlg?.isConnected && dlg.open && state.dialogSeq === meineDlg);
       if (selbeInstanz) {
         btn.disabled = false;

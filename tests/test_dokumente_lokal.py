@@ -153,6 +153,37 @@ class LebenslaufImportLokalTest(unittest.TestCase):
         self.assertNotIn("lebenslauf.erfahrung.0.punkte.0", pfade)
 
 
+class StrukturiereTextWeicheTest(unittest.TestCase):
+    """Gemeinsame KI-Weiche für Import und CV-Bibliothek."""
+
+    def test_lokal_nutzt_ollama(self):
+        with mock.patch.object(lokale_ki, "ki_modus", return_value="lokal"), \
+             mock.patch.object(cv_editor, "strukturiere_mit_lokal",
+                               return_value={"lokal": True}) as lokal, \
+             mock.patch.object(cv_editor, "strukturiere_mit_claude") as claude:
+            self.assertEqual(cv_editor.strukturiere_text("Text"), {"lokal": True})
+        lokal.assert_called_once_with("Text")
+        claude.assert_not_called()
+
+    def test_neuer_cli_modus_wird_an_ki_provider_gegeben(self):
+        with mock.patch.object(lokale_ki, "ki_modus", return_value="codex"), \
+             mock.patch.object(cv_editor, "strukturiere_mit_lokal") as lokal, \
+             mock.patch.object(cv_editor, "strukturiere_mit_claude",
+                               return_value={"codex": True}) as claude:
+            self.assertEqual(cv_editor.strukturiere_text("Text"), {"codex": True})
+        claude.assert_called_once_with("Text", modus="codex")
+        lokal.assert_not_called()
+
+    def test_aus_verweigert_ohne_aufruf(self):
+        with mock.patch.object(lokale_ki, "ki_modus", return_value="aus"), \
+             mock.patch.object(cv_editor, "strukturiere_mit_lokal") as lokal, \
+             mock.patch.object(cv_editor, "strukturiere_mit_claude") as claude:
+            with self.assertRaises(RuntimeError):
+                cv_editor.strukturiere_text("Text")
+        lokal.assert_not_called()
+        claude.assert_not_called()
+
+
 class UnsichereAngabenTest(unittest.TestCase):
     def test_leere_werte_werden_nicht_gemeldet(self):
         self.assertEqual(cv_editor.unsichere_angaben({"a": "", "b": []}, "irgendwas"), [])

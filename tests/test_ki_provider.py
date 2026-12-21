@@ -96,7 +96,18 @@ class AdapterTest(unittest.TestCase):
 
     def test_codex_adapter_nutzt_output_last_message_und_output_schema(self):
         self._set_ki(modus="codex", modell="o3")
-        schema = {"type": "object", "properties": {"titel": {"type": "string"}}}
+        schema = {"type": "object", "properties": {
+            "titel": {"type": "string"},
+            "stationen": {"type": "array", "items": {
+                "type": "object", "properties": {"firma": {"type": "string"}}}}},
+            "required": ["titel", "stationen"]}
+        erwartet = {"type": "object", "additionalProperties": False,
+                    "properties": {
+                        "titel": {"type": "string"},
+                        "stationen": {"type": "array", "items": {
+                            "type": "object", "additionalProperties": False,
+                            "properties": {"firma": {"type": "string"}}}}},
+                    "required": ["titel", "stationen"]}
         bild = Path(self.tmp.name) / "scan.png"
         bild.write_bytes(b"png")
 
@@ -104,7 +115,7 @@ class AdapterTest(unittest.TestCase):
             out_idx = cmd.index("-o") + 1
             schema_idx = cmd.index("--output-schema") + 1
             Path(cmd[out_idx]).write_text('{"titel": "Senior Dev"}', encoding="utf-8")
-            self.assertEqual(json.loads(Path(cmd[schema_idx]).read_text(encoding="utf-8")), schema)
+            self.assertEqual(json.loads(Path(cmd[schema_idx]).read_text(encoding="utf-8")), erwartet)
             return mock.Mock(returncode=0, stdout=b"logs", stderr=b"")
 
         with mock.patch.object(ki_provider, "finde_cli", return_value="/usr/bin/codex"), \
@@ -159,6 +170,25 @@ class AdapterTest(unittest.TestCase):
         self.assertIn("plan", cmd)
         self.assertIn("-m", cmd)
         self.assertIn("gemini-2.5-pro", cmd)
+
+    def test_provider_ohne_schema_zwang_bekommen_json_vorgabe_in_den_prompt(self):
+        schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+        faelle = {
+            "claude": json.dumps({"result": '{"name": "Ada"}'}),
+            "gemini": json.dumps({"response": '{"name": "Ada"}'}),
+            "opencode": json.dumps({"type": "text", "part": {"text": '{"name": "Ada"}'}}),
+        }
+        for m, stdout in faelle.items():
+            with self.subTest(modus=m):
+                self._set_ki(modus=m)
+                fake = mock.Mock(returncode=0, stdout=stdout.encode("utf-8"), stderr=b"")
+                with mock.patch.object(ki_provider, "finde_cli", return_value=f"/usr/bin/{m}"), \
+                     mock.patch.object(ki_provider.subprocess, "run", return_value=fake) as run:
+                    out = ki_provider.frage_json("Extrahiere", schema=schema)
+                self.assertEqual(out, {"name": "Ada"})
+                gesendet = run.call_args.kwargs["input"].decode("utf-8")
+                self.assertIn("JSON-Objekt", gesendet)
+                self.assertIn(json.dumps(schema, ensure_ascii=False), gesendet)
 
     def test_custom_adapter_ersetzt_platzhalter_ohne_shell_true(self):
         # Leeres custom_cmd wird abgelehnt
@@ -275,12 +305,27 @@ class AdapterTest(unittest.TestCase):
         with mock.patch.object(ki_provider, "finde_cli", return_value="/usr/bin/opencode"):
             self.assertEqual(
                 ki_provider.baue_interaktiv_cmd("opencode", p, "Hallo"),
-                ["/usr/bin/opencode"],
+                ["/usr/bin/opencode", "--prompt", "Hallo"],
             )
         with mock.patch.object(ki_provider, "finde_cli", return_value="/usr/bin/codex"):
             self.assertEqual(
                 ki_provider.baue_interaktiv_cmd("codex", p, "Hallo"),
                 ["/usr/bin/codex", "Hallo"],
+            )
+
+        with mock.patch.object(
+            ki_provider,
+            "ki_konfig",
+            return_value={"custom_interactive_cmd": "agent --dir {cwd} --prompt {prompt_file}"},
+        ):
+            self.assertEqual(
+                ki_provider.baue_interaktiv_cmd("custom", p, "Hallo", cwd=Path(self.tmp.name)),
+                ["agent", "--dir", self.tmp.name, "--prompt", str(p)],
+            )
+            # Ohne explizites cwd bleibt der Ordner der Prompt-Datei.
+            self.assertEqual(
+                ki_provider.baue_interaktiv_cmd("custom", p, "Hallo"),
+                ["agent", "--dir", str(p.parent), "--prompt", str(p)],
             )
 
         status = ki_provider.alle_agenten_status()
