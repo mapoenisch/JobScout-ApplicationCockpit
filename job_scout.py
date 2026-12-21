@@ -611,22 +611,28 @@ def lade_behalten(pfad: str | Path = BEHALTEN_PFAD) -> set[str]:
 
 
 def ergaenze_gespeicherte_texte(jobs: list[Job]):
-    """Übernimmt bereits früher geladene Beschreibungen. So rückt mit jedem
-    Lauf die nächste Gruppe von BA-Stellen beim Nachladen auf."""
+    """Übernimmt bereits früher geladene Beschreibungen samt Remote-Angabe
+    aus den BA-Details. So rückt mit jedem Lauf die nächste Gruppe von
+    BA-Stellen beim Nachladen auf."""
     if not Path(DB_PFAD).exists():
         return
     con = sqlite3.connect(DB_PFAD)
     try:
-        texte = dict(con.execute(
-            "SELECT key, beschreibung FROM gesehen "
-            "WHERE COALESCE(beschreibung, '') <> ''"))
-    except sqlite3.OperationalError:  # ältere Datenbank ohne diese Spalte
+        # Ältere Datenbanken haben noch nicht alle Spalten
+        spalten = {r[1] for r in con.execute("PRAGMA table_info(gesehen)")}
         texte = {}
+        if "beschreibung" in spalten:
+            remote = "remote" if "remote" in spalten else "0"
+            texte = {key: (text, bool(ist_remote)) for key, text, ist_remote
+                     in con.execute(
+                         f"SELECT key, beschreibung, {remote} FROM gesehen "
+                         "WHERE COALESCE(beschreibung, '') <> ''")}
     finally:
         con.close()
     for j in jobs:
-        if not j.beschreibung:
-            j.beschreibung = texte.get(j.key, "")
+        if not j.beschreibung and j.key in texte:
+            j.beschreibung, ist_remote = texte[j.key]
+            j.remote = j.remote or ist_remote
 
 
 def markiere_neue_jobs(jobs: list[Job]) -> int:
@@ -648,7 +654,8 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
     # Migration: fehlende Spalten in älteren Datenbanken ergänzen
     spalten = {r[1] for r in con.execute("PRAGMA table_info(gesehen)")}
     for spalte, typ in [("ort", "TEXT"), ("url", "TEXT"), ("quelle", "TEXT"),
-                        ("score", "INTEGER"), ("beschreibung", "TEXT")]:
+                        ("score", "INTEGER"), ("beschreibung", "TEXT"),
+                        ("remote", "INTEGER")]:
         if spalte not in spalten:
             con.execute(f"ALTER TABLE gesehen ADD COLUMN {spalte} {typ}")
 
@@ -663,15 +670,17 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
             con.execute(
                 "INSERT OR IGNORE INTO gesehen "
                 "(key, erster_lauf, titel, firma, ort, url, quelle, "
-                "score, beschreibung) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "score, beschreibung, remote) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (j.key, jetzt, j.titel, j.firma, j.ort, j.url,
-                 j.quelle, j.score, j.beschreibung))
+                 j.quelle, j.score, j.beschreibung, int(j.remote)))
         else:
             con.execute(
                 "UPDATE gesehen SET score = ?, beschreibung = CASE "
                 "WHEN length(COALESCE(beschreibung, '')) < length(?) "
-                "THEN ? ELSE beschreibung END WHERE key = ?",
-                (j.score, j.beschreibung, j.beschreibung, j.key))
+                "THEN ? ELSE beschreibung END, "
+                "remote = MAX(COALESCE(remote, 0), ?) WHERE key = ?",
+                (j.score, j.beschreibung, j.beschreibung, int(j.remote), j.key))
     con.commit()
     con.close()
     return neue
@@ -721,12 +730,20 @@ def ist_verneint(kw: str, text: str) -> bool | None:
     return True
 
 
-# Eine Verneinung gilt nur in ihrem Satzteil: "Keine Vorkenntnisse nötig,
-# Zeitarbeit" ist Zeitarbeit. "Nicht nur" und "nicht zuletzt" verneinen nichts.
-_SATZTEIL_ENDE = re.compile(r"[.,;:!?|•\n]")
+# Eine Verneinung zählt nur, wenn sie sich auf den Ausschluss-Begriff bezieht:
+# direkt davor oder nur durch diese Wörter getrennt ("keine Anfragen von …",
+# "keine Zeitarbeit oder …"). Bei allem anderen ("Ohne Vorkenntnisse arbeiten
+# Sie in Zeitarbeit") bleibt der Ausschluss; im Cockpit ist er rückholbar.
 _VERNEINUNG = re.compile(
-    r"(?<!\w)(?:kein(?:e[nmrs]?|erlei)?|ohne|nicht(?!\s+(?:nur|zuletzt))|"
-    r"no|not(?!\s+only)|without|zero)(?!\w)")
+    r"(?<!\w)(?:kein(?:e[nmrs]?|erlei)?|ohne|nicht|no|not|without|zero)"
+    r"(?:[\s/&-]+(?:"
+    r"ein(?:e[nmrs]?)?|art|form|klassische\w*|reine\w*|"
+    r"von|durch|über|mit|in|als|per|via|seitens|"
+    r"anfragen?|anrufe?|angebote?|kontaktaufnahmen?|vermittlung|einsatz|"
+    r"zusammenarbeit|anstellung|beschäftigung|"
+    r"zeitarbeit|leiharbeit|arbeitnehmerüberlassung|personaldienstleist\w*|"
+    r"personalvermittl\w*|oder|und|noch|bzw\.?|or|any|kind|of|from|through"
+    r"))*[\s/&-]+$")
 
 
 def trifft_ausschluss(begriff: str, text: str) -> bool:
@@ -736,8 +753,7 @@ def trifft_ausschluss(begriff: str, text: str) -> bool:
     if not begriff:
         return False
     for m in re.finditer(rf"(?<!\w){re.escape(begriff)}", text):
-        satzteil = _SATZTEIL_ENDE.split(text[max(0, m.start() - 60):m.start()])[-1]
-        if not _VERNEINUNG.search(satzteil):
+        if not _VERNEINUNG.search(text[max(0, m.start() - 80):m.start()]):
             return True
     return False
 

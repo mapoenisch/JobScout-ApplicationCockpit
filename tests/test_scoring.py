@@ -37,7 +37,11 @@ class AusschlussTest(MitStandardregeln):
     def test_verneinter_begriff_schliesst_nicht_aus(self):
         for text in ("Keine Zeitarbeit, direkt beim Unternehmen",
                      "Festanstellung ohne Zeitarbeit",
-                     "Bitte keine Anfragen von Personaldienstleistern"):
+                     "Bitte keine Anfragen von Personaldienstleistern",
+                     "Kein Einsatz in Zeitarbeit",
+                     "Keine Form von Zeitarbeit",
+                     "Keine Zeitarbeit oder Arbeitnehmerüberlassung",
+                     "Keine Zeitarbeit/Arbeitnehmerüberlassung"):
             with self.subTest(text):
                 self.assertGreaterEqual(self.score(text=text).score, 0)
 
@@ -47,6 +51,8 @@ class AusschlussTest(MitStandardregeln):
                      "Keine Vorkenntnisse nötig, Zeitarbeit mit Übernahme",
                      "Kein Problem. Zeitarbeit ist unser Geschäft",
                      "Nicht nur Zeitarbeit, auch Vermittlung",
+                     "Ohne Vorkenntnisse arbeiten Sie bei uns in Zeitarbeit",
+                     "Keine Erfahrung nötig für Zeitarbeit",
                      "Günstig wohnen durch Zeitarbeit",
                      "Keine Zeitarbeit? Doch, Zeitarbeit!"):
             with self.subTest(text):
@@ -113,7 +119,7 @@ class ImOrdner(MitStandardregeln):
             p.start()
             self.addCleanup(p.stop)
 
-    def suchlauf(self, jobs, texte=None, top_n=40):
+    def suchlauf(self, jobs, texte=None, top_n=40, remote=()):
         """Ein kompletter Lauf mit vorgegebenen Treffern statt Netzabfragen."""
         texte = texte or {}
         geladen = []
@@ -121,6 +127,7 @@ class ImOrdner(MitStandardregeln):
         def lade(job):
             geladen.append(job.titel)
             job.beschreibung = texte.get(job.titel, "")
+            job.remote = job.remote or job.titel in remote
             return bool(job.beschreibung)
 
         profil = {**js.PROFIL, "suchbegriffe": [], "ba_details_top_n": top_n,
@@ -146,6 +153,25 @@ class TexteTest(ImOrdner):
 
     def test_gespeicherter_text_wird_wiederverwendet(self):
         self.suchlauf([_job("Kundenberater")], {"Kundenberater": "saas"})
+        self.assertEqual(self.suchlauf([_job("Kundenberater")]), [])
+        self.assertIn("Keyword 'saas' (+15)", app.lade_jobs()[0]["gruende"])
+
+    def test_remote_angabe_aus_den_details_bleibt_erhalten(self):
+        self.suchlauf([_job("Kundenberater")], {"Kundenberater": "saas"},
+                      remote=("Kundenberater",))
+        self.assertEqual(self.suchlauf([_job("Kundenberater")]), [])
+        treffer = app.lade_jobs()[0]
+        self.assertTrue(treffer["remote"])
+        self.assertIn("Remote (+20)", treffer["gruende"])
+
+    def test_texte_aus_alter_datenbank_ohne_remote_spalte(self):
+        con = sqlite3.connect(js.DB_PFAD)
+        con.execute("CREATE TABLE gesehen (key TEXT PRIMARY KEY, erster_lauf TEXT, "
+                    "titel TEXT, firma TEXT, beschreibung TEXT)")
+        con.execute("INSERT INTO gesehen VALUES (?, '', '', '', 'saas')",
+                    (_job("Kundenberater").key,))
+        con.commit()
+        con.close()
         self.assertEqual(self.suchlauf([_job("Kundenberater")]), [])
         self.assertIn("Keyword 'saas' (+15)", app.lade_jobs()[0]["gruende"])
 
