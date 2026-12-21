@@ -59,3 +59,6 @@ pipeline_status_log.csv
 # Lokale Kalenderdaten
 termine.json
 termine.json.tmp
+# Persönliche Scoring-Präferenzen und Einstellungen
+praeferenzen.json
+einstellungen.json

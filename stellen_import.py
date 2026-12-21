@@ -606,7 +606,7 @@ def hole_eigene_stelle(titel: str, firma: str, pfad: Path | None = None) -> dict
 def _aktuelle_regeln():
     import jobscout_app as app
     js = app._job_scout()
-    regeln = app._mische(js.STANDARD_SCORE_REGELN, app._gespeichert().get("score_regeln"))
+    regeln = app.aktuelle_score_regeln()
     return js, regeln
 
 

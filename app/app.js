@@ -49,7 +49,7 @@ const state = {
 };
 
 const VIEW_SCRIPTS = {
-  einstellungen: ["/einstellungen.js"],
+  einstellungen: ["/praeferenzen.js", "/einstellungen.js"],
   profil: ["/lebenslauf.js"],
   lebenslauf: ["/lebenslauf.js"],
   dokumente: ["/lebenslauf.js"],

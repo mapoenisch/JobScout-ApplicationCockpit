@@ -1,6 +1,6 @@
 # JobScout: Einrichtung, persönliche Scoring-Engine, Kalender und Desktop-App
 
-Stand: 21.12.2026 · Status: Entwurf, noch nichts umgesetzt
+Stand: 21.12.2026 · Status: in Umsetzung
 
 **Ziel:** Eine Person ohne Technikkenntnisse startet JobScout per Doppelklick, beantwortet einige Fragen und bekommt eine Stellenliste, die zu ihr passt, egal in welchem Beruf.
 
@@ -109,6 +109,8 @@ Eigene Synonyme lassen sich ergänzen und abwählen. Die Begründung nennt beide
 **Gefahr:** Zu weite Synonyme bringen falsche Treffer. „Telefonische Kundenbetreuung“ in einer Pflege-Anzeige darf nicht als Kundenberater zählen. Solche Gegenbeispiele kommen in die Tests.
 
 ### T3: Persönliche Scoring-Engine
+
+**Status:** umgesetzt im Branch `codex/t3-persoenliche-scoring-engine`. Prüfung und Grenzen: [Teilauftrag T3](auftraege/T3-Persoenliche-Scoring-Engine.md).
 
 **Dateien:** neu `praeferenzen.py`, `app/praeferenzen.js`, `tests/test_praeferenzen.py`; `job_scout.py`, `jobscout_app.py`, `app/einstellungen.js`, `.gitignore`
 

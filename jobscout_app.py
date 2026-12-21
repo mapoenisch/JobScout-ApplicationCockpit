@@ -42,10 +42,12 @@ import cv_editor
 import cv_formulieren
 import freigabe
 import interview_coach
+import begriffe
 import ki_provider
 import lokale_ki
 import pipeline_log
 import plattform
+import praeferenzen
 import skill_gap
 import stellen_import
 import termine
@@ -205,8 +207,13 @@ def lade_jobs(pfad: Path | None = None) -> list[dict]:
             score = int(float(r.get("Score") or 0))
         except ValueError:
             score = 0
+        try:
+            merkmale = praeferenzen.lese_merkmale(json.loads(r.get("Merkmale") or "{}"))
+        except (ValueError, TypeError):
+            merkmale = {}
         jobs.append({
             "id": i,
+            "merkmale": merkmale,
             "neu": (r.get("Neu") or "").strip().upper() == "NEU",
             "score": score,
             "titel": (r.get("Titel") or "").strip(),
@@ -783,6 +790,7 @@ FREIE_DICTS = {"titel_keywords", "text_keywords", "malus_keywords",
 # Werden gegen kleingeschriebenen Text gematcht
 KLEIN_LISTEN = {"blacklist", "lokale_orte", "firmen_blacklist"}
 _score_lock = threading.Lock()
+_einstellungen_lock = threading.Lock()
 
 
 def _job_scout():
@@ -898,16 +906,20 @@ def _validiere(neu, standard, name: str = ""):
 
 def einstellungen_api() -> dict:
     js, sr = _job_scout(), _skill_radar()
-    g = _gespeichert()
+    with _einstellungen_lock:
+        g = _gespeichert()
+        profil = praeferenzen.lade_praeferenzen(BASIS / "praeferenzen.json")
     return {
         "profil": _mische(js.STANDARD_PROFIL, g.get("profil")),
         "score_regeln": _mische(js.STANDARD_SCORE_REGELN, g.get("score_regeln")),
+        "praeferenzen": profil,
         "skill_status": _mische(sr.STANDARD_STATUS, g.get("skill_status")),
         "bewerbung": _mische(BEWERBUNG_STANDARD, g.get("bewerbung")),
         "ki": _mische(KI_STANDARD, g.get("ki")),
         "standard": {
             "profil": js.STANDARD_PROFIL,
             "score_regeln": js.STANDARD_SCORE_REGELN,
+            "praeferenzen": praeferenzen.standard(),
             "skill_status": sr.STANDARD_STATUS,
             "bewerbung": BEWERBUNG_STANDARD,
             "ki": KI_STANDARD,
@@ -991,17 +1003,36 @@ def _pruefe_katalog(eigen, standard: dict) -> dict:
 
 def speichere_einstellungen(daten: dict) -> dict:
     sauber = _pruefe_einstellungen(daten)
-    tmp = EINSTELLUNGEN_PFAD.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(sauber, ensure_ascii=False, indent=2) + "\n",
-                   encoding="utf-8")
-    os.replace(tmp, EINSTELLUNGEN_PFAD)
+    profil = (praeferenzen.pruefe_praeferenzen(daten["praeferenzen"])
+              if "praeferenzen" in daten else None)
+    with _einstellungen_lock:
+        tmp = EINSTELLUNGEN_PFAD.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(sauber, ensure_ascii=False, indent=2) + "\n",
+                       encoding="utf-8")
+        os.replace(tmp, EINSTELLUNGEN_PFAD)
+        if profil is not None:
+            pfad = BASIS / "praeferenzen.json"
+            if profil != praeferenzen.lade_praeferenzen(pfad):
+                praeferenzen.speichere_praeferenzen(profil, pfad)
     return {"ok": True}
 
 
 def setze_einstellungen_zurueck() -> dict:
-    if EINSTELLUNGEN_PFAD.exists():
-        os.replace(EINSTELLUNGEN_PFAD, EINSTELLUNGEN_PFAD.with_suffix(".json.bak"))
+    with _einstellungen_lock:
+        if EINSTELLUNGEN_PFAD.exists():
+            os.replace(EINSTELLUNGEN_PFAD, EINSTELLUNGEN_PFAD.with_suffix(".json.bak"))
+        pfad = BASIS / "praeferenzen.json"
+        if pfad.exists():
+            os.replace(pfad, pfad.with_suffix(".json.bak"))
     return {"ok": True}
+
+
+def aktuelle_score_regeln() -> dict:
+    js = _job_scout()
+    with _einstellungen_lock:
+        legacy = _mische(js.STANDARD_SCORE_REGELN, _gespeichert().get("score_regeln"))
+        profil = praeferenzen.lade_praeferenzen(BASIS / "praeferenzen.json")
+    return praeferenzen.erzeuge_regeln(profil, legacy)
 
 
 def _bewertbare_jobs(js, neu_keys: set[str] | None = None) -> list:
@@ -1027,7 +1058,7 @@ def _bewertbare_jobs(js, neu_keys: set[str] | None = None) -> list:
     for d in lade_jobs() + lade_aussortiert():
         j = js.Job(titel=d["titel"], firma=d["firma"], ort=d["ort"],
                    veroeffentlicht=d["datum"], url=d["link"], quelle=d["quelle"],
-                   remote=d["remote"])
+                   remote=d["remote"], **d.get("merkmale", {}))
         if j.key in eigene:
             # Eigene Stelle ist maßgeblich: korrigierte Metadaten, Quelle und
             # Text aus eigene_stellen.json gewinnen gegen die alte CSV-Zeile.
@@ -1064,11 +1095,12 @@ def _bewerte(regeln: dict, neu_keys: set[str] | None = None) -> list:
 def vorschau(daten: dict) -> dict:
     js = _job_scout()
     regeln = _validiere(daten.get("score_regeln", {}), js.STANDARD_SCORE_REGELN)
+    profil = daten.get("praeferenzen", praeferenzen.lade_praeferenzen(BASIS / "praeferenzen.json"))
+    regeln = praeferenzen.erzeuge_regeln(profil, regeln)
     # Vergleichsbasis: gespeicherte Regeln, ebenfalls heute bewertet. So
     # zeigt die Vorschau nur den Effekt der Änderung (nicht z. B. den
     # inzwischen weggefallenen Frische-Bonus).
-    basis = _bewerte(_mische(js.STANDARD_SCORE_REGELN,
-                             _gespeichert().get("score_regeln")))
+    basis = _bewerte(aktuelle_score_regeln())
     paare = [(j, {"score": b.score}) for (j, _), (b, _) in
              zip(_bewerte(regeln), basis)]
     def info(j, d):
@@ -1096,7 +1128,7 @@ def neu_bewerten(neu_keys: set[str] | None = None) -> dict:
     """Bewertet die vorhandenen Stellen mit den gespeicherten Regeln neu
     und schreibt jobs_ranked.csv + jobs_report.html (ohne neue Suche)."""
     js = _job_scout()
-    regeln = _mische(js.STANDARD_SCORE_REGELN, _gespeichert().get("score_regeln"))
+    regeln = aktuelle_score_regeln()
     paare = _bewerte(regeln, neu_keys)
     relevant = sorted((j for j, _ in paare if j.score >= 0),
                       key=lambda j: j.score, reverse=True)
@@ -1135,6 +1167,7 @@ STATISCH = {
     "/app.css": (APP_DIR / "app.css", "text/css; charset=utf-8"),
     "/app.js": (APP_DIR / "app.js", "application/javascript; charset=utf-8"),
     "/kalender.js": (APP_DIR / "kalender.js", "application/javascript; charset=utf-8"),
+    "/praeferenzen.js": (APP_DIR / "praeferenzen.js", "application/javascript; charset=utf-8"),
     "/einstellungen.js": (APP_DIR / "einstellungen.js",
                           "application/javascript; charset=utf-8"),
     "/lebenslauf.js": (APP_DIR / "lebenslauf.js",
@@ -1351,6 +1384,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(unterlagen.nachweis_auswerten(daten))
             if pfad == "/api/mappe":
                 return self._json(unterlagen.baue_mappe(daten))
+            if pfad == "/api/praeferenzen/vorschlaege":
+                eingabe = str(daten.get("eingabe", ""))[:120]
+                return self._json({"vorschlaege": begriffe.vorschlaege(eingabe)})
             if pfad == "/api/einstellungen/vorschau":
                 return self._json(vorschau(daten))
             if pfad == "/api/jobs/behalten":
