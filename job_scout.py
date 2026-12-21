@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+import begriffe
 import plattform
 
 try:
@@ -785,13 +786,14 @@ _VERNEINUNG = re.compile(
 
 
 def trifft_ausschluss(begriff: str, text: str) -> bool:
-    """True, wenn ein Wort mit dem Ausschluss-Begriff beginnt und mindestens
-    ein Vorkommen nicht verneint ist. text muss kleingeschrieben sein."""
-    begriff = begriff.strip().lower()
+    """True, wenn ein Vorkommen des Ausschluss-Begriffs nicht verneint ist.
+    Schreibweisen und Synonyme kommen aus der Begriffsdatenbank."""
+    begriff = begriff.strip()
     if not begriff:
         return False
-    for m in re.finditer(rf"(?<!\w){re.escape(begriff)}", text):
-        if not _VERNEINUNG.search(text[max(0, m.start() - 80):m.start()]):
+    text = text.lower()
+    for start, _ende, _fund in begriffe.fundstellen(begriff, text):
+        if not _VERNEINUNG.search(text[max(0, start - 80):start]):
             return True
     return False
 
@@ -804,8 +806,10 @@ _LEAD_FACHBEGRIFF = re.compile(
 
 def score_job(job: Job) -> Job:
     """Bewertet einen Job nach den SCORE_REGELN (0–100, gekappt)."""
-    titel_text = f"{job.titel} {job.firma}".lower()
-    voll_text = f"{titel_text} {job.beschreibung}".lower()
+    titel_roh = f"{job.titel} {job.firma}"
+    voll_roh = f"{titel_roh} {job.beschreibung}"
+    titel_text = titel_roh.lower()
+    voll_text = voll_roh.lower()
     punkte = 0
     gruende = []
 
@@ -835,20 +839,28 @@ def score_job(job: Job) -> Job:
             return job
 
     # Titel-Keywords (nur der beste Treffer zählt, sonst stapeln sich Synonyme)
-    best = max(
-        ((kw, p) for kw, p in SCORE_REGELN["titel_keywords"].items()
-         if enthaelt_wort(kw, titel_text)),
-        key=lambda x: x[1], default=None,
-    )
+    titel_treffer = []
+    for kw, p in SCORE_REGELN["titel_keywords"].items():
+        gefunden = begriffe.trifft(kw, titel_roh)
+        if gefunden:
+            titel_treffer.append((kw, p, gefunden))
+    best = max(titel_treffer, key=lambda x: x[1], default=None)
     if best:
         punkte += best[1]
-        gruende.append(f"Titel-Match '{best[0]}' (+{best[1]})")
+        grund = f"Titel-Match '{best[0]}' (+{best[1]})"
+        if best[2].strip().lower() != best[0].strip().lower():
+            grund += f", gefunden als {best[2]}"
+        gruende.append(grund)
 
     # Kontext-Keywords (stapeln sich; durchsuchen auch die Beschreibung)
     for kw, p in SCORE_REGELN["text_keywords"].items():
-        if enthaelt_wort(kw, voll_text):
+        gefunden = begriffe.trifft(kw, voll_roh)
+        if gefunden:
             punkte += p
-            gruende.append(f"Keyword '{kw}' (+{p})")
+            grund = f"Keyword '{kw}' (+{p})"
+            if gefunden.strip().lower() != kw.strip().lower():
+                grund += f", gefunden als {gefunden}"
+            gruende.append(grund)
 
     # Malus-Keywords (Abwertung, kein Ausschluss) -- verneinte Vorkommen wie
     # "keine Kaltakquise" oder "no cold calling" werden zum Bonus gedreht,

@@ -24,7 +24,8 @@ import sqlite3
 import sys
 from datetime import date, datetime
 
-from job_scout import DB_PFAD, enthaelt_wort, lade_einstellungen
+from job_scout import DB_PFAD, lade_einstellungen
+import begriffe
 
 # ============================================================
 # 1. SKILL-KATALOG – was der Markt fordern könnte
@@ -183,7 +184,7 @@ def analysiere(jobs: list[tuple[str, str]]) -> list[dict]:
         for skill, keywords in skills.items():
             anzahl = sum(
                 1 for text in texte
-                if any(enthaelt_wort(kw, text) for kw in keywords))
+                if any(begriffe.trifft(kw, text) for kw in keywords))
             if skill in MEIN_STATUS["vorhanden"]:
                 status = "vorhanden"
             elif skill in MEIN_STATUS["weiterbildung"]:

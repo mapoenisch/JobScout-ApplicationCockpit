@@ -31,6 +31,8 @@ lebenslauf.json
 *.json.tmp
 unterlagen/
 nachweise.json
+# Eigene Synonyme der Begriffsdatenbank (persönliche Anpassungen)
+begriffe_eigen.json
 
 # Aus dem Cockpit erzeugte PDFs (enthalten persönliche Daten)
 bewerbungen/Lebenslauf_*.pdf
