@@ -48,6 +48,8 @@ import pipeline_log
 import plattform
 import skill_gap
 import stellen_import
+import termine
+from pipeline_status import STATUSWERTE, STATUS_LABEL
 import unterlagen
 
 # ============================================================
@@ -69,8 +71,6 @@ LAUF_LOG = BASIS / "lauf.log"
 
 TRACKER_FELDER = ["Firma", "Position", "Link", "Status", "Erstellt am",
                   "Beworben am", "Follow-up am", "Ergebnis", "Notizen"]
-STATUSWERTE = ["vorbereitet", "beworben", "follow-up", "interview",
-               "absage", "angebot"]
 FOLLOWUP_TAGE = 12          # Standard, im Cockpit unter Einstellungen änderbar
 
 def _find_python_scout() -> str:
@@ -174,11 +174,14 @@ def _datei_info(p: Path) -> dict:
 
 
 def tracker_api() -> dict:
-    rows = [r for r in lade_tracker() if not ist_beispielzeile(r)]
+    with _tracker_lock:
+        rows = [r for r in lade_tracker() if not ist_beispielzeile(r)]
+        kalender = kalender_api(rows)
     for r in rows:
         r["faellig"] = followup_faellig(r)
         r["dokumente"] = dokumente_fuer(r["Firma"])
-    return {"eintraege": rows, "statuswerte": STATUSWERTE,
+    return {"eintraege": rows, "statuswerte": STATUSWERTE, "statuslabels": STATUS_LABEL,
+            "kalender": kalender,
             "followup_tage": followup_tage(),
             "kalibrierung": pipeline_log.kalibrierung()}
 
@@ -399,7 +402,7 @@ WORKFLOWS = {
 def bewerbungsablauf(daten: dict) -> dict:
     """Bereitet den Bewerbungsablauf aus der Stellenauswahl im Cockpit vor.
 
-    Wie der Terminal-Workflow: fällige Wiedervorlagen auf "follow-up" setzen,
+    Fällige Wiedervorlagen melden,
     Firmen aus dem Tracker überspringen und je gewählter Stelle einen
     Analysefall anlegen (bzw. den vorhandenen wiederverwenden). Die weitere
     Bearbeitung – Analyse, Lebenslauf, Anschreiben, Mappe, Tracker – läuft
@@ -412,15 +415,8 @@ def bewerbungsablauf(daten: dict) -> dict:
     followups = []
     with _tracker_lock:
         rows = lade_tracker()
-        geaendert = False
-        for r in rows:
-            if followup_faellig(r):
-                r["Status"] = "follow-up"
-                followups.append({"Firma": r["Firma"],
-                                  "Position": r["Position"]})
-                geaendert = True
-        if geaendert:
-            speichere_tracker(rows)
+        followups = [{"Firma": r["Firma"], "Position": r["Position"]}
+                     for r in rows if followup_faellig(r)]
     tracker_firmen = {_norm_firma(r["Firma"]) for r in rows
                       if not ist_beispielzeile(r)}
     tracker_links = {(r.get("Link") or "").strip() for r in rows
@@ -516,6 +512,7 @@ def tracker_aktion(daten: dict) -> dict:
             raise ValueError("Eintrag nicht gefunden")
         r = rows[idx]
         alt_status = r.get("Status", "")
+        alt_schluessel = termine.schluessel(r)
         # IDs sind Zeilenpositionen: Nach einem Löschen kann dieselbe ID auf
         # einen anderen Eintrag zeigen. Wer "pruefen" mitschickt (z. B. das
         # Rückgängig im Toast), bekommt einen Fehler statt einer Fremdänderung.
@@ -543,18 +540,179 @@ def tracker_aktion(daten: dict) -> dict:
                 r["Follow-up am"] = (date.today()
                                      + timedelta(days=followup_tage())).isoformat()
         elif aktion == "loeschen":
+            kalender_tracker_update(rows, r, alt_schluessel, loeschen=True)
             rows.pop(idx)
             speichere_tracker(rows)
             return {"ok": True}
         else:
             raise ValueError("Unbekannte Aktion")
         speichere_tracker(rows)
+        kalender_tracker_update(rows, r, alt_schluessel, manuell=r.get("Status") != alt_status)
         if r.get("Status") != alt_status:
             pipeline_log.log_uebergang(
                 r["Firma"], r["Position"], alt_status, r["Status"],
                 link=r.get("Link", ""),
                 quelle="rueckgaengig" if daten.get("rueckgaengig") else "cockpit")
     return {"ok": True, "eintrag": r, "followup_tage": followup_tage()}
+
+
+def _kalender_pfad():
+    return TRACKER_PFAD.parent / "termine.json"
+
+
+def kalender_tracker_update(rows, row, alt_schluessel, *, loeschen=False, manuell=False):
+    pfad = _kalender_pfad()
+    if not pfad.exists() or sum(termine.schluessel(r) == alt_schluessel for r in rows) > 1:
+        return
+    daten = termine.lade(pfad)
+    betroffen = [t for t in daten["termine"] if termine.schluessel(t) == alt_schluessel]
+    if not betroffen and not manuell and not loeschen:
+        return
+    if manuell or loeschen:
+        daten["meldungen"] = [m for m in daten["meldungen"] if termine.schluessel(m) != alt_schluessel]
+    else:
+        for m in daten["meldungen"]:
+            if termine.schluessel(m) == alt_schluessel:
+                m.update(Firma=row["Firma"], Position=row["Position"])
+    if loeschen:
+        daten["termine"] = [t for t in daten["termine"] if t not in betroffen]
+    else:
+        for t in betroffen:
+            t.update(Firma=row["Firma"], Position=row["Position"])
+            if manuell:
+                t["erledigt"] = list(termine.REGELN)
+    termine.speichere(pfad, daten)
+
+
+def _kalender_vorschlaege(daten, rows, jetzt):
+    rows = [r for r in rows if not ist_beispielzeile(r)]
+    vorschlaege = termine.faellige_wechsel(daten["termine"], rows, jetzt)
+    vorschlaege.extend({"termin_id": t["id"], "Firma": t["Firma"], "Position": t["Position"],
+                        "phase": "wiedervorlage", "alt": "beworben", "neu": "follow-up"}
+                       for t in termine.wiedervorlagen(rows, followup_tage())
+                       if t["datum"] <= jetzt.date().isoformat())
+    return [v for v in vorschlaege if daten["regeln"][v["phase"]] != "aus"
+            and v["termin_id"] not in daten["unterdrueckt"]]
+
+
+def _kalender_wechsel(daten, rows, v, automatisch=False):
+    row = termine.bewerbung(v, rows)
+    if row is None or row["Status"] != v["alt"]:
+        raise ValueError("Bewerbung wurde inzwischen geändert")
+    vorher = {"Status": row["Status"], "Follow-up am": row["Follow-up am"]}
+    row["Status"] = v["neu"]
+    if v["phase"] == "wiedervorlage":
+        row["Follow-up am"] = date.today().isoformat()
+    else:
+        t = next(t for t in daten["termine"] if t["id"] == v["termin_id"])
+        t["erledigt"].append(v["phase"])
+        if v["phase"] == "ende":
+            t["zustand"] = "stattgefunden"
+    speichere_tracker(rows)
+    pipeline_log.log_uebergang(row["Firma"], row["Position"], vorher["Status"], row["Status"],
+                               link=row.get("Link", ""), quelle="automatisch" if automatisch else "kalender")
+    if automatisch:
+        daten["meldungen"].append({**v, "vorher": vorher, "id": os.urandom(12).hex()})
+
+
+def kalender_pruefen():
+    with _tracker_lock:
+        pfad = _kalender_pfad()
+        daten = termine.lade(pfad)
+        alle = lade_tracker()
+        rows = [r for r in alle if not ist_beispielzeile(r)]
+        vorschlaege = _kalender_vorschlaege(daten, rows, datetime.now())
+        geaendert = False
+        for v in vorschlaege:
+            if daten["regeln"][v["phase"]] != "automatisch":
+                continue
+            row = termine.bewerbung(v, rows)
+            if row is not None and row["Status"] == v["alt"]:
+                # CSV immer mit sämtlichen Zeilen speichern, auch Beispielzeilen.
+                _kalender_wechsel(daten, alle, v, automatisch=True)
+                geaendert = True
+        if geaendert:
+            termine.speichere(pfad, daten)
+
+
+def kalender_api(rows=None):
+    rows = rows if rows is not None else [r for r in lade_tracker() if not ist_beispielzeile(r)]
+    daten = termine.lade(_kalender_pfad())
+    echte = [{**t, "tracker_id": r["id"]} for t in daten["termine"]
+             if (r := termine.bewerbung(t, rows)) is not None]
+    jetzt = datetime.now()
+    return {"termine": sorted(echte + termine.wiedervorlagen(rows, followup_tage()),
+                              key=lambda t: (t["datum"], t["uhrzeit"])),
+            "regeln": daten["regeln"], "arten": termine.ARTEN,
+            "vorschlaege": [v for v in _kalender_vorschlaege(daten, rows, jetzt)
+                             if daten["regeln"][v["phase"]] == "bestätigen"],
+            "meldungen": daten["meldungen"]}
+
+
+def kalender_aktion(d):
+    with _tracker_lock:
+        pfad = _kalender_pfad()
+        daten = termine.lade(pfad)
+        rows = lade_tracker()
+        aktion = d.get("aktion")
+        alt = next((t for t in daten["termine"] if t["id"] == d.get("id")), None)
+        if aktion == "speichern":
+            row = termine.bewerbung(d, rows)
+            if row is None or ist_beispielzeile(row):
+                raise ValueError("Bewerbung nicht eindeutig gefunden")
+            if d.get("id") and alt is None:
+                raise ValueError("Termin nicht gefunden")
+            t = termine.pruefe(d, row, alt)
+            if alt:
+                daten["termine"].remove(alt)
+            daten["termine"].append(t)
+            if (alt and t["art"] in termine.GESPRÄCHE and termine.start(t) > datetime.now()
+                    and termine.start(t) != termine.start(alt) and row["Status"] == "interview"):
+                v = {"termin_id": t["id"], "Firma": t["Firma"], "Position": t["Position"],
+                     "phase": "einladung", "alt": "interview", "neu": "eingeladen"}
+                _kalender_wechsel(daten, rows, v, automatisch=False)
+        elif aktion in ("absagen", "loeschen"):
+            if alt is None:
+                raise ValueError("Termin nicht gefunden")
+            if aktion == "absagen":
+                alt["zustand"] = "abgesagt"
+            else:
+                daten["termine"].remove(alt)
+        elif aktion == "regeln":
+            for k, v in d.get("regeln", {}).items():
+                if k not in termine.REGELN or v not in ("automatisch", "bestätigen", "aus"):
+                    raise ValueError("Ungültige Kalenderregel")
+                daten["regeln"][k] = v
+        elif aktion == "bestaetigen":
+            v = next((v for v in _kalender_vorschlaege(daten, rows, datetime.now())
+                      if v["termin_id"] == d.get("id") and v["phase"] == d.get("phase")), None)
+            if v is None:
+                raise ValueError("Dieser Wechsel ist nicht mehr fällig")
+            _kalender_wechsel(daten, rows, v)
+        elif aktion in ("rueckgaengig", "gelesen"):
+            m = next((m for m in daten["meldungen"] if m["id"] == d.get("id")), None)
+            if m is None:
+                raise ValueError("Meldung nicht gefunden")
+            if aktion == "rueckgaengig":
+                row = termine.bewerbung(m, rows)
+                if row is None or row["Status"] != m["neu"]:
+                    raise ValueError("Die Bewerbung wurde inzwischen geändert")
+                row.update(m["vorher"])
+                for t in daten["termine"]:
+                    if termine.schluessel(t) == termine.schluessel(row):
+                        t["erledigt"] = list(termine.REGELN)
+                if m["phase"] == "wiedervorlage":
+                    daten["unterdrueckt"].append(m["termin_id"])
+                speichere_tracker(rows)
+                pipeline_log.log_uebergang(row["Firma"], row["Position"], m["neu"], m["alt"],
+                                           link=row.get("Link", ""), quelle="rueckgaengig")
+            daten["meldungen"].remove(m)
+        else:
+            raise ValueError("Unbekannte Kalenderaktion")
+        termine.speichere(pfad, daten)
+    if aktion in ("speichern", "regeln"):
+        kalender_pruefen()
+    return {"ok": True}
 
 
 def oeffne_datei(rel: str, im_finder: bool = False) -> dict:
@@ -977,6 +1135,7 @@ STATISCH = {
     "/": (APP_DIR / "index.html", "text/html; charset=utf-8"),
     "/app.css": (APP_DIR / "app.css", "text/css; charset=utf-8"),
     "/app.js": (APP_DIR / "app.js", "application/javascript; charset=utf-8"),
+    "/kalender.js": (APP_DIR / "kalender.js", "application/javascript; charset=utf-8"),
     "/einstellungen.js": (APP_DIR / "einstellungen.js",
                           "application/javascript; charset=utf-8"),
     "/lebenslauf.js": (APP_DIR / "lebenslauf.js",
@@ -1056,6 +1215,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"jobs": lade_jobs(),
                                    "aussortiert": lade_aussortiert(),
                                    "stand": _mtime(JOBS_PFAD)})
+            if url.path == "/api/kalender.ics":
+                with _tracker_lock:
+                    body = termine.ics(kalender_api()["termine"])
+                self.send_response(200)
+                self.send_header("Content-Type", "text/calendar; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="jobscout.ics"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if url.path == "/api/tracker":
                 return self._json(tracker_api())
             if url.path == "/api/dokumente":
@@ -1143,6 +1312,8 @@ class Handler(BaseHTTPRequestHandler):
             if pfad.startswith("/api/formulieren/"):
                 return self._json(cv_formulieren.aktion(
                     pfad[len("/api/formulieren/"):], daten))
+            if pfad == "/api/kalender":
+                return self._json(kalender_aktion(daten))
             if pfad == "/api/tracker":
                 return self._json(tracker_aktion(daten))
             if pfad == "/api/bewerbungsablauf":
@@ -1260,6 +1431,15 @@ def main():
     print(f"JobScout Cockpit läuft auf {url}  (Strg+C beendet)")
     if "--kein-browser" not in sys.argv:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    def kalender_loop():
+        while True:
+            try:
+                kalender_pruefen()
+            except Exception as exc:
+                print(f"Kalenderprüfung fehlgeschlagen: {exc}", file=sys.stderr)
+            time.sleep(60)
+
+    threading.Thread(target=kalender_loop, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

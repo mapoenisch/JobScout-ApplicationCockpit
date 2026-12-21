@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
 
 const STATUS_CHIP = {
   vorbereitet: "", beworben: "info", "follow-up": "warn",
-  interview: "neu", absage: "bad", angebot: "ok",
+  eingeladen: "neu", interview: "neu", "entscheidung offen": "warn", absage: "bad", angebot: "ok",
 };
 const ICON = {
   doc: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
@@ -196,6 +196,8 @@ async function ladeAlles() {
   if (tracker) {
     state.tracker = tracker.eintraege;
     state.statuswerte = tracker.statuswerte;
+    state.statuslabels = tracker.statuslabels;
+    state.kalender = tracker.kalender;
     state.followupTage = tracker.followup_tage ?? state.followupTage;
     state.kalibrierung = tracker.kalibrierung || null;
   } else if (status?.followup_tage) {
@@ -336,7 +338,7 @@ function setHeader(titel, sub, aktionen = "", { subHtml = false } = {}) {
 
 /* ---------- Router ---------- */
 const VIEWS = {
-  dashboard: renderDashboard, stellen: renderStellen, pipeline: renderPipeline,
+  dashboard: () => { renderDashboard(); kalenderBinden(); }, stellen: renderStellen, pipeline: renderPipeline,
   dokumente: renderDokumente, interview: renderInterview, skills: renderSkills,
   automationen: renderAutomationen,
 };
@@ -499,6 +501,8 @@ function renderDashboard() {
       <div><small>Interviews</small><b>${s.pipeline.interview || 0}</b><span>${s.pipeline.angebot ? `${s.pipeline.angebot} Angebot` : "keins geplant"}</span></div>
     </div>
 
+    ${kalenderHinweiseHtml()}
+    ${kalenderDashboardHtml()}
     <div class="grid grid-karte">
       <div class="card karte-top">
         <div class="card-head"><h2>Top-Stellen</h2><span class="spacer"></span>
@@ -1444,15 +1448,14 @@ function bewerbungStarten() {
 
 async function zeigeAblaufErgebnis(r) {
   const teile = [];
-  if (r.followups?.length) teile.push(`${r.followups.length} Wiedervorlage(n) auf Follow-up gesetzt`);
+  if (r.followups?.length) teile.push(`${r.followups.length} Wiedervorlage(n) fällig`);
   if (r.faelle?.length) teile.push(`${r.faelle.length} Analysefall${r.faelle.length === 1 ? "" : "e"} vorbereitet`);
   if (r.uebersprungen?.length) teile.push(`${r.uebersprungen.length} übersprungen`);
   toast(teile.join(" · ") || "Nichts zu tun");
   (r.uebersprungen || []).slice(0, 3).forEach((x) =>
     toast(`${x.firma || x.titel}: ${x.grund}`, true));
   auswahlLeeren();
-  // Die Vorbereitung ändert Tracker-Einträge serverseitig (z. B. fällige Wiedervorlagen → follow-up).
-  // Ohne Neuladen würden Pipeline und Dashboard weiter den alten Cache zeigen.
+  // Pipeline und Dashboard nach dem Bewerbungsablauf aktualisieren.
   await ladeAlles();
   if (r.naechster) location.hash = `#analyse?fall=${encodeURIComponent(r.naechster)}`;
   else await route();
@@ -1547,16 +1550,8 @@ function workflowTerminal(name) {
 /* ================================================================
    PIPELINE (Kanban & Liste)
    ================================================================ */
-const STATUS_LABEL = {
-  vorbereitet: "Vorbereitet",
-  beworben: "Beworben",
-  "follow-up": "Nachgefasst",
-  interview: "Interview",
-  absage: "Absage",
-  angebot: "Angebot",
-};
 function pipelineStatusLabel(st) {
-  return STATUS_LABEL[st] || (st ? st.charAt(0).toUpperCase() + st.slice(1) : "");
+  return state.statuslabels?.[st] || (st ? st.charAt(0).toUpperCase() + st.slice(1) : "");
 }
 
 function followupBeschreibung(r) {
@@ -1594,7 +1589,8 @@ async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung 
     aktion = "nachgefasst";
     meldung ??= (eintrag) => `${r.Firma} → Heute nachgefasst (${fmtDatum(eintrag["Follow-up am"] || isoDatum())})`;
   }
-  const payload = aktion === "update" ? { aktion: "update", id: r.id, Status: zielStatus } : { aktion, id: r.id };
+  const pruefen = { Firma: r.Firma, Position: r.Position, Link: r.Link, "Erstellt am": r["Erstellt am"], Status: r.Status };
+  const payload = aktion === "update" ? { aktion: "update", id: r.id, Status: zielStatus, pruefen } : { aktion, id: r.id, pruefen };
   const altIdx = $$("#view [data-id]").findIndex((el) => +el.dataset.id === r.id);
   let res;
   try {
@@ -1653,10 +1649,10 @@ function kalibrierungHtml() {
 }
 
 function renderPipeline({ fokus = null, sprung = true } = {}) {
-  const statuswerte = state.statuswerte.length ? state.statuswerte
-    : ["vorbereitet", "beworben", "follow-up", "interview", "absage", "angebot"];
+  const statuswerte = state.statuswerte;
   const query = new URLSearchParams(location.hash.split("?")[1] || "");
   if (sprung) {
+    if (query.get("kalender") === "1") state.pipelineAnsicht = "kalender";
     if (query.get("faellig") === "1") state.pipelineFilter = "faellig";
     else if (query.get("status") && statuswerte.includes(query.get("status"))) state.pipelineFilter = query.get("status");
     else if (query.has("id")) state.pipelineFilter = "alle";
@@ -1669,6 +1665,7 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
   setHeader("Bewerbungs-Pipeline",
     ansicht === "board"
       ? `${state.tracker.length} Einträge · Status direkt an der Karte ändern oder per Drag & Drop verschieben`
+      : ansicht === "kalender" ? "Termine und Wiedervorlagen im Überblick"
       : `${state.tracker.length} Einträge · Status direkt in der Zeile ändern`,
     `<button class="btn btn-primary" id="neu-eintrag">${ICON.plus}Bewerbung hinzufügen</button>`);
 
@@ -1707,15 +1704,17 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
       <div class="segment pipe-ansicht" role="group" aria-label="Darstellung">
         <button type="button" data-pipe-ansicht="board" class="${ansicht === "board" ? "an" : ""}" aria-pressed="${ansicht === "board"}">Board</button>
         <button type="button" data-pipe-ansicht="liste" class="${ansicht === "liste" ? "an" : ""}" aria-pressed="${ansicht === "liste"}">Liste</button>
+        <button type="button" data-pipe-ansicht="kalender" class="${ansicht === "kalender" ? "an" : ""}" aria-pressed="${ansicht === "kalender"}">Kalender</button>
       </div>
     </div>
-    ${kalibrierungHtml()}
-    ${ansicht === "liste" ? `
+    ${kalenderHinweiseHtml()}
+    ${ansicht === "kalender" ? kalenderHtml() : kalibrierungHtml()}
+    ${ansicht === "kalender" ? "" : ansicht === "liste" ? `
       <div class="card">
         <div class="liste pipe-liste">${gezeigte.length ? gezeigte.map(pipelineZeile).join("")
           : '<div class="leer">Keine Bewerbungen in diesem Filter.</div>'}</div>
       </div>` : `
-      <div class="kanban ${spalten.length === 1 ? "kanban-einzel" : ""}">${spalten.map((st) => {
+      <div class="kanban ${spalten.length === 1 ? "kanban-einzel" : ""}" style="--kanban-spalten:${spalten.length}">${spalten.map((st) => {
         const karten = gezeigte.filter((r) => r.Status === st);
         return `<div class="spalte" data-status="${st}">
           <div class="spalte-kopf"><span class="farbe"></span>${esc(pipelineStatusLabel(st))}<span class="zahl">${karten.length}</span></div>
@@ -1723,6 +1722,7 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
         </div>`;
       }).join("")}</div>`}`;
 
+  kalenderBinden();
   $("#neu-eintrag").addEventListener("click", () => eintragDialog());
   const setzePipeFilter = (zielFilter, fokusZiel) => {
     state.pipelineFilter = zielFilter;
@@ -1755,7 +1755,8 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
       const id = +e.dataTransfer.getData("text/plain");
       const r = state.tracker.find((x) => x.id === id);
       if (!r || r.Status === sp.dataset.status) return;
-      await trackerStatusAendern(r, sp.dataset.status);
+      const res = await trackerStatusAendern(r, sp.dataset.status);
+      if (res && ["eingeladen", "interview"].includes(sp.dataset.status)) kalenderDialog({}, r);
     });
   });
   $$("[data-status-id]").forEach((sel) => sel.addEventListener("change", async (e) => {
@@ -1783,8 +1784,7 @@ function renderPipeline({ fokus = null, sprung = true } = {}) {
 }
 
 function statusAuswahlHtml(r) {
-  const werte = state.statuswerte.length ? state.statuswerte
-    : ["vorbereitet", "beworben", "follow-up", "interview", "absage", "angebot"];
+  const werte = state.statuswerte;
   return `<select class="status-wahl" data-status-id="${r.id}" aria-label="Status für ${esc(r.Firma)}">
     ${werte.map((s) => {
       const label = s === "follow-up" && r.Status !== "follow-up" ? "Heute nachgefasst" : pipelineStatusLabel(s);
@@ -1800,6 +1800,7 @@ function karteAktionenHtml(r) {
     ${statusAuswahlHtml(r)}
     ${r.dokumente.length ? `<button class="btn btn-sm" data-docs="${r.id}" aria-label="Unterlagen (${r.dokumente.length})">${ICON.doc}${r.dokumente.length}</button>` : ""}
     ${r.Link ? `<a class="btn btn-sm" href="${safeUrl(r.Link)}" target="_blank" rel="noopener" aria-label="Anzeige für ${esc(r.Firma)} öffnen" title="Anzeige">${ICON.ext}</a>` : ""}
+    <button class="btn btn-sm" data-kalender-bewerbung="${r.id}">Termin</button>
     <button class="btn btn-sm" data-bearbeiten="${r.id}">Bearbeiten</button>`;
 }
 
@@ -1816,6 +1817,7 @@ function karte(r) {
       <span title="Erstellt am ${fmtDatum(r["Erstellt am"])}">Erstellt: ${kurzDatum(r["Erstellt am"]) || "–"}</span>
       ${r["Beworben am"] ? `<span title="Beworben am ${fmtDatum(r["Beworben am"])}">Beworben: ${kurzDatum(r["Beworben am"])} (${tage} T.)</span>` : ""}
       ${fu ? `<span>${fu}</span>` : ""}
+      ${kalenderNaechster(r)}
       ${r.faellig ? '<span class="chip warn" style="justify-self:start;margin-top:4px">Wiedervorlage fällig</span>' : ""}
       ${r.Notizen ? `<span class="notiz" style="margin-top:4px">${esc(r.Notizen)}</span>` : ""}
     </div>
@@ -1862,8 +1864,7 @@ function inTagenAb(iso, n) {
 function eintragDialog(r) {
   const neu = !r;
   r = r || { Firma: "", Position: "", Link: "", Status: "vorbereitet", Notizen: "", Ergebnis: "", "Beworben am": "", "Follow-up am": "" };
-  const werte = state.statuswerte.length ? state.statuswerte
-    : ["vorbereitet", "beworben", "follow-up", "interview", "absage", "angebot"];
+  const werte = state.statuswerte;
   const zeigeDatenInitial = !neu || r.Status !== "vorbereitet";
   const fuLabel = r.Status === "follow-up" ? "Follow-up / Kontakt am" : "Wiedervorlage (Follow-up ab)";
   dialog(`
@@ -2876,4 +2877,14 @@ window.matchMedia("(max-width: 820px)").addEventListener("change", (e) => {
     return;
   }
   await route();
+  setInterval(async () => {
+    if (document.hidden || $("#dialog").open) return;
+    const vorher = JSON.stringify(state.kalender);
+    try {
+      const tracker = await api("/api/tracker");
+      if (JSON.stringify(tracker.kalender) === vorher) return;
+      await ladeAlles();
+      if (location.hash.startsWith("#pipeline") || location.hash.startsWith("#dashboard") || !location.hash) await route();
+    } catch { /* Der nächste Abruf versucht es erneut. */ }
+  }, 60000);
 })();

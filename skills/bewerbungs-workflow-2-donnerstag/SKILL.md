@@ -9,7 +9,7 @@ Führe im Ordner /Users/marcpoenisch/Projekte/JobScout folgende Schritte aus:
 
 * Prüfe: Gibt es Zeilen mit Status "beworben", deren "Beworben am" länger als 12 Tage zurückliegt und bei denen "Ergebnis" leer ist?
 
-* Falls ja, liste mir diese Firmen zu Beginn als FOLLOW-UP-ERINNERUNG auf und setze ihren Status auf "follow-up".
+* Falls ja, liste mir diese Firmen zu Beginn als FOLLOW-UP-ERINNERUNG auf und frage, ob ich tatsächlich nachgefasst habe. Setze den Status erst nach meiner Bestätigung auf "follow-up".
 
 * Lies jobs_ranked.csv und zeige mir die NEUEN Stellen mit Score >= 50 als nummerierte Kurzliste (Titel, Firma, Ort, Score, Link), maximal die besten 15. 
 

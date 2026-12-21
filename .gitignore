@@ -55,3 +55,7 @@ interview/
 
 # Statusverlauf der Bewerbungen (persönliche Daten)
 pipeline_status_log.csv
+
+# Lokale Kalenderdaten
+termine.json
+termine.json.tmp
