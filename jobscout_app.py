@@ -60,6 +60,8 @@ PORT = int(os.environ.get("JOBSCOUT_PORT", "8765"))
 
 TRACKER_PFAD = BASIS / "bewerbungen_tracker.csv"
 JOBS_PFAD = BASIS / "jobs_ranked.csv"
+AUSSORTIERT_PFAD = BASIS / "jobs_aussortiert.csv"
+BEHALTEN_PFAD = BASIS / "jobs_behalten.json"
 BEWERBUNGEN_DIR = BASIS / "bewerbungen"
 LAUF_LOG = BASIS / "lauf.log"
 
@@ -179,12 +181,18 @@ def tracker_api() -> dict:
             "kalibrierung": pipeline_log.kalibrierung()}
 
 
-def lade_jobs() -> list[dict]:
-    if not JOBS_PFAD.exists():
+def lade_aussortiert() -> list[dict]:
+    """Per Ausschluss entfernte Stellen, der Grund steht in "gruende"."""
+    return lade_jobs(AUSSORTIERT_PFAD)
+
+
+def lade_jobs(pfad: Path | None = None) -> list[dict]:
+    pfad = pfad or JOBS_PFAD
+    if not pfad.exists():
         return []
     tracker_firmen = {_norm_firma(r["Firma"]) for r in lade_tracker()
                       if not ist_beispielzeile(r)}
-    with open(JOBS_PFAD, encoding="utf-8-sig", newline="") as f:
+    with open(pfad, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f, delimiter=";"))
     jobs = []
     for i, r in enumerate(rows):
@@ -205,6 +213,7 @@ def lade_jobs() -> list[dict]:
                         if g.strip()],
             "link": (r.get("Link") or "").strip(),
             "quelle": (r.get("Quelle") or "").strip(),
+            "ohne_text": (r.get("Text") or "").strip().lower() == "nein",
             "im_tracker": _norm_firma(r.get("Firma") or "") in tracker_firmen,
         })
     return jobs
@@ -837,7 +846,7 @@ def setze_einstellungen_zurueck() -> dict:
 
 
 def _bewertbare_jobs(js) -> list:
-    """Stellen aus jobs_ranked.csv + Beschreibung aus jobs_gesehen.db."""
+    """Gelistete und aussortierte Stellen + Beschreibung aus jobs_gesehen.db."""
     beschreibungen = {}
     db = BASIS / "jobs_gesehen.db"
     if db.exists():
@@ -847,13 +856,15 @@ def _bewertbare_jobs(js) -> list:
                 "SELECT key, COALESCE(beschreibung, '') FROM gesehen"))
         finally:
             con.close()
+    behalten = js.lade_behalten(BEHALTEN_PFAD)
     jobs = []
-    for d in lade_jobs():
+    for d in lade_jobs() + lade_aussortiert():
         j = js.Job(titel=d["titel"], firma=d["firma"], ort=d["ort"],
                    veroeffentlicht=d["datum"], url=d["link"], quelle=d["quelle"],
                    remote=d["remote"])
         j.beschreibung = beschreibungen.get(j.key, "")
         j.neu = d["neu"]
+        j.behalten = j.key in behalten
         jobs.append((j, d))
     return jobs
 
@@ -913,9 +924,28 @@ def neu_bewerten() -> dict:
                       key=lambda j: j.score, reverse=True)
     with _tracker_lock:
         js.schreibe_csv(relevant, str(JOBS_PFAD))
+        js.schreibe_csv([j for j, _ in paare if j.score < 0], str(AUSSORTIERT_PFAD))
         js.schreibe_html(relevant, str(BASIS / "jobs_report.html"))
     return {"ok": True, "bewertet": len(relevant),
             "ausgeschlossen": len(paare) - len(relevant)}
+
+
+def stelle_behalten(daten: dict) -> dict:
+    """Hebt den Ausschluss für eine einzelne Stelle dauerhaft auf."""
+    js = _job_scout()
+    titel, firma = daten.get("titel"), daten.get("firma")
+    if not any(j["titel"] == titel and j["firma"] == firma
+               for j in lade_aussortiert()):
+        raise ValueError("Diese Stelle ist nicht mehr unter den aussortierten")
+    key = js.Job(titel=titel, firma=firma, ort="", veroeffentlicht="",
+                 url="", quelle="").key
+    with _tracker_lock:
+        alle = sorted(js.lade_behalten(BEHALTEN_PFAD) | {key})
+        tmp = BEHALTEN_PFAD.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(alle, ensure_ascii=False, indent=2) + "\n",
+                       encoding="utf-8")
+        os.replace(tmp, BEHALTEN_PFAD)
+    return neu_bewerten()
 
 
 # ============================================================
@@ -1003,6 +1033,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(status_api())
             if url.path == "/api/jobs":
                 return self._json({"jobs": lade_jobs(),
+                                   "aussortiert": lade_aussortiert(),
                                    "stand": _mtime(JOBS_PFAD)})
             if url.path == "/api/tracker":
                 return self._json(tracker_api())
@@ -1131,6 +1162,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(unterlagen.baue_mappe(daten))
             if pfad == "/api/einstellungen/vorschau":
                 return self._json(vorschau(daten))
+            if pfad == "/api/jobs/behalten":
+                return self._json(stelle_behalten(daten))
             if pfad == "/api/einstellungen/neu_bewerten":
                 return self._json(neu_bewerten())
             if pfad == "/api/einstellungen/zuruecksetzen":

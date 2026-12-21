@@ -17,8 +17,14 @@ class TestScoutTask(unittest.TestCase):
         self.assertEqual(cmd[0], jobscout_app.PYTHON_SCOUT)
         self.assertEqual(Path(cmd[1]), jobscout_app.BASIS / "job_scout.py")
         for part in cmd:
-            self.assertNotIn("/Users/marcpoenisch/Projekte", part)
             self.assertNotIn("run_job_scout.sh", part)
+
+    def test_quellcode_enthaelt_keine_festen_benutzerpfade(self):
+        # Den Quelltext prüfen, nicht den fertigen Befehl: Der enthält immer
+        # den Ordner, in dem das Projekt gerade liegt.
+        for datei in sorted(ROOT.glob("*.py")):
+            with self.subTest(datei.name):
+                self.assertNotRegex(datei.read_text(encoding="utf-8"), r"/Users/\w")
 
     def test_find_python_scout_prefers_local_venv(self):
         if plattform.os_name() == "windows":

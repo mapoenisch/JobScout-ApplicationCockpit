@@ -188,6 +188,7 @@ async function ladeAlles() {
   }
   if (jobs) {
     state.jobs = jobs.jobs;
+    state.aussortiert = jobs.aussortiert || [];
     state.jobsStand = jobs.stand;
     gleicheAuswahlAb();
   }
@@ -675,6 +676,7 @@ function renderStellen() {
         <strong id="treffer-zahl" role="status"></strong>
         <span id="treffer-filter" class="muted"></span>
         <button type="button" class="btn btn-sm" id="treffer-reset" hidden>Filter zurücksetzen</button>
+        ${state.aussortiert?.length ? `<button type="button" class="btn btn-sm" id="aussortiert">Aussortiert (${state.aussortiert.length})</button>` : ""}
         <a class="small muted report-link" href="/report/jobs" target="_blank" rel="noopener">${ICON.ext}HTML-Report</a>
       </div>
       <div id="auswahl-bar"></div>
@@ -700,11 +702,42 @@ function renderStellen() {
     e.currentTarget.setAttribute("aria-expanded", state.stellenFilterMehrOffen);
   });
   $("#treffer-reset").addEventListener("click", resetStellenFilter);
+  $("#aussortiert")?.addEventListener("click", aussortiertDialog);
   $("#stelle-pdf").addEventListener("click", async () => {
     await ensureScripts(["/lebenslauf.js", "/analyse.js"]);
     anzeigeDialog("pdf");
   });
   zeichneJobs();
+}
+
+/* Per Ausschluss entfernte Stellen mit Grund – einzeln zurückholbar. */
+function aussortiertDialog() {
+  const liste = state.aussortiert;
+  dialog(`<div class="dialog-body"><h2>Aussortierte Stellen (${liste.length})</h2>
+    <p class="muted" style="margin:0">Diese Stellen treffen einen deiner <a href="#einstellungen?tab=ausschluesse" data-schliessen>Ausschlüsse</a>. „Trotzdem behalten“ gilt auch für spätere Suchläufe.</p>
+    <div class="liste">${liste.map((j, i) => `<div class="zeile job">
+      <div class="zeile-main">
+        <div class="zeile-titel">${esc(j.titel)}</div>
+        <div class="zeile-meta"><span>${esc(j.firma)}</span><span>${esc(kurzOrt(j.ort))}</span></div>
+        <ul class="gruende">${j.gruende.map((g) => `<li class="minus">${esc(g)}</li>`).join("")}</ul>
+      </div>
+      <div class="job-aktionen">
+        <button class="btn btn-sm btn-soft" data-behalten="${i}" aria-label="Trotzdem behalten: ${esc(j.titel)} bei ${esc(j.firma)}">Trotzdem behalten</button>
+        <a class="btn btn-sm" href="${safeUrl(j.link)}" target="_blank" rel="noopener" aria-label="Original-Anzeige öffnen: ${esc(j.titel)} bei ${esc(j.firma)}">${ICON.ext}Anzeige</a>
+      </div>
+    </div>`).join("")}</div></div>
+    <div class="dialog-foot"><button class="btn" data-schliessen>Schließen</button></div>`, (d) => {
+    $$("[data-behalten]", d).forEach((b) => b.addEventListener("click", async () => {
+      const j = liste[+b.dataset.behalten];
+      b.disabled = true;
+      const r = await sicher(() => api("/api/jobs/behalten", { titel: j.titel, firma: j.firma }),
+        `„${j.titel}“ ist wieder in der Liste`);
+      if (!r) { b.disabled = false; return; }
+      await ladeAlles();
+      renderStellen();
+      if (state.aussortiert.length) aussortiertDialog(); else d.close();
+    }));
+  });
 }
 
 function resetStellenFilter() {
@@ -765,6 +798,7 @@ function jobZeile(j) {
         ${j.remote ? '<span class="chip info">Remote</span>' : ""}
         ${j.im_tracker ? '<span class="chip warn">schon im Tracker</span>' : ""}
         <span class="chip">${esc(j.quelle)}</span>
+        ${j.ohne_text ? '<span class="chip warn" title="Die Quelle hat keinen Anzeigentext geliefert. Der Score beruht nur auf Titel, Firma und Ort.">Bewertung unvollständig</span>' : ""}
         ${j.datum ? `<span>${fmtDatum(j.datum)}</span>` : ""}
       </div>
       ${woerter.length ? `<div class="treffer">${woerter.map((w) => `<em>${esc(w)}</em>`).join(" ")}</div>` : ""}

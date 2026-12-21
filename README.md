@@ -240,7 +240,10 @@ nichts herunter.
 - Suchlauf nur auf Knopfdruck im Cockpit, kein Zeitplan
 - Regelbasiertes Scoring (0–100) mit Titel- und Text-Keywords, Malus,
   Ausschlüssen, Remote-/Lokal-Bonus und Frische-Bonus
-- Verneinungs-Erkennung: „keine Kaltakquise“ wird zum Bonus statt zum Malus
+- Verneinungs-Erkennung: „keine Kaltakquise“ wird zum Bonus statt zum Malus,
+  „keine Zeitarbeit“ löst keinen Ausschluss aus
+- Aussortierte Stellen bleiben mit Grund einsehbar und lassen sich einzeln
+  zurückholen
 - Wortgrenzen-Matching: „KI“ trifft nicht „Logistik“
 - NEU-Erkennung seit dem letzten Lauf (SQLite), macOS-Mitteilung ab Wunsch-Score
 - HTML-Report mit Score-Ampel und Begründung je Stelle, CSV-Export
@@ -327,8 +330,10 @@ einzeln abschalten.
 | **Arbeitnow** | offene API, kein Key | aktuelle Stellen ohne Suchbegriff, gefiltert wird erst über das Scoring | keine Keyword-Suche |
 | **LinkedIn** | manuell, nur in einer Claude-Session | Claude holt Treffer über den LinkedIn-MCP-Server, `linkedin_bridge.py` schreibt sie in `linkedin_treffer.json` | läuft nie automatisch; braucht eine gültige LinkedIn-Anmeldung |
 
-Für die besten Treffer lädt der Suchlauf die Beschreibung der BA-Anzeige nach
-(Standard: unter den Top 40) und bewertet neu. Bei vielen Anfragen können
+Die Suche der Bundesagentur liefert keinen Anzeigentext. Der Suchlauf lädt ihn
+für die besten BA-Stellen nach (Standard: 40 je Lauf), bewertet neu und
+verwendet gespeicherte Texte wieder. Stellen ohne Text sind im Cockpit mit
+„Bewertung unvollständig“ gekennzeichnet. Bei vielen Anfragen können
 Adzuna (503) und Himalayas (429) vorübergehend ablehnen; der Lauf geht dann
 weiter, die Warnung steht in `lauf.log`.
 
@@ -617,7 +622,7 @@ Sechs Reiter:
 | `.env` | Adzuna-API-Keys | **nein** |
 | `bewerbungen/` | Lebensläufe, Anschreiben, Bewerbungsmappen | teilweise |
 | `bewerbungen_tracker.csv` | Bewerbungs-Pipeline | ja |
-| `jobs_ranked.csv`, `jobs_gesehen.db`, `lauf.log`, Reports | Ergebnisse und Protokoll der Suchläufe | nein |
+| `jobs_ranked.csv`, `jobs_aussortiert.csv`, `jobs_behalten.json`, `jobs_gesehen.db`, `lauf.log`, Reports | Ergebnisse und Protokoll der Suchläufe | nein |
 
 Die Standardwerte für Profil und Scoring stehen am Anfang von `job_scout.py`
 (`PROFIL`, `SCORE_REGELN`) und `skill_radar.py` (`SKILL_KATALOG`,

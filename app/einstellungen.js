@@ -284,7 +284,7 @@ function tabSuchprofil() {
       Object.keys(p.quellen).map((q) => schalter(`profil.quellen.${q}`, QUELLEN_NAMEN[q]?.[0] || q, QUELLEN_NAMEN[q]?.[1] || "")).join(""))}
     ${abschnitt("Feintuning", "",
       `<div class="zahlen">
-        ${zahlFeld("profil.ba_details_top_n", "BA-Beschreibungen nachladen für Top", 0, 200, "0 = aus")}
+        ${zahlFeld("profil.ba_details_top_n", "Texte je Suchlauf nachladen (Arbeitsagentur)", 0, 200, "0 = aus")}
         ${zahlFeld("profil.benachrichtigung_ab_score", "Desktop-Mitteilung ab Score", 0, 100)}
       </div>`)}
   </div>`;
@@ -317,11 +317,11 @@ function tabScoring() {
 
 function tabAusschluesse() {
   return `<div class="einst-spalte" style="max-width:920px">
-    ${abschnitt("Ausschluss-Begriffe", "Taucht einer dieser Begriffe irgendwo in der Anzeige auf, fliegt die Stelle komplett raus. Teilwörter zählen, z. B. trifft „personaldienstleist“ auch „Personaldienstleister“.",
+    ${abschnitt("Ausschluss-Begriffe", "Taucht einer dieser Begriffe irgendwo in der Anzeige auf, wird die Stelle aussortiert. Wortanfänge zählen: „personaldienstleist“ trifft auch „Personaldienstleister“. Verneinungen wie „keine Zeitarbeit“ zählen nicht.",
       tagEditor("score_regeln.blacklist", "Begriff hinzufügen – Enter"), effektGross)}
     ${abschnitt("Gesperrte Firmen", "Stellen dieser Firmen tauchen nicht mehr auf. Es reicht ein Teil des Firmennamens.",
       tagEditor("score_regeln.firmen_blacklist", "Firma hinzufügen – Enter"), effektGross)}
-    <div class="hinweis info">${ICON.refresh}<div>„Speichern“ bewertet die vorhandenen Stellen sofort neu. Stellen, die früher ausgeschlossen wurden, kommen erst mit dem nächsten Suchlauf zurück.</div></div>
+    <div class="hinweis info">${ICON.refresh}<div>„Speichern“ bewertet die vorhandenen Stellen sofort neu. Aussortierte Stellen findest du unter „Stellen“ → „Aussortiert“. Nimmst du einen Ausschluss zurück, sind sie sofort wieder da.</div></div>
   </div>`;
 }
 

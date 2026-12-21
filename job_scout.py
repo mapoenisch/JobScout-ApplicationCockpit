@@ -12,6 +12,7 @@ Nutzung:
 
 Ausgabe:
     jobs_ranked.csv   – alle Treffer, sortiert nach Score
+    jobs_aussortiert.csv – per Ausschluss entfernte Stellen mit Grund
     jobs_report.html  – klickbarer Report für den Browser
 """
 
@@ -267,6 +268,7 @@ class Job:
     neu: bool = False       # erster Lauf, in dem diese Stelle auftaucht
     score: int = 0
     score_gruende: list = field(default_factory=list)
+    behalten: bool = False  # Ausschluss im Cockpit aufgehoben
 
     @property
     def key(self) -> str:
@@ -595,6 +597,43 @@ def lade_ba_beschreibung(job: Job) -> bool:
 # ============================================================
 
 DB_PFAD = "jobs_gesehen.db"
+AUSSORTIERT_PFAD = "jobs_aussortiert.csv"
+BEHALTEN_PFAD = "jobs_behalten.json"
+
+
+def lade_behalten(pfad: str | Path = BEHALTEN_PFAD) -> set[str]:
+    """Schlüssel der Stellen, die trotz Ausschluss in der Liste bleiben sollen."""
+    try:
+        daten = json.loads(Path(pfad).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {k for k in daten if isinstance(k, str)} if isinstance(daten, list) else set()
+
+
+def ergaenze_gespeicherte_texte(jobs: list[Job]):
+    """Übernimmt bereits früher geladene Beschreibungen samt Remote-Angabe
+    aus den BA-Details. So rückt mit jedem Lauf die nächste Gruppe von
+    BA-Stellen beim Nachladen auf. Nur bei gleicher URL: Titel und Firma
+    können auch zu einer neuen, anderen Anzeige gehören."""
+    if not Path(DB_PFAD).exists():
+        return
+    con = sqlite3.connect(DB_PFAD)
+    try:
+        # Ältere Datenbanken haben noch nicht alle Spalten
+        spalten = {r[1] for r in con.execute("PRAGMA table_info(gesehen)")}
+        texte = {}
+        if {"beschreibung", "url"} <= spalten:
+            remote = "remote" if "remote" in spalten else "0"
+            texte = {(key, url): (text, bool(ist_remote))
+                     for key, url, text, ist_remote in con.execute(
+                         f"SELECT key, url, beschreibung, {remote} FROM gesehen "
+                         "WHERE COALESCE(beschreibung, '') <> ''")}
+    finally:
+        con.close()
+    for j in jobs:
+        if not j.beschreibung and (j.key, j.url) in texte:
+            j.beschreibung, ist_remote = texte[j.key, j.url]
+            j.remote = j.remote or ist_remote
 
 
 def markiere_neue_jobs(jobs: list[Job]) -> int:
@@ -602,7 +641,9 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
 
     Noch unbekannte Stellen bekommen job.neu = True und werden mit allen
     Daten gespeichert. Bekannte Stellen werden aktualisiert (Score immer,
-    Beschreibung nur, wenn die neue länger ist). Die gespeicherten
+    Beschreibung nur, wenn die neue länger ist). Steht hinter einer
+    BA-Stelle eine neue Anzeige, ersetzt sie die alten Angaben ganz.
+    Die gespeicherten
     Beschreibungen sind die Datenbasis für skill_radar.py.
     Rückgabe: Anzahl neuer Stellen.
     """
@@ -616,11 +657,12 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
     # Migration: fehlende Spalten in älteren Datenbanken ergänzen
     spalten = {r[1] for r in con.execute("PRAGMA table_info(gesehen)")}
     for spalte, typ in [("ort", "TEXT"), ("url", "TEXT"), ("quelle", "TEXT"),
-                        ("score", "INTEGER"), ("beschreibung", "TEXT")]:
+                        ("score", "INTEGER"), ("beschreibung", "TEXT"),
+                        ("remote", "INTEGER")]:
         if spalte not in spalten:
             con.execute(f"ALTER TABLE gesehen ADD COLUMN {spalte} {typ}")
 
-    bekannt = {row[0] for row in con.execute("SELECT key FROM gesehen")}
+    bekannt = dict(con.execute("SELECT key, url FROM gesehen"))
 
     neue = 0
     jetzt = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -631,15 +673,23 @@ def markiere_neue_jobs(jobs: list[Job]) -> int:
             con.execute(
                 "INSERT OR IGNORE INTO gesehen "
                 "(key, erster_lauf, titel, firma, ort, url, quelle, "
-                "score, beschreibung) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "score, beschreibung, remote) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (j.key, jetzt, j.titel, j.firma, j.ort, j.url,
-                 j.quelle, j.score, j.beschreibung))
+                 j.quelle, j.score, j.beschreibung, int(j.remote)))
+        elif j.quelle == "Arbeitsagentur" and bekannt[j.key] != j.url:
+            con.execute(
+                "UPDATE gesehen SET ort = ?, url = ?, quelle = ?, score = ?, "
+                "beschreibung = ?, remote = ? WHERE key = ?",
+                (j.ort, j.url, j.quelle, j.score, j.beschreibung,
+                 int(j.remote), j.key))
         else:
             con.execute(
                 "UPDATE gesehen SET score = ?, beschreibung = CASE "
                 "WHEN length(COALESCE(beschreibung, '')) < length(?) "
-                "THEN ? ELSE beschreibung END WHERE key = ?",
-                (j.score, j.beschreibung, j.beschreibung, j.key))
+                "THEN ? ELSE beschreibung END, "
+                "remote = MAX(COALESCE(remote, 0), ?) WHERE key = ?",
+                (j.score, j.beschreibung, j.beschreibung, int(j.remote), j.key))
     con.commit()
     con.close()
     return neue
@@ -689,6 +739,40 @@ def ist_verneint(kw: str, text: str) -> bool | None:
     return True
 
 
+# Eine Verneinung zählt nur, wenn sie sich auf den Ausschluss-Begriff bezieht:
+# direkt davor oder nur durch diese Wörter getrennt ("keine Anfragen von …",
+# "keine Zeitarbeit oder …"). Bei allem anderen ("Ohne Vorkenntnisse arbeiten
+# Sie in Zeitarbeit") bleibt der Ausschluss; im Cockpit ist er rückholbar.
+_VERNEINUNG = re.compile(
+    r"(?<!\w)(?:kein(?:e[nmrs]?|erlei)?|ohne|nicht|no|not|without|zero)"
+    r"(?:[\s/&-]+(?:"
+    r"ein(?:e[nmrs]?)?|art|form|klassische\w*|reine\w*|"
+    r"von|durch|über|mit|in|als|per|via|seitens|"
+    r"anfragen?|anrufe?|angebote?|kontaktaufnahmen?|vermittlung|einsatz|"
+    r"zusammenarbeit|anstellung|beschäftigung|"
+    r"zeitarbeit|leiharbeit|arbeitnehmerüberlassung|personaldienstleist\w*|"
+    r"personalvermittl\w*|oder|und|noch|bzw\.?|or|any|kind|of|from|through"
+    r"))*[\s/&-]+$")
+
+
+def trifft_ausschluss(begriff: str, text: str) -> bool:
+    """True, wenn ein Wort mit dem Ausschluss-Begriff beginnt und mindestens
+    ein Vorkommen nicht verneint ist. text muss kleingeschrieben sein."""
+    begriff = begriff.strip().lower()
+    if not begriff:
+        return False
+    for m in re.finditer(rf"(?<!\w){re.escape(begriff)}", text):
+        if not _VERNEINUNG.search(text[max(0, m.start() - 80):m.start()]):
+            return True
+    return False
+
+
+# "Lead" als Vertriebsbegriff (Interessent), nicht als Führungsrolle
+_LEAD_FACHBEGRIFF = re.compile(
+    r"(?<!\w)leads?[\s-]?(?:gen(?:eration|erierung)?|manage(?:ment|r)|"
+    r"qualifi\w*|nurturing|scoring)(?!\w)")
+
+
 def score_job(job: Job) -> Job:
     """Bewertet einen Job nach den SCORE_REGELN (0–100, gekappt)."""
     titel_text = f"{job.titel} {job.firma}".lower()
@@ -696,15 +780,21 @@ def score_job(job: Job) -> Job:
     punkte = 0
     gruende = []
 
-    # Blacklist zuerst (Substring reicht hier, Begriffe sind lang genug)
+    # Ausschlüsse zuerst
     for bad in SCORE_REGELN["blacklist"]:
-        if bad in voll_text:
+        if trifft_ausschluss(bad, voll_text):
+            if job.behalten:
+                gruende.append(f"Ausschluss aufgehoben: '{bad}'")
+                continue
             job.score = -1
             job.score_gruende = [f"Ausschluss: '{bad}'"]
             return job
     firma_text = (job.firma or "").lower()
     for bad in SCORE_REGELN.get("firmen_blacklist", []):
         if bad and bad.lower() in firma_text:
+            if job.behalten:
+                gruende.append(f"Firmensperre aufgehoben: '{bad}'")
+                continue
             job.score = -1
             job.score_gruende = [f"Firma gesperrt: '{bad}'"]
             return job
@@ -740,7 +830,9 @@ def score_job(job: Job) -> Job:
 
     # Titel-Malus (nur wenn der Begriff im Stellentitel steht)
     for kw, p in SCORE_REGELN["titel_malus_keywords"].items():
-        if enthaelt_wort(kw, titel_text):
+        text = (_LEAD_FACHBEGRIFF.sub(" ", titel_text) if kw == "lead"
+                else titel_text)
+        if enthaelt_wort(kw, text):
             punkte += p
             gruende.append(f"Titel-Malus '{kw}' ({p})")
 
@@ -788,12 +880,13 @@ def schreibe_csv(jobs: list[Job], pfad: str = "jobs_ranked.csv"):
     with open(pfad, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(["Neu", "Score", "Titel", "Firma", "Ort", "Remote",
-                    "Veröffentlicht", "Gründe", "Link", "Quelle"])
+                    "Veröffentlicht", "Gründe", "Link", "Quelle", "Text"])
         for j in jobs:
             w.writerow(["NEU" if j.neu else "", j.score, j.titel, j.firma,
                         j.ort, "ja" if j.remote else "?",
                         j.veroeffentlicht[:10],
-                        " | ".join(j.score_gruende), j.url, j.quelle])
+                        " | ".join(j.score_gruende), j.url, j.quelle,
+                        "ja" if j.beschreibung else "nein"])
     print(f"  CSV geschrieben: {pfad}")
 
 
@@ -894,32 +987,43 @@ def main():
             alle.setdefault(job.key, job)
 
     print(f"\n{len(alle)} eindeutige Stellen gefunden. Bewerte...")
+    ergaenze_gespeicherte_texte(list(alle.values()))
+    behalten = lade_behalten()
+    for j in alle.values():
+        j.behalten = j.key in behalten
     bewertet = [score_job(j) for j in alle.values()]
-    relevant = sorted((j for j in bewertet if j.score >= 0),
-                      key=lambda j: j.score, reverse=True)
-    aussortiert = len(bewertet) - len(relevant)
-    if aussortiert:
-        print(f"  {aussortiert} Stellen durch Blacklist aussortiert.")
 
-    # BA-Beschreibungen für die Top-Treffer nachladen und neu bewerten
+    # BA-Beschreibungen nachladen und neu bewerten. Die Suche liefert bei der
+    # BA keinen Text, deshalb zählt hier die Rangfolge innerhalb der BA: Gegen
+    # Stellen mit Text aus anderen Quellen kämen sie nie in die Top N.
     top_n = PROFIL.get("ba_details_top_n", 0)
     if top_n:
-        kandidaten = [j for j in relevant[:top_n]
-                      if j.quelle == "Arbeitsagentur" and not j.beschreibung]
+        kandidaten = sorted(
+            (j for j in bewertet if j.quelle == "Arbeitsagentur"
+             and j.score >= 0 and not j.beschreibung),
+            key=lambda j: j.score, reverse=True)[:top_n]
         if kandidaten:
             print(f"Lade Beschreibungen für {len(kandidaten)} "
-                  f"BA-Top-Treffer nach...")
+                  f"BA-Stellen nach...")
             for j in kandidaten:
                 if lade_ba_beschreibung(j):
                     score_job(j)  # mit Beschreibung neu bewerten
                 time.sleep(0.2)  # API nicht fluten
-            relevant.sort(key=lambda j: j.score, reverse=True)
 
-    # Mit Gesehen-Datenbank abgleichen
-    anzahl_neu = markiere_neue_jobs(relevant)
+    relevant = sorted((j for j in bewertet if j.score >= 0),
+                      key=lambda j: j.score, reverse=True)
+    aussortiert = [j for j in bewertet if j.score < 0]
+    if aussortiert:
+        print(f"  {len(aussortiert)} Stellen durch Ausschlüsse aussortiert.")
+
+    # Mit Gesehen-Datenbank abgleichen. Aussortierte werden mitgespeichert,
+    # damit ihr Text da ist, wenn ein Ausschluss zurückgenommen wird.
+    markiere_neue_jobs(relevant + aussortiert)
+    anzahl_neu = sum(j.neu for j in relevant)
     print(f"  {anzahl_neu} Stellen sind NEU seit dem letzten Lauf.")
 
     schreibe_csv(relevant)
+    schreibe_csv(aussortiert, AUSSORTIERT_PFAD)
     schreibe_html(relevant)
 
     # Benachrichtigung bei neuen Top-Treffern
