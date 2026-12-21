@@ -26,6 +26,7 @@ const ICON = {
   refresh: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
   chat: '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+  upload: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
 };
 
 const STELLEN_FILTER = { q: "", min: 0, nurNeu: false, remote: false, quelle: "", ohneTracker: false };
@@ -38,7 +39,7 @@ const state = {
   status: null, jobs: [], jobsStand: null, tracker: [], statuswerte: [],
   auswahl: new Map(), auswahlGeladen: false, offen: new Set(),
   filter: allgemeineStellenFilter, stellenRoute: "",
-  stellenFilterMehrOffen: false,
+  stellenFilterMehrOffen: false, stellenDropAbort: null,
   pipelineFilter: "alle", pipelineAnsicht: null, pipelineMarkiert: null,
   limit: 60, taskPollTimers: {}, routeSeq: 0,
   dialogSeq: 0, claudeDialogLauf: null,
@@ -403,6 +404,9 @@ async function route(navigation = false) {
   } else {
     state.stellenRoute = "";
     state.nurAuswahl = false;
+    state.stellenDropAbort?.abort();
+    state.stellenDropAbort = null;
+    $("#stellen-drop-overlay")?.remove();
   }
   await VIEWS[routeView](reqId);
   if (reqId !== state.routeSeq) return;
@@ -652,7 +656,7 @@ function zaehleExtraFilter(f) {
 function renderStellen() {
   const quellen = [...new Set(state.jobs.map((j) => j.quelle))].filter(Boolean).sort();
   setHeader("Stellen", `Stand ${fmtDatum(state.jobsStand)}`,
-    `<button class="btn" id="stelle-pdf">${ICON.plus}Stellenanzeige hochladen</button>
+    `<button class="btn" id="stelle-pdf">${ICON.plus}Stelle aufnehmen</button>
      <button class="btn btn-primary" data-task="scout">${ICON.refresh}Neue Suche starten</button>`);
   const f = state.filter;
   const extraAnzahl = zaehleExtraFilter(f);
@@ -671,6 +675,14 @@ function renderStellen() {
         <label class="toggle"><input type="checkbox" id="f-remote" ${f.remote ? "checked" : ""}>Remote</label>
         <label class="toggle"><input type="checkbox" id="f-tracker" ${f.ohneTracker ? "checked" : ""}>Firmen im Tracker ausblenden</label>
         <label class="toggle" id="f-nur-auswahl-wrap" ${state.auswahl.size || state.nurAuswahl ? "" : "hidden"}><input type="checkbox" id="f-nur-auswahl" ${state.nurAuswahl ? "checked" : ""}><span id="f-nur-auswahl-text">Nur ausgewählte (${state.auswahl.size})</span></label>
+      </div>
+      <div class="stellen-drop-strip">
+        <label class="dropzone klein" id="stellen-dropzone">
+          ${ICON.upload}
+          <span><b>Stellenanzeigen überall ablegen</b> oder auswählen (PDF, Word, MD, TXT, PNG, JPG – auch mehrere)</span>
+          <input type="file" id="stellen-datei-input" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.markdown,.txt,.png,.jpg,.jpeg,.gdoc" multiple>
+        </label>
+        <button type="button" class="btn btn-sm" id="stellen-text-btn">${ICON.doc}Text einfügen</button>
       </div>
       <div class="treffer-info small">
         <strong id="treffer-zahl" role="status"></strong>
@@ -703,11 +715,320 @@ function renderStellen() {
   });
   $("#treffer-reset").addEventListener("click", resetStellenFilter);
   $("#aussortiert")?.addEventListener("click", aussortiertDialog);
-  $("#stelle-pdf").addEventListener("click", async () => {
-    await ensureScripts(["/lebenslauf.js", "/analyse.js"]);
-    anzeigeDialog("pdf");
+  $("#stelle-pdf").addEventListener("click", () => stellenImportDialog("dateien"));
+  $("#stellen-text-btn").addEventListener("click", () => stellenImportDialog("text"));
+  $("#stellen-datei-input").addEventListener("change", (e) => {
+    const dateien = [...e.target.files];
+    e.target.value = "";
+    if (dateien.length) stellenImportVonDateien(dateien);
   });
+  verdrahteStellenDrop();
   zeichneJobs();
+}
+
+function dateiAlsBase64(datei) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",", 2)[1] || "");
+    r.onerror = () => reject(new Error(`${datei.name} konnte nicht gelesen werden`));
+    r.readAsDataURL(datei);
+  });
+}
+
+function verdrahteStellenDrop() {
+  state.stellenDropAbort?.abort();
+  const ac = new AbortController();
+  state.stellenDropAbort = ac;
+  let overlay = $("#stellen-drop-overlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "stellen-drop-overlay";
+    overlay.className = "stellen-drop-overlay";
+    overlay.hidden = true;
+    overlay.innerHTML = `${ICON.upload}<b>Dateien hier ablegen, um Stellen aufzunehmen</b>
+      <span class="muted">PDF, Word (DOCX/DOC), Markdown, TXT, PNG oder JPG – auch mehrere zugleich</span>`;
+    $(".main").append(overlay);
+  }
+  const hatDateien = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  let tiefe = 0;
+  document.addEventListener("dragenter", (e) => {
+    if (!hatDateien(e)) return;
+    e.preventDefault();
+    tiefe++;
+    overlay.hidden = false;
+  }, { signal: ac.signal });
+  document.addEventListener("dragover", (e) => {
+    if (!hatDateien(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    overlay.hidden = false;
+  }, { signal: ac.signal });
+  document.addEventListener("dragleave", () => {
+    tiefe = Math.max(0, tiefe - 1);
+    if (!tiefe) overlay.hidden = true;
+  }, { signal: ac.signal });
+  document.addEventListener("drop", (e) => {
+    if (!hatDateien(e)) return;
+    e.preventDefault();
+    tiefe = 0;
+    overlay.hidden = true;
+    const dateien = [...(e.dataTransfer?.files || [])];
+    if (dateien.length) stellenImportVonDateien(dateien);
+  }, { signal: ac.signal });
+}
+
+function stellenImportDialog(modus = "dateien") {
+  dialog(`<div class="dialog-body">
+    <h2>Stellenanzeigen aufnehmen</h2>
+    <div class="segment" id="si-modus">
+      <button type="button" data-m="dateien" class="${modus === "dateien" ? "an" : ""}">Dateien hochladen</button>
+      <button type="button" data-m="text" class="${modus === "text" ? "an" : ""}">Text einfügen</button>
+    </div>
+    <div id="si-modus-inhalt"></div>
+    <div id="si-status"></div>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn" data-schliessen>Abbrechen</button></div>`, (d) => {
+    const zeige = (m) => {
+      $$("#si-modus button", d).forEach((b) => b.classList.toggle("an", b.dataset.m === m));
+      $("#si-modus-inhalt", d).innerHTML = m === "dateien" ? `
+        <p class="muted" style="margin:0">Unterstützt PDF, DOCX, DOC, Markdown, TXT sowie Bilder (PNG, JPG) – auch mehrere Dateien auf einmal. Google-Docs-Dateien erst in Google Docs als PDF oder Word herunterladen.</p>
+        <label class="dropzone" id="si-drop">${ICON.upload}<span><b>Dateien hierher ziehen</b> oder klicken</span>
+          <input type="file" id="si-dateien" class="dropzone-input" accept="application/pdf,.pdf,.docx,.doc,.md,.markdown,.txt,.png,.jpg,.jpeg,.gdoc" multiple></label>` : `
+        <div class="si-grid">
+          <label class="feld">Titel (optional)<input type="text" id="si-t-titel" placeholder="Wird sonst automatisch erkannt"></label>
+          <label class="feld">Firma (optional)<input type="text" id="si-t-firma"></label>
+          <label class="feld">Ort (optional)<input type="text" id="si-t-ort"></label>
+          <label class="feld">Datum (optional)<input type="date" id="si-t-datum"></label>
+        </div>
+        <label class="feld">Anzeigentext<textarea id="si-t-text" rows="8" placeholder="Text der Stellenanzeige hier einfügen …"></textarea></label>
+        <div style="text-align:right;margin-top:8px"><button type="button" class="btn btn-primary" id="si-t-ok">Erkennen &amp; prüfen</button></div>`;
+      if (m === "dateien") {
+        const drop = $("#si-drop", d);
+        $("#si-dateien", d).addEventListener("change", (e) => {
+          const dateien = [...e.target.files];
+          if (dateien.length) stellenImportVorbereiten({ dateien }, d);
+        });
+        drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("aktiv"); });
+        drop.addEventListener("dragleave", () => drop.classList.remove("aktiv"));
+        drop.addEventListener("drop", (e) => {
+          e.preventDefault();
+          drop.classList.remove("aktiv");
+          const dateien = [...(e.dataTransfer?.files || [])];
+          if (dateien.length) stellenImportVorbereiten({ dateien }, d);
+        });
+      } else {
+        $("#si-t-ok", d).addEventListener("click", () => {
+          stellenImportVorbereiten({
+            textPayload: {
+              text: $("#si-t-text", d).value,
+              titel: $("#si-t-titel", d).value,
+              firma: $("#si-t-firma", d).value,
+              ort: $("#si-t-ort", d).value,
+              datum: $("#si-t-datum", d).value,
+            },
+          }, d);
+        });
+      }
+    };
+    $$("#si-modus button", d).forEach((b) => b.addEventListener("click", () => zeige(b.dataset.m)));
+    zeige(modus);
+  });
+}
+
+async function stellenImportVonDateien(dateien) {
+  dialog(`<div class="dialog-body">
+    <h2>Stellenanzeigen werden ausgelesen …</h2>
+    <div id="si-status"><div class="hinweis info"><span class="an-spin"></span><div>${dateien.length} Datei${dateien.length > 1 ? "en werden" : " wird"} geprüft und erkannt …</div></div></div>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn" data-schliessen>Abbrechen</button></div>`);
+  await stellenImportVorbereiten({ dateien }, $("#dialog"));
+}
+
+async function stellenImportVorbereiten({ dateien, textPayload }, d) {
+  const status = $("#si-status", d);
+  const seq = state.dialogSeq;
+  try {
+    if (status) {
+      status.innerHTML = `<div class="hinweis info"><span class="an-spin"></span><div>Anzeige${dateien?.length > 1 ? "n werden" : " wird"} ausgelesen und bewertet …</div></div>`;
+    }
+    let payload;
+    if (dateien) {
+      const kodiert = [];
+      for (const f of dateien) {
+        if (/\.(gdoc|gsheet|gslides)$/i.test(f.name)) {
+          kodiert.push({ name: f.name, b64: dateiAlsBase64 ? await dateiAlsBase64(f) : "" });
+        } else {
+          kodiert.push({ name: f.name, b64: await dateiAlsBase64(f) });
+        }
+      }
+      payload = { dateien: kodiert };
+    } else {
+      payload = textPayload;
+    }
+    const erg = await api("/api/stellen/import/vorbereiten", payload);
+    if (seq !== state.dialogSeq || !d.open) return;
+    zeichneStellenImportPruefung(erg);
+  } catch (e) {
+    if (seq !== state.dialogSeq || !d.open) return;
+    if (status) status.innerHTML = `<div class="hinweis">${ICON.bell}<div>${esc(e.message)}</div></div>`;
+    else toast(e.message, true);
+  }
+}
+
+function siWarnungenHtml(e) {
+  const teile = [];
+  if (e.dublette?.vorhanden) {
+    teile.push(`<div class="hinweis" style="margin:0">${ICON.bell}<div><b>Mögliche Dublette:</b> ${esc(e.dublette.grund)}</div></div>`);
+  }
+  if (e.ausschluss_warnungen?.length) {
+    teile.push(`<div class="hinweis" style="margin:0">${ICON.bell}<div><b>Ausschluss-Hinweis:</b> ${e.ausschluss_warnungen.map(esc).join(" · ")} (eigene Stellen werden trotzdem aufgenommen)</div></div>`);
+  }
+  if (e.posting_guard?.urteil && String(e.posting_guard.urteil).startsWith("⚠")) {
+    teile.push(`<div class="hinweis" style="margin:0">${ICON.bell}<div><b>Anzeige geprüft (posting_guard):</b> Verdächtige Inhalte wurden vor der Bewertung bereinigt.</div></div>`);
+  }
+  if (e.gruende?.length) {
+    teile.push(`<div class="muted small">Bewertung: ${e.gruende.map(esc).join(" · ")}</div>`);
+  }
+  return teile.join("");
+}
+
+function zeichneStellenImportPruefung(erg) {
+  const eintraege = (erg.eintraege || []).map((e) => ({ ...e }));
+  const anzahlUebernehmen = () => eintraege.filter((e) => !e.fehler && e.uebernehmen).length;
+  dialog(`<div class="dialog-body">
+    <div class="card-head" style="margin:0">
+      <h2>Erkannte Stellen prüfen</h2>
+      <div class="spacer"></div>
+      ${erg.ki_aktiv ? `<button type="button" class="btn btn-sm btn-soft" id="si-ki-btn">${ICON.spark}Mit KI genauer erkennen</button>` : ""}
+    </div>
+    <p class="muted" style="margin:0">Prüfe oder korrigiere Titel, Firma, Ort und Datum. Die Stellen werden mit Quelle „Eigene“ in deine Liste aufgenommen.</p>
+    <div id="si-global-fehler"></div>
+    <div class="si-liste">
+      ${eintraege.map((e, i) => e.fehler ? `
+        <div class="si-item hat-fehler" data-si-idx="${i}">
+          <div class="si-kopf">
+            <div class="si-kopf-meta"><b>${esc(e.dateiname || "Datei")}</b></div>
+            <span class="chip bad">Nicht übernommen</span>
+          </div>
+          <div class="hinweis" style="margin:0">${ICON.bell}<div>${esc(e.fehler)}</div></div>
+        </div>` : `
+        <div class="si-item" data-si-idx="${i}">
+          <div class="si-kopf">
+            <label class="toggle si-kopf-meta">
+              <input type="checkbox" data-si-uebernehmen="${i}" ${e.uebernehmen ? "checked" : ""}>
+              <b>${esc(e.dateiname || "Eingefügter Text")}</b>
+            </label>
+            <div class="score ${scoreKlasse(e.score)}" data-si-score="${i}" title="Vorschau-Score">${e.score}</div>
+          </div>
+          <div data-si-warnungen="${i}" style="display:grid;gap:6px">${siWarnungenHtml(e)}</div>
+          <div class="si-grid">
+            <label class="feld">Titel *<input type="text" data-si-feld="titel" data-si-i="${i}" value="${esc(e.titel)}"></label>
+            <label class="feld">Firma<input type="text" data-si-feld="firma" data-si-i="${i}" value="${esc(e.firma)}"></label>
+            <label class="feld">Ort<input type="text" data-si-feld="ort" data-si-i="${i}" value="${esc(e.ort)}"></label>
+            <label class="feld">Datum<input type="date" data-si-feld="datum" data-si-i="${i}" value="${esc(e.datum)}"></label>
+            <label class="feld si-voll">Link (optional)<input type="url" data-si-feld="link" data-si-i="${i}" value="${esc(e.link)}" placeholder="https://…"></label>
+          </div>
+          <label class="toggle"><input type="checkbox" data-si-feld="remote" data-si-i="${i}" ${e.remote ? "checked" : ""}>Remote / Homeoffice</label>
+          <details class="si-text-details">
+            <summary>Erkannten Text prüfen (${(e.text_laenge || e.text?.length || 0).toLocaleString("de-DE")} Zeichen)</summary>
+            <div class="si-text-preview">${esc(e.text)}</div>
+          </details>
+        </div>`).join("")}
+    </div>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn" data-schliessen>Abbrechen</button>
+    <button type="button" class="btn btn-primary" id="si-speichern" ${anzahlUebernehmen() ? "" : "disabled"}>${ICON.check}Stellen speichern (${anzahlUebernehmen()})</button>
+  </div>`, (d) => {
+    let pruefTimer = null;
+    const aktualisiereSpeichernBtn = () => {
+      const n = anzahlUebernehmen();
+      const btn = $("#si-speichern", d);
+      if (!btn) return;
+      btn.disabled = n === 0;
+      btn.innerHTML = `${ICON.check}Stellen speichern (${n})`;
+    };
+    const pruefeLive = async () => {
+      try {
+        const res = await api("/api/stellen/import/pruefen", { eintraege });
+        for (let i = 0; i < (res.eintraege || []).length; i++) {
+          const neu = res.eintraege[i];
+          if (!neu || eintraege[i]?.fehler) continue;
+          Object.assign(eintraege[i], {
+            score: neu.score, gruende: neu.gruende,
+            ausschluss_warnungen: neu.ausschluss_warnungen, dublette: neu.dublette,
+          });
+          const sc = $(`[data-si-score="${i}"]`, d);
+          if (sc) {
+            sc.textContent = neu.score;
+            sc.className = `score ${scoreKlasse(neu.score)}`;
+          }
+          const warn = $(`[data-si-warnungen="${i}"]`, d);
+          if (warn) warn.innerHTML = siWarnungenHtml(neu);
+        }
+      } catch { /* Vorschau-Prüfung nicht blockierend */ }
+    };
+
+    $$("[data-si-uebernehmen]", d).forEach((cb) => cb.addEventListener("change", () => {
+      const i = +cb.dataset.siUebernehmen;
+      eintraege[i].uebernehmen = cb.checked;
+      aktualisiereSpeichernBtn();
+    }));
+    $$("[data-si-feld]", d).forEach((inp) => {
+      const ev = inp.type === "checkbox" || inp.type === "date" ? "change" : "input";
+      inp.addEventListener(ev, () => {
+        const i = +inp.dataset.siI;
+        const feld = inp.dataset.siFeld;
+        eintraege[i][feld] = inp.type === "checkbox" ? inp.checked : inp.value;
+        clearTimeout(pruefTimer);
+        pruefTimer = setTimeout(pruefeLive, 300);
+      });
+    });
+
+    $("#si-ki-btn", d)?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      const errBox = $("#si-global-fehler", d);
+      const altHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="an-spin" aria-hidden="true"></span>KI liest Angaben …`;
+      errBox.innerHTML = "";
+      try {
+        const res = await api("/api/stellen/import/verfeinern", { eintraege });
+        zeichneStellenImportPruefung({ ...erg, eintraege: res.eintraege });
+        toast("Angaben mit KI aktualisiert");
+      } catch (e) {
+        errBox.innerHTML = `<div class="hinweis" style="margin:0">${ICON.bell}<div>${esc(e.message)}</div></div>`;
+        btn.disabled = false;
+        btn.innerHTML = altHtml;
+      }
+    });
+
+    $("#si-speichern", d)?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      const errBox = $("#si-global-fehler", d);
+      errBox.innerHTML = "";
+      btn.disabled = true;
+      try {
+        const r = await api("/api/stellen/import/speichern", { eintraege });
+        d.close();
+        await ladeAlles();
+        renderStellen();
+        const f = state.filter;
+        const minVersteckt = f.min > 0 && (r.stellen || []).some((s) => {
+          const treffer = state.jobs.find((j) => j.quelle === "Eigene" && j.titel === s.titel && j.firma === s.firma);
+          return treffer && treffer.score < f.min;
+        });
+        toast(
+          `${r.gespeichert} eigene Stelle${r.gespeichert === 1 ? "" : "n"} gespeichert`,
+          false,
+          minVersteckt ? { label: "Alle Stellen zeigen", fn: resetStellenFilter } : null,
+        );
+      } catch (e) {
+        errBox.innerHTML = `<div class="hinweis" style="margin:0">${ICON.bell}<div>${esc(e.message)}</div></div>`;
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 /* Per Ausschluss entfernte Stellen mit Grund – einzeln zurückholbar. */
@@ -798,20 +1119,21 @@ function jobZeile(j) {
         ${j.remote ? '<span class="chip info">Remote</span>' : ""}
         ${j.im_tracker ? '<span class="chip warn">schon im Tracker</span>' : ""}
         <span class="chip">${esc(j.quelle)}</span>
+        ${(j.gruende || []).some((g) => g.startsWith("Warnung:")) ? '<span class="chip warn">Ausschluss-Hinweis</span>' : ""}
         ${j.ohne_text ? '<span class="chip warn" title="Die Quelle hat keinen Anzeigentext geliefert. Der Score beruht nur auf Titel, Firma und Ort.">Bewertung unvollständig</span>' : ""}
         ${j.datum ? `<span>${fmtDatum(j.datum)}</span>` : ""}
       </div>
       ${woerter.length ? `<div class="treffer">${woerter.map((w) => `<em>${esc(w)}</em>`).join(" ")}</div>` : ""}
       <div class="gruende-wrap" id="gruende-${j.id}" ${offen ? "" : "hidden"}>
         <ul class="gruende">${j.gruende.map((g) =>
-          `<li class="${/\(\+/.test(g) ? "plus" : /\(-/.test(g) ? "minus" : ""}">${esc(g)}</li>`).join("")}</ul>
+          `<li class="${/\(\+/.test(g) ? "plus" : /\(-/.test(g) || g.startsWith("Warnung:") ? "minus" : ""}">${esc(g)}</li>`).join("")}</ul>
         <div class="gruende-hinweis muted small">Score 0–100 (ab 50 Top-Stelle) · <a href="#einstellungen?tab=scoring">Gewichte anpassen</a></div>
       </div>
     </div>
     <div class="job-aktionen">
       ${j.gruende.length ? `<button class="btn btn-sm" data-gruende="${j.id}" aria-expanded="${offen}" aria-controls="gruende-${j.id}" aria-label="Score-Gründe für ${esc(j.titel)} bei ${esc(j.firma)}">Warum?</button>` : ""}
       <button class="btn btn-sm btn-soft" data-analyse="${j.id}" aria-label="Stelle analysieren: ${esc(j.titel)} bei ${esc(j.firma)}">Analysieren</button>
-      <a class="btn btn-sm" href="${safeUrl(j.link)}" target="_blank" rel="noopener" aria-label="Original-Anzeige öffnen: ${esc(j.titel)} bei ${esc(j.firma)}">${ICON.ext}Anzeige</a>
+      ${/^https?:\/\//i.test(j.link || "") ? `<a class="btn btn-sm" href="${safeUrl(j.link)}" target="_blank" rel="noopener" aria-label="Original-Anzeige öffnen: ${esc(j.titel)} bei ${esc(j.firma)}">${ICON.ext}Anzeige</a>` : ""}
     </div>
   </div>`;
 }
