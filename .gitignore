@@ -4,6 +4,8 @@
 # Lokale Daten und Ausgaben
 jobs_gesehen.db
 jobs_ranked.csv
+jobs_aussortiert.csv
+jobs_behalten.json
 jobs_report.html
 lauf.log
 
