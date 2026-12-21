@@ -41,7 +41,7 @@ const AN_SCHRITTE = [
   ["stelle", "Stelle"], ["analyse", "Analyse"], ["vergleich", "Vergleich"],
   ["lebenslauf", "Lebenslauf"], ["anschreiben", "Anschreiben"], ["abschluss", "Abschluss"],
 ];
-const AN_QUELLE = { pdf: "PDF-Anzeige", suche: "Automatische Suche", text: "Eingefügter Text" };
+const AN_QUELLE = { pdf: "PDF-Anzeige", suche: "Automatische Suche", text: "Eingefügter Text", eigene: "Eigene Stelle" };
 const AN_ICON = {
   upload: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -418,6 +418,9 @@ async function legeAn(d, datei, daten) {
   const status = $("#an-dlg-status", d);
   try {
     if (datei) {
+      if (/\.(gdoc|gsheet|gslides)$/i.test(datei.name)) {
+        throw new Error("Google-Docs-Datei (.gdoc) enthält nur einen Link und keinen Text. In Google Docs als PDF oder Word herunterladen.");
+      }
       if (!/\.(pdf|docx?|md|txt|png|jpe?g)$/i.test(datei.name)) throw new Error("Bitte PDF, Word, Markdown oder Bild (PNG/JPG) wählen");
       status.innerHTML = `<div class="hinweis info"><span class="an-spin"></span><div>Anzeige wird ausgelesen …</div></div>`;
       daten = { art: "pdf", name: datei.name, b64: await alsBase64(datei) };
@@ -433,7 +436,7 @@ async function legeAn(d, datei, daten) {
 /* Aus der Stellen-Liste */
 async function stelleAnalysieren(job) {
   const r = await sicher(() => api("/api/analyse/fall/anlegen", {
-    art: "job", titel: job.titel, firma: job.firma, ort: job.ort, link: job.link, score: job.score, job_id: job.id }));
+    art: "job", titel: job.titel, firma: job.firma, ort: job.ort, link: job.link, score: job.score, job_id: job.id, quelle: job.quelle }));
   if (r) location.hash = `#analyse?fall=${r.id}`;
 }
 
