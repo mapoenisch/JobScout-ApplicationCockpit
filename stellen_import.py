@@ -119,9 +119,15 @@ def _docx_zu_text(roh: bytes, name: str) -> str:
             n for n in zf.namelist()
             if re.fullmatch(r"word/header\d*\.xml", n)
         ) + ["word/document.xml"]
+        try:
+            cv.docx_groesse_pruefen(zf, xml_namen)
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
         for xml_name in xml_namen:
             try:
-                root = ET.fromstring(zf.read(xml_name))
+                root = cv.docx_xml(zf.read(xml_name))
+            except ValueError as exc:
+                raise ValueError(f"{name}: {exc}") from exc
             except ET.ParseError as exc:
                 if xml_name == "word/document.xml":
                     raise ValueError(f"{name}: Word-Inhalt konnte nicht gelesen werden") from exc
