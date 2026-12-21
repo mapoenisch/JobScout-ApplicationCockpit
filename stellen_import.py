@@ -940,7 +940,7 @@ def speichere_stellen(daten: dict) -> dict:
     if not zu_speichern:
         raise ValueError("Keine gültigen Stellen zum Übernehmen ausgewählt")
 
-    js, _ = _aktuelle_regeln()
+    js, regeln = _aktuelle_regeln()
     jetzt = datetime.now().isoformat(timespec="seconds")
     neue_jobs = []
     gespeichert = 0
@@ -1003,12 +1003,20 @@ def speichere_stellen(daten: dict) -> dict:
     if neue_jobs:
         with app._score_lock:
             alt_db = js.DB_PFAD
+            alt_regeln = js.SCORE_REGELN
             js.DB_PFAD = str(BASIS / "jobs_gesehen.db")
+            js.SCORE_REGELN = regeln
             try:
+                # Vor dem Persistieren bewerten: markiere_neue_jobs schreibt den
+                # Score in die Gesehen-Datenbank, und skill_radar.lade_jobs()
+                # filtert dort nach Mindest-Score.
+                for j in neue_jobs:
+                    js.score_job(j)
                 js.markiere_neue_jobs(neue_jobs)
             finally:
                 js.DB_PFAD = alt_db
-        app.neu_bewerten()
+                js.SCORE_REGELN = alt_regeln
+        app.neu_bewerten({j.key for j in neue_jobs if j.neu})
 
     return {
         "ok": True,

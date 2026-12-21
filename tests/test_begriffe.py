@@ -150,7 +150,7 @@ class ScoringTest(unittest.TestCase):
         return js.score_job(js.Job(titel=titel, firma="Muster GmbH", ort="",
                                    veroeffentlicht="",
                                    url="https://example.test/x",
-                                   quelle="Eigene", beschreibung=text))
+                                   quelle="Stepstone", beschreibung=text))
     def test_weibliche_form_gibt_die_gleichen_punkte(self):
         maennlich = self.score("Kundenberater")
         weiblich = self.score("Kundenberaterin")

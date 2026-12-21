@@ -332,6 +332,28 @@ class PersistenzUndIntegrationTest(IsoliertTestCase):
         self.assertIn(("Account Manager (m/w/d)", "Eigene"), quellen)
         self.assertIn(("Customer Success Manager", "Arbeitnow"), quellen)
 
+    def test_import_behaelt_neu_status_und_db_score(self):
+        text = (
+            "Account Manager (m/w/d)\n"
+            "Firma: Eigenbetrieb SaaS GmbH\n"
+            "Ort: Leipzig\n"
+            "B2B SaaS Vertrieb mit CRM und HubSpot."
+        )
+        vorb = si.vorbereiten({"text": text})
+        si.speichere_stellen({"eintraege": vorb["eintraege"]})
+
+        eigene = next(j for j in app.lade_jobs() if j["quelle"] == "Eigene")
+        self.assertTrue(eigene["neu"])  # nicht vom "Nur neue"-Filter versteckt
+        self.assertGreater(eigene["score"], 0)
+
+        # Der DB-Score ist die Basis für skill_radar.lade_jobs() und darf nicht 0 sein.
+        con = sqlite3.connect(self.ordner / "jobs_gesehen.db")
+        try:
+            score = con.execute("SELECT score FROM gesehen").fetchone()[0]
+        finally:
+            con.close()
+        self.assertEqual(score, eigene["score"])
+
     def test_eigene_stelle_gewinnt_gegen_veraltete_csv_zeile(self):
         titel = "Account Manager (m/w/d)"
         firma = "Eigenbetrieb SaaS GmbH"

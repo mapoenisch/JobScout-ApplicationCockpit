@@ -847,8 +847,13 @@ def setze_einstellungen_zurueck() -> dict:
     return {"ok": True}
 
 
-def _bewertbare_jobs(js) -> list:
-    """Gelistete, aussortierte und eigene Stellen + Beschreibung aus jobs_gesehen.db."""
+def _bewertbare_jobs(js, neu_keys: set[str] | None = None) -> list:
+    """Gelistete, aussortierte und eigene Stellen + Beschreibung aus jobs_gesehen.db.
+
+    neu_keys: Stellen, die in diesem Lauf als neu erkannt wurden. Eigene Stellen
+    ohne CSV-Zeile würden ihren NEU-Status sonst beim ersten Ranking verlieren.
+    """
+    neu_keys = neu_keys or set()
     beschreibungen = {}
     db = BASIS / "jobs_gesehen.db"
     if db.exists():
@@ -879,14 +884,15 @@ def _bewertbare_jobs(js) -> list:
         jobs.append((j, d))
     for k, ej in eigene.items():
         if k not in gesehen_keys:
+            ej.neu = ej.neu or k in neu_keys
             ej.behalten = k in behalten
             jobs.append((ej, {}))
     return jobs
 
 
-def _bewerte(regeln: dict) -> list:
+def _bewerte(regeln: dict, neu_keys: set[str] | None = None) -> list:
     js = _job_scout()
-    paare = _bewertbare_jobs(js)
+    paare = _bewertbare_jobs(js, neu_keys)
     with _score_lock:
         alt = js.SCORE_REGELN
         js.SCORE_REGELN = regeln
@@ -929,12 +935,12 @@ def vorschau(daten: dict) -> dict:
     }
 
 
-def neu_bewerten() -> dict:
+def neu_bewerten(neu_keys: set[str] | None = None) -> dict:
     """Bewertet die vorhandenen Stellen mit den gespeicherten Regeln neu
     und schreibt jobs_ranked.csv + jobs_report.html (ohne neue Suche)."""
     js = _job_scout()
     regeln = _mische(js.STANDARD_SCORE_REGELN, _gespeichert().get("score_regeln"))
-    paare = _bewerte(regeln)
+    paare = _bewerte(regeln, neu_keys)
     relevant = sorted((j for j, _ in paare if j.score >= 0),
                       key=lambda j: j.score, reverse=True)
     with _tracker_lock:
