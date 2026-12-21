@@ -74,6 +74,12 @@ class TrefferTest(unittest.TestCase):
     def test_zusammengeschriebene_schreibweise(self):
         self.assertIsNotNone(begriffe.trifft("E-Commerce", "Ecommerce Manager"))
         self.assertIsNotNone(begriffe.trifft("Ecommerce", "E-Commerce Manager"))
+    def test_unpassendes_wort_ist_kein_treffer(self):
+        # Endet der Text vor dem nächsten Varianten-Wort, ist das kein Treffer
+        self.assertIsNone(begriffe.trifft(
+            "provision ohne fixum", "Provisionsmodell mit Provision und Fixum"))
+        self.assertIsNone(begriffe.trifft("account manager",
+                                         "Wir suchen Account Support"))
     def test_kurze_begriffe_bleiben_streng(self):
         # "ai" darf nicht in "Airbus" treffen, "ki" nicht in "Logistik"
         self.assertIsNone(begriffe.trifft("ai", "Airbus sucht"))
@@ -177,6 +183,11 @@ class ScoringTest(unittest.TestCase):
         js.SCORE_REGELN["blacklist"] = ["personaldienstleist"]
         self.assertGreaterEqual(self.score(
             "Monteur", "Keine Anfragen von Personal-Dienstleistern").score, 0)
+    def test_ausschluss_findet_alle_vorkommen(self):
+        # Eine verneinte Stelle darf ein späteres Zusammensetzung verbergen
+        self.assertTrue(js.trifft_ausschluss(
+            "zeitarbeit",
+            "Keine Zeitarbeit. Beschäftigung als Zeitarbeitnehmer."))
 
 
 class SkillRadarTest(unittest.TestCase):
