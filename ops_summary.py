@@ -22,6 +22,7 @@ import sqlite3
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
+from pipeline_status import STATUSWERTE as STATUS_REIHENFOLGE
 
 BASIS = Path(__file__).resolve().parent
 TRACKER = BASIS / "bewerbungen_tracker.csv"
@@ -29,14 +30,6 @@ JOBS = BASIS / "jobs_ranked.csv"
 KURSE = BASIS / "skill_gap_kurse.csv"
 DB = BASIS / "jobs_gesehen.db"
 
-STATUS_REIHENFOLGE = (
-    "vorbereitet",
-    "beworben",
-    "follow-up",
-    "interview",
-    "angebot",
-    "absage",
-)
 BEISPIEL_MARKER = ("zeile löschen", "beispielzeile")
 FOLLOWUP_NACH_TAGEN = 7
 VORBEREITET_ALT_NACH_TAGEN = 14

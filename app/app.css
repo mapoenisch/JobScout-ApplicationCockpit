@@ -417,7 +417,7 @@ label.feld :is(input, select, textarea) { width: 100%; max-width: 100%; min-widt
 .pipe-fehler .btn { margin-left: auto; }
 .karte.markiert, .pipe-liste .pipe-zeile.markiert { background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); border-radius: var(--radius-compact); }
 .status-wahl { padding: 4px 8px; font-size: 12.5px; min-height: 36px; border-radius: var(--radius-compact); max-width: 100%; }
-.kanban { display: grid; grid-template-columns: repeat(6, minmax(168px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+.kanban { display: grid; grid-template-columns: repeat(var(--kanban-spalten, 6), minmax(168px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 8px; }
 .kanban.kanban-einzel { grid-template-columns: minmax(0, 560px); }
 .spalte { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-height: 200px; }
 .spalte-kopf { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1.5px solid var(--rule); }
@@ -426,11 +426,13 @@ label.feld :is(input, select, textarea) { width: 100%; max-width: 100%; min-widt
 .spalte-kopf .farbe { width: 9px; height: 9px; border-radius: var(--radius-mark); background: var(--muted); flex: none; }
 .spalte[data-status="beworben"] .spalte-kopf .farbe { background: var(--ink); }
 .spalte[data-status="follow-up"] .spalte-kopf .farbe { background: var(--warn); }
-.spalte[data-status="interview"] .spalte-kopf .farbe { background: var(--info); }
+.spalte:is([data-status="eingeladen"], [data-status="interview"]) .spalte-kopf .farbe { background: var(--info); }
+.spalte[data-status="entscheidung offen"] .spalte-kopf .farbe { background: var(--warn); }
 .spalte[data-status="absage"] .spalte-kopf .farbe { background: var(--bad); }
 .spalte[data-status="angebot"] .spalte-kopf .farbe { background: var(--ok); }
 :root[data-theme="dark"] .spalte[data-status="follow-up"] .spalte-kopf .farbe { background: var(--warn-text); }
-:root[data-theme="dark"] .spalte[data-status="interview"] .spalte-kopf .farbe { background: var(--info-text); }
+:root[data-theme="dark"] .spalte:is([data-status="eingeladen"], [data-status="interview"]) .spalte-kopf .farbe { background: var(--info-text); }
+:root[data-theme="dark"] .spalte[data-status="entscheidung offen"] .spalte-kopf .farbe { background: var(--warn-text); }
 :root[data-theme="dark"] .spalte[data-status="angebot"] .spalte-kopf .farbe { background: var(--ok-text); }
 .spalte.drop { border-color: var(--accent); background: var(--accent-soft); }
 .karte { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 8px; cursor: grab; min-width: 0; }
@@ -1028,3 +1030,27 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
   font-size: 12.5px;
 }
 @media (max-width: 640px) { .si-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Kalender in der Pipeline */
+.kalender-card { margin-bottom: 16px; }
+.kalender-toolbar, .kalender-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.kalender-toolbar { justify-content: space-between; margin-bottom: 16px; }
+.kalender-navigation h2 { margin: 0; min-width: 128px; text-align: center; }
+.kalender-raster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.kalender-wochentag { text-align: center; padding: 8px; background: var(--surface-2); }
+.kalender-tag { min-height: 108px; min-width: 0; padding: 6px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); }
+.kalender-tag:nth-child(7n) { border-right: 0; }
+.kalender-tag.fremd { background: var(--surface-2); }
+.kalender-tag.heute { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.kalender-tagnummer { display: block; border: 0; background: transparent; color: var(--text); font: inherit; padding: 4px; cursor: pointer; }
+.kalender-termin { display: grid; gap: 2px; width: 100%; text-align: left; overflow-wrap: anywhere; margin: 3px 0; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.kalender-termin:hover { border-color: var(--accent); }
+.kalender-termin.abgesagt { text-decoration: line-through; color: var(--muted); }
+.kalender-agenda-tag { display: grid; grid-template-columns: minmax(84px, 120px) 1fr; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .kalender-raster { grid-template-columns: repeat(7, minmax(88px, 1fr)); overflow-x: auto; }
+  .kalender-tag { min-height: 76px; padding: 4px; }
+  .kalender-termin { padding: 3px; font-size: 11px; }
+  .kalender-termin .small { font-size: 10px; }
+  .kalender-card { padding: 12px; }
+}

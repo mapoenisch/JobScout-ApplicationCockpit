@@ -35,13 +35,13 @@ class BewerbungsablaufTest(unittest.TestCase):
             r = app.bewerbungsablauf({"stellen": stellen})
         return r, speichern, anlegen
 
-    def test_faellige_wiedervorlage_wird_follow_up(self):
+    def test_faellige_wiedervorlage_wird_gemeldet(self):
         rows = [_tracker(Firma="Alt GmbH", Position="Sales",
                          Status="beworben", **{"Beworben am": "2026-01-01"})]
         r, speichern, _ = self._lauf(rows, [_stelle()])
         self.assertEqual([f["Firma"] for f in r["followups"]], ["Alt GmbH"])
-        self.assertEqual(rows[0]["Status"], "follow-up")
-        speichern.assert_called_once()
+        self.assertEqual(rows[0]["Status"], "beworben")
+        speichern.assert_not_called()
 
     def test_keine_wiedervorlage_ohne_aenderung(self):
         rows = [_tracker(Firma="Neu GmbH", Status="beworben",

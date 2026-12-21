@@ -22,6 +22,7 @@ import re
 import threading
 from datetime import datetime
 from pathlib import Path
+from pipeline_status import STATUSWERTE, GESPRAECHSSTUFEN
 
 BASIS = Path(__file__).resolve().parent
 LOG_PFAD = BASIS / "pipeline_status_log.csv"
@@ -29,7 +30,8 @@ JOBS_PFAD = BASIS / "jobs_ranked.csv"
 TRACKER_PFAD = BASIS / "bewerbungen_tracker.csv"
 
 FELDER = ["Zeit", "Firma", "Position", "Alt", "Neu", "Score", "Quelle"]
-RUECKMELDUNG = ("interview", "absage", "angebot")
+
+RUECKMELDUNG = (*GESPRAECHSSTUFEN, "absage")
 
 _lock = threading.Lock()
 
@@ -226,13 +228,13 @@ def kalibrierung() -> dict:
     rueck_log = {k for k, kette in wirksam.items()
                  if any((e.get("Neu") or "") in RUECKMELDUNG for e in kette)}
     interview_log = {k for k, kette in wirksam.items()
-                     if any((e.get("Neu") or "") in ("interview", "angebot")
+                     if any((e.get("Neu") or "") in GESPRAECHSSTUFEN
                             for e in kette)}
     gruppen = {k: {"bereich": k, "bewerbungen": 0, "rueckmeldungen": 0,
                    "interviews": 0} for k in EIMER}
     # Status, die belegen, dass die Bewerbung den Vorbereitungsstand verlassen hat –
     # auch ohne „Beworben am“ (der Tracker erlaubt solche Einträge direkt).
-    fortschritt = {"beworben", "follow-up", "interview", "absage", "angebot"}
+    fortschritt = set(STATUSWERTE) - {"vorbereitet"}
     for r in eintraege:
         schluessel = _app_schluessel(r["Firma"], r["Position"])
         verlauf = any((e.get("Neu") or "") in fortschritt
@@ -244,7 +246,7 @@ def kalibrierung() -> dict:
         g["bewerbungen"] += 1
         rueck = (r["Status"] in RUECKMELDUNG or bool(r.get("Ergebnis"))
                  or schluessel in rueck_log)
-        interview = r["Status"] in ("interview", "angebot") or schluessel in interview_log
+        interview = r["Status"] in GESPRAECHSSTUFEN or schluessel in interview_log
         g["rueckmeldungen"] += bool(rueck)
         g["interviews"] += bool(interview)
     for g in gruppen.values():

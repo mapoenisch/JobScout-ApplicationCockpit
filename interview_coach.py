@@ -29,6 +29,7 @@ import re
 import threading
 from datetime import datetime
 from pathlib import Path
+from pipeline_status import GESPRAECHSSTUFEN
 from typing import Callable
 
 import cv_editor as cv
@@ -626,7 +627,7 @@ def _firmen() -> list[dict]:
     for x in out:   # Analyse-ID mitgeben, damit die Auswahl eindeutig bleibt
         f = _passender_fall(x["firma"], x["position"], faelle)
         x["fall_id"] = f.get("id", "") if f else ""
-    rang = {"interview": 0, "angebot": 0, "follow-up": 1, "beworben": 2,
+    rang = {**{s: 0 for s in GESPRAECHSSTUFEN}, "follow-up": 1, "beworben": 2,
             "vorbereitet": 3, "analyse": 3, "absage": 9}
     return sorted([x for x in out if x["firma"]],
                   key=lambda x: (rang.get(x["status"], 5), x["firma"].lower(),
