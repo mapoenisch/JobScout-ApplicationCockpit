@@ -9,6 +9,12 @@ const EINST = {
   gespeichert: "",    // JSON-Stand der letzten Speicherung
   tab: "suchprofil",
   vorschau: null,
+  pruefung: null,
+  pruefungStand: "",
+  pruefungLaeuft: false,
+  pruefungLauf: 0,
+  pruefungFehler: "",
+  urteile: {},
   praeOffen: null,
   legacyOffen: null,
   vorschauTimer: null,
@@ -57,7 +63,10 @@ function einstGeaendert(pfad) {
     const pill = $(sel);
     if (pill) pill.hidden = !ungespeichert;
   });
-  if (pfad.startsWith("score_regeln") || pfad.startsWith("praeferenzen")) planeScoringVorschau();
+  if (pfad.startsWith("score_regeln") || pfad.startsWith("praeferenzen")) {
+    planeScoringVorschau();
+    zeichneScoringPruefung();
+  }
 }
 
 window.addEventListener("beforeunload", (e) => {
@@ -113,6 +122,7 @@ async function speichereEinstellungen(neuBewerten) {
   EINST.freigabe = null;
   EINST.freigabeFehler = "";
   EINST.vorschau = null;
+  scoringPruefungAktualisieren();
   renderEinstellungen();
   return true;
 }
@@ -132,6 +142,7 @@ async function setzeZurueck() {
   EINST.freigabe = null;
   EINST.freigabeFehler = "";
   EINST.vorschau = null;
+  scoringPruefungAktualisieren();
   EINST.praeOffen = null;
   EINST.legacyOffen = null;
   await sicher(() => api("/api/einstellungen/neu_bewerten", {}));
@@ -220,7 +231,13 @@ function zeichneTab() {
   const tabs = { suchprofil: tabSuchprofil, scoring: tabScoring, ausschluesse: tabAusschluesse, skills: tabSkills, bewerbung: tabBewerbung, ki: tabKi };
   ziel.innerHTML = tabs[EINST.tab]();
   verdrahte(ziel);
-  if (EINST.tab === "scoring") { verdrahtePraeferenzen(ziel); zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
+  if (EINST.tab === "scoring") {
+    verdrahtePraeferenzen(ziel);
+    zeichneScoringVorschau();
+    if (!EINST.vorschau) planeScoringVorschau(0);
+    zeichneScoringPruefung();
+    if (!EINST.pruefung && !EINST.pruefungLaeuft && !EINST.pruefungFehler) holeScoringPruefung();
+  }
   if (EINST.tab === "ki") {
     if (!EINST.freigabe && !EINST.freigabeFehler && !EINST.freigabeLaeuft) ladeFreigabe();
     if (EINST.ki?.download?.laeuft) planeKiStatus(1000);
@@ -304,6 +321,7 @@ function tabScoring() {
   return `<div class="einst-grid">
     <div class="einst-spalte">
       ${praeScoring()}
+      <section class="card" id="scoring-pruefung" aria-label="Scoring-Prüflauf"></section>
       <details class="prae-legacy card" ${(EINST.legacyOffen ?? !EINST.daten.praeferenzen.aktiv) ? "open" : ""}><summary>Bisherige Scoring-Regeln</summary>
       <p class="muted small">Diese Regeln gelten, wenn das persönliche Profil deaktiviert ist.</p>
       ${abschnitt("Rollen im Titel", "Punkte, wenn der Begriff im Stellentitel steht. Es zählt nur der beste Treffer, damit sich Synonyme wie „SDR“ und „Sales Development“ nicht stapeln.",
@@ -799,6 +817,104 @@ function zeichneScoringVorschau() {
       </div>
     </div>`;
   $("#vorschau-uebernehmen").onclick = () => speichereEinstellungen(true);
+}
+
+function scoringPruefungStand() {
+  return JSON.stringify({ score_regeln: EINST.daten.score_regeln, praeferenzen: EINST.daten.praeferenzen });
+}
+
+function scoringPruefungAktualisieren() {
+  EINST.pruefungLauf++;
+  EINST.pruefungLaeuft = false;
+  EINST.pruefung = null;
+  EINST.pruefungStand = "";
+  EINST.pruefungFehler = "";
+  EINST.urteile = {};
+}
+
+async function holeScoringPruefung() {
+  if (EINST.pruefungLaeuft) return;
+  const stand = scoringPruefungStand();
+  const lauf = ++EINST.pruefungLauf;
+  EINST.pruefungLaeuft = true;
+  EINST.pruefungFehler = "";
+  zeichneScoringPruefung();
+  try {
+    const urteile = Object.fromEntries((EINST.pruefung?.stichprobe || []).filter(j => Object.hasOwn(EINST.urteile, j.key)).map(j => [j.key, EINST.urteile[j.key]]));
+    const daten = { ...JSON.parse(stand), urteile };
+    const ergebnis = await api("/api/einstellungen/scoring_pruefung", daten);
+    if (lauf === EINST.pruefungLauf && stand === scoringPruefungStand()) {
+      EINST.pruefung = ergebnis;
+      EINST.pruefungStand = stand;
+      EINST.urteile = Object.fromEntries(ergebnis.stichprobe.filter(j => Object.hasOwn(urteile, j.key)).map(j => [j.key, urteile[j.key]]));
+    }
+  } catch (e) {
+    if (lauf === EINST.pruefungLauf) EINST.pruefungFehler = e.message;
+  } finally {
+    if (lauf === EINST.pruefungLauf) {
+      EINST.pruefungLaeuft = false;
+      zeichneScoringPruefung();
+    }
+  }
+}
+
+function zeichneScoringPruefung() {
+  const box = $("#scoring-pruefung");
+  if (!box || !EINST.daten) return;
+  const p = EINST.pruefungStand === scoringPruefungStand() ? EINST.pruefung : null;
+  const laeuft = EINST.pruefungLaeuft;
+  const v = p?.vorschlag;
+  const anzahl = p?.stichprobe.filter(j => Object.hasOwn(EINST.urteile, j.key)).length || 0;
+  box.innerHTML = `
+    <div class="abschnitt-kopf"><h2>Scoring-Prüflauf</h2>
+      <button type="button" class="btn" id="prueflauf-start" ${laeuft ? "disabled" : ""}>${laeuft ? "Prüfe …" : "Jetzt prüfen"}</button></div>
+    <p class="abschnitt-text">Prüft die Regeln anhand der vorhandenen Stellen. Deine Einstellungen ändern sich erst beim Speichern.</p>
+    ${EINST.pruefungFehler ? `<p role="alert" class="muted">${esc(EINST.pruefungFehler)}</p>` : ""}
+    ${p ? `<p class="muted small">${p.gesamt} Stellen · ${p.hinweise.length} Hinweise</p>
+      ${p.hinweise.length ? `<details ${p.hinweise.length <= 6 ? "open" : ""}><summary>Hinweise anzeigen</summary><ul class="small">${p.hinweise.map(h => `<li>${esc(h.text)}</li>`).join("")}</ul></details>` : `<p>${p.gesamt ? "Keine Auffälligkeiten gefunden." : "Starte zuerst eine Stellensuche."}</p>`}
+      ${p.stichprobe.length ? `<h3>Stichprobe</h3>
+        <p class="small muted">Bewerte Stellen aus verschiedenen Score-Bereichen. Der Prüflauf vergleicht deine Urteile mit der Schwelle von 50 Punkten.</p>
+        <div class="liste">${p.stichprobe.map((j, i) => `<div class="zeile prueflauf-stelle">
+          <div class="score ${scoreKlasse(j.score)}">${j.score < 0 ? "–" : j.score}</div>
+          <div class="zeile-main"><div class="zeile-titel">${esc(j.titel)}</div><div class="zeile-meta">${esc(j.firma)}${j.score < 0 ? " · aussortiert" : ""}</div></div>
+          <select class="input" data-urteil="${i}" aria-label="Passt ${esc(j.titel)} bei ${esc(j.firma)}?" ${laeuft ? "disabled" : ""}>
+            <option value="" ${!Object.hasOwn(EINST.urteile, j.key) ? "selected" : ""}>Offen</option>
+            <option value="ja" ${EINST.urteile[j.key] === true ? "selected" : ""}>Passt</option>
+            <option value="nein" ${EINST.urteile[j.key] === false ? "selected" : ""}>Passt nicht</option>
+          </select></div>`).join("")}</div>
+        <div class="einst-fuss"><span class="muted small" id="prueflauf-anzahl">${anzahl} von ${p.stichprobe.length} bewertet</span>
+        <button type="button" class="btn" id="prueflauf-stichprobe" ${laeuft || !anzahl ? "disabled" : ""}>Stichprobe auswerten</button></div>` : ""}
+      ${v ? `<div id="prueflauf-vorschlag"><h3>Änderungsvorschlag</h3><p>${esc(v.label)}: ${esc(String(v.alt))} → ${v.alt === "ausschluss" ? "Ausschluss aufheben" : esc(String(v.neu))}</p>
+        <p class="small muted">Abweichungen von deinen Urteilen: ${v.fehler_vorher} → ${v.fehler_nachher}</p>
+        <div class="liste vorschau-liste">${v.vergleich.map(j => `<div class="zeile"><div class="zeile-main">${esc(j.titel)}<div class="zeile-meta">${j.passt ? "Passt" : "Passt nicht"} · ${j.alt < 0 ? "aussortiert" : j.alt} → ${j.score < 0 ? "aussortiert" : j.score}</div></div></div>`).join("")}</div>
+        <button type="button" class="btn" id="prueflauf-uebernehmen" ${laeuft ? "disabled" : ""}>In die Änderungsvorschau übernehmen</button></div>` : p.bewertet ? `<p class="small muted" id="prueflauf-vorschlag">Für diese Urteile wurde keine verbessernde Einzeländerung gefunden.</p>` : ""}
+      ` : `<p class="small muted">${laeuft ? "Stellen werden geprüft …" : "Prüfe die aktuellen Regeln."}</p>`}`;
+  $("#prueflauf-start").onclick = () => holeScoringPruefung();
+  if (!p) return;
+  $$("[data-urteil]", box).forEach(select => select.onchange = () => {
+    const key = p.stichprobe[Number(select.dataset.urteil)].key;
+    if (select.value) EINST.urteile[key] = select.value === "ja";
+    else delete EINST.urteile[key];
+    const n = p.stichprobe.filter(j => Object.hasOwn(EINST.urteile, j.key)).length;
+    $("#prueflauf-anzahl").textContent = `${n} von ${p.stichprobe.length} bewertet`;
+    $("#prueflauf-stichprobe").disabled = !n;
+    p.vorschlag = null;
+    p.bewertet = 0;
+    $("#prueflauf-vorschlag")?.remove();
+  });
+  if ($("#prueflauf-stichprobe")) $("#prueflauf-stichprobe").onclick = () => {
+    EINST.urteile = Object.fromEntries(p.stichprobe.filter(j => Object.hasOwn(EINST.urteile, j.key)).map(j => [j.key, EINST.urteile[j.key]]));
+    holeScoringPruefung();
+  };
+  if (v && $("#prueflauf-uebernehmen")) $("#prueflauf-uebernehmen").onclick = () => {
+    if (EINST.pruefungStand !== scoringPruefungStand()) return;
+    const { praeferenzen, ...score_regeln } = v.regeln;
+    EINST.daten.praeferenzen = praeferenzen;
+    EINST.daten.score_regeln = score_regeln;
+    scoringPruefungAktualisieren();
+    einstGeaendert("score_regeln");
+    zeichneTab();
+  };
 }
 
 VIEWS.einstellungen = renderEinstellungen;

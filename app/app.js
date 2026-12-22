@@ -2598,6 +2598,7 @@ function beobachteTask(name) {
       delete state.taskPollTimers[name];
       if (info.status === "fertig") {
         toast(name === "scout" ? "Stellensuche fertig – Liste aktualisiert" : "Skill-Radar aktualisiert");
+        if (name === "scout" && typeof scoringPruefungAktualisieren === "function") scoringPruefungAktualisieren();
         await ladeAlles();
         state.tasks[name] = { ...(state.tasks[name] || {}), ...info, status: "fertig" };
         await route();

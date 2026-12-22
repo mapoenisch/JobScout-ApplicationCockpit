@@ -228,9 +228,11 @@ def bewerte(job, regeln, trifft_ausschluss):
     for wort in p["no_gos"]:
         if trifft_ausschluss(wort, text):
             ausschluesse.append(wort)
+            job.score_treffer["no_gos", wort] = "ausschluss"
     for firma in p["firmen"]:
         if firma.casefold() in job.firma.casefold():
             ausschluesse.append(f"Firma: {firma}")
+            job.score_treffer["firmen", firma] = "ausschluss"
     felder = {
         "titel": job.titel, "taetigkeiten": text, "branche": f"{job.branche} {text}",
         "arbeitsmodell": job.arbeitsmodell, "ort": job.ort,
@@ -252,13 +254,17 @@ def bewerte(job, regeln, trifft_ausschluss):
                 continue
             if wert == "ausschluss":
                 ausschluesse.append(f"{gruppenname}: {begriff}")
+                job.score_treffer[gruppenname, begriff] = "ausschluss"
                 continue
             wert = p["handwerte"].get(gruppenname, {}).get(begriff, wert)
+            job.score_treffer[gruppenname, begriff] = wert
             norm = begriffe.normalisiere(gefunden)
             if wert and (norm not in treffer or (abs(wert), -wert) >
                          (abs(treffer[norm][1]), -treffer[norm][1])):
                 treffer[norm] = (begriff, wert, gefunden)
         werte = [wert for _, wert, _ in treffer.values()]
+        for begriff, wert, _ in treffer.values():
+            job.score_beitraege[gruppenname, begriff] = wert
         if (gruppenname == "arbeitsmodell" and job.arbeitsmodell == "Hybrid"
                 and job.buerotage is not None and p["max_buerotage"] is not None
                 and job.buerotage > p["max_buerotage"]):
@@ -286,6 +292,7 @@ def bewerte(job, regeln, trifft_ausschluss):
                     wert = -10
                 else:
                     ausschluesse.append("Gehalt unter Untergrenze")
+                    job.score_treffer["gehalt", "untergrenze"] = "ausschluss"
                     wert = 0
         elif gehalt["wunsch"] and obergrenze >= gehalt["wunsch"]:
             wert = 10
@@ -294,6 +301,9 @@ def bewerte(job, regeln, trifft_ausschluss):
         deckel = p["deckel"]["gehalt"]
         wert = max(-deckel, min(deckel, wert))
         punkte += wert
+        if wert:
+            job.score_treffer["gehalt", "untergrenze" if wert < 0 else "wunsch"] = wert
+            job.score_beitraege["gehalt", "untergrenze" if wert < 0 else "wunsch"] = wert
         def betrag(zahl):
             return f"{zahl:,.0f}".replace(",", ".")
         if job.gehalt_min and job.gehalt_max and job.gehalt_min != job.gehalt_max:

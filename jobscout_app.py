@@ -48,6 +48,7 @@ import lokale_ki
 import pipeline_log
 import plattform
 import praeferenzen
+import scoring_pruefung
 import skill_gap
 import stellen_import
 import termine
@@ -789,8 +790,8 @@ FREIE_DICTS = {"titel_keywords", "text_keywords", "malus_keywords",
                "titel_malus_keywords"}
 # Werden gegen kleingeschriebenen Text gematcht
 KLEIN_LISTEN = {"blacklist", "lokale_orte", "firmen_blacklist"}
-_score_lock = threading.Lock()
 _einstellungen_lock = threading.Lock()
+_score_lock = threading.Lock()
 
 
 def _job_scout():
@@ -1081,15 +1082,23 @@ def _bewertbare_jobs(js, neu_keys: set[str] | None = None) -> list:
 def _bewerte(regeln: dict, neu_keys: set[str] | None = None) -> list:
     js = _job_scout()
     paare = _bewertbare_jobs(js, neu_keys)
-    with _score_lock:
-        alt = js.SCORE_REGELN
-        js.SCORE_REGELN = regeln
-        try:
-            for j, _ in paare:
-                js.score_job(j)
-        finally:
-            js.SCORE_REGELN = alt
+    for j, _ in paare:
+        js.score_job(j, regeln)
     return paare
+
+
+def scoring_prueflauf(daten: dict) -> dict:
+    js = _job_scout()
+    gespeicherte_regeln = aktuelle_score_regeln()
+    legacy = _validiere(daten.get("score_regeln", gespeicherte_regeln), js.STANDARD_SCORE_REGELN)
+    profil = daten.get("praeferenzen", gespeicherte_regeln["praeferenzen"])
+    regeln = praeferenzen.erzeuge_regeln(profil, legacy)
+    urteile = daten.get("urteile", {})
+    if (not isinstance(urteile, dict) or len(urteile) > 12
+            or any(not isinstance(k, str) or type(v) is not bool for k, v in urteile.items())):
+        raise ValueError("Bitte höchstens zwölf Stellen mit passt/passt nicht bewerten")
+    jobs = [j for j, _ in _bewerte(regeln)]
+    return scoring_pruefung.pruefe(jobs, regeln, js.score_job, urteile)
 
 
 def vorschau(daten: dict) -> dict:
@@ -1387,6 +1396,8 @@ class Handler(BaseHTTPRequestHandler):
             if pfad == "/api/praeferenzen/vorschlaege":
                 eingabe = str(daten.get("eingabe", ""))[:120]
                 return self._json({"vorschlaege": begriffe.vorschlaege(eingabe)})
+            if pfad == "/api/einstellungen/scoring_pruefung":
+                return self._json(scoring_prueflauf(daten))
             if pfad == "/api/einstellungen/vorschau":
                 return self._json(vorschau(daten))
             if pfad == "/api/jobs/behalten":
