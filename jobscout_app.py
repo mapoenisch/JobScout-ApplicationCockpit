@@ -1007,6 +1007,10 @@ def speichere_einstellungen(daten: dict) -> dict:
     profil = (praeferenzen.pruefe_praeferenzen(daten["praeferenzen"])
               if "praeferenzen" in daten else None)
     with _einstellungen_lock:
+        wirksames_profil = profil if profil is not None else praeferenzen.lade_praeferenzen(BASIS / "praeferenzen.json")
+        regeln = praeferenzen.erzeuge_regeln(wirksames_profil, sauber["score_regeln"])
+        if praeferenzen.remote_ausschluesse(regeln):
+            sauber["profil"]["remote_suche"] = False
         tmp = EINSTELLUNGEN_PFAD.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(sauber, ensure_ascii=False, indent=2) + "\n",
                        encoding="utf-8")
@@ -1026,6 +1030,19 @@ def setze_einstellungen_zurueck() -> dict:
         if pfad.exists():
             os.replace(pfad, pfad.with_suffix(".json.bak"))
     return {"ok": True}
+
+
+def suchprofil_abgleich(daten: dict) -> dict:
+    js = _job_scout()
+    suchprofil = _validiere(daten.get("profil", {}), js.STANDARD_PROFIL)
+    legacy = _validiere(daten.get("score_regeln", {}), js.STANDARD_SCORE_REGELN)
+    regeln = praeferenzen.erzeuge_regeln(daten.get("praeferenzen", {}), legacy)
+    eingabe = str(daten.get("eingabe", ""))[:120].strip()
+    vorschlaege = praeferenzen.suchprofil_vorschlaege(suchprofil, regeln)
+    return {"konflikte": praeferenzen.finde_konflikte(suchprofil, regeln),
+            "eingabe_konflikte": praeferenzen.finde_konflikte({"suchbegriffe": [eingabe]}, regeln) if eingabe else [],
+            "remote_ausschluesse": praeferenzen.remote_ausschluesse(regeln),
+            "vorschlaege": vorschlaege}
 
 
 def aktuelle_score_regeln() -> dict:
@@ -1396,6 +1413,8 @@ class Handler(BaseHTTPRequestHandler):
             if pfad == "/api/praeferenzen/vorschlaege":
                 eingabe = str(daten.get("eingabe", ""))[:120]
                 return self._json({"vorschlaege": begriffe.vorschlaege(eingabe)})
+            if pfad == "/api/einstellungen/suchprofil_abgleich":
+                return self._json(suchprofil_abgleich(daten))
             if pfad == "/api/einstellungen/scoring_pruefung":
                 return self._json(scoring_prueflauf(daten))
             if pfad == "/api/einstellungen/vorschau":

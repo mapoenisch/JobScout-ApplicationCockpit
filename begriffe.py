@@ -330,6 +330,41 @@ def trifft(begriff: str, text: str) -> str | None:
     return treffer[0][2] if treffer else None
 
 
+# Eine Verneinung zählt nur, wenn sie sich auf den Ausschluss-Begriff bezieht:
+# direkt davor oder nur durch diese Wörter getrennt ("keine Anfragen von …",
+# "keine Zeitarbeit oder …"). Bei allem anderen ("Ohne Vorkenntnisse arbeiten
+# Sie in Zeitarbeit") bleibt der Ausschluss; im Cockpit ist er rückholbar.
+_VERNEINUNG = re.compile(
+    r"(?<!\w)(?:kein(?:e[nmrs]?|erlei)?|ohne|nicht|no|not|without|zero)"
+    r"(?:[\s/&-]+(?:"
+    r"ein(?:e[nmrs]?)?|art|form|klassische\w*|reine\w*|"
+    r"von|durch|über|mit|in|als|per|via|seitens|"
+    r"anfragen?|anrufe?|angebote?|kontaktaufnahmen?|vermittlung|einsatz|"
+    r"zusammenarbeit|anstellung|beschäftigung|"
+    r"zeitarbeit|leiharbeit|arbeitnehmerüberlassung|personaldienstleist\w*|"
+    r"personalvermittl\w*|oder|und|noch|bzw\.?|or|any|kind|of|from|through"
+    r"))*[\s/&-]+$")
+
+
+def trifft_ausschluss(begriff: str, text: str) -> bool:
+    """True, wenn ein Vorkommen des Ausschluss-Begriffs nicht verneint ist.
+    Schreibweisen und Synonyme kommen aus der Begriffsdatenbank."""
+    begriff = begriff.strip()
+    if not begriff:
+        return False
+    text = text.lower()
+    for start, _ende, _fund in fundstellen(begriff, text):
+        if not _VERNEINUNG.search(text[max(0, start - 80):start]):
+            return True
+    return False
+
+
+# "Lead" als Vertriebsbegriff (Interessent), nicht als Führungsrolle
+LEAD_FACHBEGRIFF = re.compile(
+    r"(?<!\w)leads?[\s-]?(?:gen(?:eration|erierung)?|manage(?:ment|r)|"
+    r"qualifi\w*|nurturing|scoring)(?!\w)")
+
+
 def vorschlaege(eingabe: str, limit: int = 8) -> list[dict]:
     """Autovervollständigung: passende Berufe und Synonyme zur Eingabe."""
     suche = normalisiere(eingabe)

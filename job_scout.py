@@ -801,39 +801,11 @@ def ist_verneint(kw: str, text: str) -> bool | None:
     return True
 
 
-# Eine Verneinung zählt nur, wenn sie sich auf den Ausschluss-Begriff bezieht:
-# direkt davor oder nur durch diese Wörter getrennt ("keine Anfragen von …",
-# "keine Zeitarbeit oder …"). Bei allem anderen ("Ohne Vorkenntnisse arbeiten
-# Sie in Zeitarbeit") bleibt der Ausschluss; im Cockpit ist er rückholbar.
-_VERNEINUNG = re.compile(
-    r"(?<!\w)(?:kein(?:e[nmrs]?|erlei)?|ohne|nicht|no|not|without|zero)"
-    r"(?:[\s/&-]+(?:"
-    r"ein(?:e[nmrs]?)?|art|form|klassische\w*|reine\w*|"
-    r"von|durch|über|mit|in|als|per|via|seitens|"
-    r"anfragen?|anrufe?|angebote?|kontaktaufnahmen?|vermittlung|einsatz|"
-    r"zusammenarbeit|anstellung|beschäftigung|"
-    r"zeitarbeit|leiharbeit|arbeitnehmerüberlassung|personaldienstleist\w*|"
-    r"personalvermittl\w*|oder|und|noch|bzw\.?|or|any|kind|of|from|through"
-    r"))*[\s/&-]+$")
-
-
-def trifft_ausschluss(begriff: str, text: str) -> bool:
-    """True, wenn ein Vorkommen des Ausschluss-Begriffs nicht verneint ist.
-    Schreibweisen und Synonyme kommen aus der Begriffsdatenbank."""
-    begriff = begriff.strip()
-    if not begriff:
-        return False
-    text = text.lower()
-    for start, _ende, _fund in begriffe.fundstellen(begriff, text):
-        if not _VERNEINUNG.search(text[max(0, start - 80):start]):
-            return True
-    return False
+trifft_ausschluss = begriffe.trifft_ausschluss
 
 
 # "Lead" als Vertriebsbegriff (Interessent), nicht als Führungsrolle
-_LEAD_FACHBEGRIFF = re.compile(
-    r"(?<!\w)leads?[\s-]?(?:gen(?:eration|erierung)?|manage(?:ment|r)|"
-    r"qualifi\w*|nurturing|scoring)(?!\w)")
+_LEAD_FACHBEGRIFF = begriffe.LEAD_FACHBEGRIFF
 
 
 def score_job(job: Job, regeln: dict | None = None) -> Job:
@@ -1044,15 +1016,22 @@ def main():
     print("Job Scout startet...\n")
     alle: dict[str, Job] = {ej.key: ej for ej in lade_eigene()}
     q = PROFIL["quellen"]
+    suchbegriffe = praeferenzen.suchbegriffe_zusammenfassen(PROFIL["suchbegriffe"])
+    remote_gesperrt = bool(praeferenzen.remote_ausschluesse(SCORE_REGELN))
+    remote_suche = PROFIL["remote_suche"] and not remote_gesperrt
+    if len(suchbegriffe) < len(PROFIL["suchbegriffe"]):
+        print(f"Suchprofil: {len(PROFIL['suchbegriffe'])} ähnliche Suchbegriffe zu {len(suchbegriffe)} Abfragen zusammengefasst.")
+    if remote_gesperrt:
+        print("Suchprofil: Bundesweite Remote-Suche und Himalayas wegen Remote-Ausschluss ausgesetzt.")
 
-    for begriff in PROFIL["suchbegriffe"]:
+    for begriff in suchbegriffe:
         if q.get("arbeitsagentur"):
             print(f"[BA] Suche: '{begriff}' rund um {PROFIL['ort']}...")
             for job in fetch_arbeitsagentur(begriff, PROFIL["ort"],
                                             PROFIL["umkreis_km"]):
                 alle.setdefault(job.key, job)
 
-            if PROFIL["remote_suche"]:
+            if remote_suche:
                 print(f"[BA] Suche: '{begriff}' remote (bundesweit)...")
                 for job in fetch_arbeitsagentur(begriff, wo=None,
                                                 umkreis=None,
@@ -1068,12 +1047,12 @@ def main():
             for job in fetch_adzuna(begriff, PROFIL["ort"],
                                     PROFIL["umkreis_km"]):
                 alle.setdefault(job.key, job)
-            if PROFIL["remote_suche"]:
+            if remote_suche:
                 for job in fetch_adzuna(f"{begriff} remote", wo=None,
                                         umkreis_km=None):
                     alle.setdefault(job.key, job)
 
-        if q.get("himalayas"):
+        if q.get("himalayas") and not remote_gesperrt:
             print(f"[Himalayas] Suche: '{begriff}'...")
             for job in fetch_himalayas(begriff,
                                        land=PROFIL.get("himalayas_land")):

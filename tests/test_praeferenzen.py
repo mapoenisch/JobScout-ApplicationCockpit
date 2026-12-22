@@ -213,6 +213,16 @@ class IntegrationTest(unittest.TestCase):
         score, _, _ = stellen_import._bewerte_vorschau({"titel": "Pflegefachkraft", "text": "Hybrid"}, js_modul, regeln)
         self.assertEqual(score, 30)
 
+    def test_remote_beim_speichern_abgeschaltet_und_weitere_quellen_bleiben(self):
+        daten = profil(arbeitsmodell={"100 % Remote": "ausschluss"})
+        app.speichere_einstellungen({"profil": {"remote_suche": True}, "praeferenzen": daten})
+        gespeichert = app.einstellungen_api()["profil"]
+        self.assertFalse(gespeichert["remote_suche"])
+        self.assertTrue(gespeichert["quellen"]["himalayas"])
+        self.assertTrue(gespeichert["quellen"]["arbeitsagentur"])
+        app.speichere_einstellungen({"profil": {"remote_suche": True}})
+        self.assertFalse(app.einstellungen_api()["profil"]["remote_suche"])
+
     def test_speichern_validiert_ohne_datei_zu_ueberschreiben(self):
         pfad = self.ordner / "praeferenzen.json"
         daten = profil(titel={"Entwickler": 20})
@@ -223,6 +233,79 @@ class IntegrationTest(unittest.TestCase):
             p.speichere_praeferenzen(daten, pfad)
         self.assertEqual(pfad.read_bytes(), original)
         self.assertTrue(p.lade_praeferenzen(pfad)["aktiv"])
+
+
+class SuchprofilAbgleichTest(unittest.TestCase):
+    def test_synonyme_und_handwerte_melden_konflikte(self):
+        daten = profil(titel={"Kundenberater": -10, "Account Manager": 20},
+                       taetigkeiten={"Outbound": "ausschluss"})
+        daten["handwerte"] = {"titel": {"Account Manager": -7}}
+        regeln = p.erzeuge_regeln(daten, js.STANDARD_SCORE_REGELN)
+        suchprofil = {"suchbegriffe": ["Kundenbetreuerin", "Account-Manager", "Outbound Sales", "Keine Outbound Sales"]}
+        konflikt = p.finde_konflikte(suchprofil, regeln)
+        self.assertEqual([(k["begriff"], k["wert"]) for k in konflikt],
+                         [("Kundenberater", -10), ("Account Manager", -7), ("Outbound", "ausschluss")])
+        self.assertEqual(konflikt[0]["pfad"], ["praeferenzen", "gruppen", "titel"])
+        self.assertEqual(daten["gruppen"]["titel"]["Account Manager"], 20)
+
+    def test_vorschlaege_ort_umkreis_und_deduplizierung(self):
+        daten = profil(titel={"Kundenberater": 20, "Kundenbetreuer": 10,
+                              "Inside Sales": 20, "Outbound": -10},
+                       ort={"Leipzig": 20, "Berlin": -10, "Halle": 10})
+        daten["umkreis_km"] = 75
+        regeln = p.erzeuge_regeln(daten, js.STANDARD_SCORE_REGELN)
+        v = p.suchprofil_vorschlaege({"suchbegriffe": ["Kundenbetreuerin", "Kundenberater"]}, regeln)
+        self.assertEqual(v["suchbegriffe"], ["Inside Sales"])
+        self.assertEqual(v["orte"], ["Leipzig", "Halle"])
+        self.assertEqual(v["umkreis_km"], 75)
+        self.assertEqual(v["zusammengefasst"], ["Kundenbetreuerin"])
+        self.assertEqual(p.suchbegriffe_zusammenfassen(["SDR", "Sales Development Representative", "Account-Manager", "Account Manager"]),
+                         ["SDR", "Account-Manager"])
+
+    def test_legacy_und_inaktive_praeferenzen(self):
+        daten = profil(titel={"Kundenberater": "ausschluss"})
+        daten["aktiv"] = False
+        regeln = p.erzeuge_regeln(daten, js.STANDARD_SCORE_REGELN)
+        konflikt = p.finde_konflikte({"suchbegriffe": ["Zeitarbeit", "Lead Generation Manager", "Kundenberater"]}, regeln)
+        self.assertTrue(any(k["begriff"] == "zeitarbeit" for k in konflikt))
+        self.assertFalse(any(k["suchbegriff"] in ("Lead Generation Manager", "Kundenberater") for k in konflikt))
+
+    def test_remote_regel_hart_und_negativ(self):
+        for wert, erwartet in [("ausschluss", True), (-10, False), (20, False)]:
+            with self.subTest(wert=wert):
+                daten = profil(arbeitsmodell={"100 % Remote": wert, "Hybrid": "ausschluss"})
+                regeln = p.erzeuge_regeln(daten, js.STANDARD_SCORE_REGELN)
+                self.assertEqual(bool(p.remote_ausschluesse(regeln)), erwartet)
+        daten = profil(arbeitsmodell={"Hybrid": "ausschluss"})
+        daten["no_gos"] = ["Homeoffice"]
+        self.assertTrue(p.remote_ausschluesse(p.erzeuge_regeln(daten, js.STANDARD_SCORE_REGELN)))
+
+    def test_api_prueft_auch_aktuelle_eingabe(self):
+        daten = profil(titel={"Kundenberater": "ausschluss"})
+        r = app.suchprofil_abgleich({"profil": {"suchbegriffe": ["Pflegefachkraft"]},
+                                     "praeferenzen": daten, "eingabe": "Kundenbetreuerin"})
+        self.assertEqual(r["konflikte"], [])
+        self.assertEqual(r["eingabe_konflikte"][0]["begriff"], "Kundenberater")
+
+    def test_suche_unterdrueckt_remote_und_doppelte_abfragen(self):
+        daten = profil(arbeitsmodell={"100 % Remote": "ausschluss"})
+        regeln = p.erzeuge_regeln(daten, js.STANDARD_SCORE_REGELN)
+        suchprofil = {**js.STANDARD_PROFIL, "suchbegriffe": ["SDR", "Sales Development Representative"],
+                      "quellen": {"arbeitsagentur": True, "adzuna": True, "himalayas": True}}
+        with patch.object(js, "PROFIL", suchprofil), patch.object(js, "SCORE_REGELN", regeln), \
+                patch.object(js, "fetch_arbeitsagentur", return_value=[]) as ba, \
+                patch.object(js, "fetch_adzuna", return_value=[]) as ad, \
+                patch.object(js, "fetch_himalayas", return_value=[]) as hi, \
+                patch.object(js, "lade_eigene", return_value=[]), patch.object(js, "lade_linkedin_datei", return_value=[]), \
+                patch.object(js, "ergaenze_gespeicherte_texte"), patch.object(js, "lade_behalten", return_value=set()), \
+                patch.object(js, "markiere_neue_jobs"), patch.object(js, "schreibe_csv"), patch.object(js, "schreibe_html"), \
+                patch("builtins.print"):
+            js.main()
+        ba.assert_called_once_with("SDR", suchprofil["ort"], suchprofil["umkreis_km"])
+        ad.assert_called_once_with("SDR", suchprofil["ort"], suchprofil["umkreis_km"])
+        hi.assert_not_called()
+        self.assertTrue(suchprofil["remote_suche"])
+
 
 
 if __name__ == "__main__":
