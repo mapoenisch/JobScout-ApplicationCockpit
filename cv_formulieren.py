@@ -35,7 +35,7 @@ import threading
 import unicodedata
 import uuid
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import analyse
 import cv_editor as cv
@@ -113,11 +113,29 @@ def _ordner(eid: str) -> Path:
     return cv.sicher_in(os.path.join(ORDNER, str(eid)), ORDNER)
 
 
+def _bildname(wert, art: str) -> str:
+    """Akzeptiert auch ältere absolute Pfade von macOS, Linux und Windows."""
+    name = PureWindowsPath(wert).name if isinstance(wert, str) else ""
+    return name if name in (f"{art}.png", f"{art}.jpg") else ""
+
+
+def _bildreferenzen(e: dict) -> None:
+    for art, gruppe in (("foto", "person"), ("unterschrift", "abschluss")):
+        name = _bildname(e.get(art), art)
+        e[art] = name
+        if e.get("cv") and isinstance(e["cv"].get(gruppe), dict):
+            if name or art == "unterschrift":
+                e["cv"][gruppe][art] = name
+            else:
+                e["cv"][gruppe].pop(art, None)
+
+
 def _lade(eid: str) -> dict:
     pfad = cv.sicher_in(os.path.join(_ordner(eid), "entwurf.json"), ORDNER)
     if not pfad.exists():
         raise ValueError("Entwurf nicht gefunden")
     e = json.loads(pfad.read_text(encoding="utf-8"))
+    _bildreferenzen(e)
     # Immer der aktuelle globale Stand: ein alter Entwurf darf keine
     # veraltete Sperrliste anzeigen (sonst löscht „Freigeben“ den Falschen).
     e["gesperrte_claims"] = _lade_gesperrte()
@@ -125,6 +143,7 @@ def _lade(eid: str) -> dict:
 
 
 def _schreibe(e: dict):
+    _bildreferenzen(e)
     e["geaendert"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     ordner = _ordner(e["id"])
     ordner.mkdir(parents=True, exist_ok=True)
@@ -306,9 +325,11 @@ def bild_hochladen(daten: dict) -> dict:
     if len(roh) > cv.MAX_PDF_BYTES:
         raise ValueError("Datei größer als 15 MB")
     eid = daten.get("id")
-    ziel = _ordner(eid) / f"{art}{endung}"
+    ordner = _ordner(eid)
+    name = f"{art}{endung}"
+    ziel = cv.sicher_in(ordner / name, ordner)
     ziel.write_bytes(roh)
-    return {"ok": True, "entwurf": _aendere(eid, lambda e: e.update({art: str(ziel)}))}
+    return {"ok": True, "entwurf": _aendere(eid, lambda e: e.update({art: name}))}
 
 
 # ============================================================
@@ -926,10 +947,21 @@ def _setze_woertlich(c: dict, e: dict) -> list[str]:
     return hinweise
 
 
-def _render(c: dict, ziel: Path, keywords: list[str] | None = None) -> dict:
+def _render(c: dict, ziel: Path, keywords: list[str] | None = None, *, eid: str) -> dict:
     if not cv._chrome():
         raise RuntimeError("Für das PDF wird Google Chrome gebraucht")
     ziel.mkdir(parents=True, exist_ok=True)
+    # Der Renderer benötigt echte Dateipfade. Diese nur für den Aufruf
+    # auflösen, damit der gespeicherte Entwurf verschiebbar bleibt.
+    ordner = _ordner(eid)
+    c = dict(c)
+    for art, gruppe in (("foto", "person"), ("unterschrift", "abschluss")):
+        c[gruppe] = dict(c[gruppe])
+        name = _bildname(c[gruppe].get(art), art)
+        if name:
+            c[gruppe][art] = str(cv.sicher_in(ordner / name, ordner))
+        else:
+            c[gruppe].pop(art, None)
     jpfad = ziel / "lebenslauf.json"
     jpfad.write_text(json.dumps(c, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     befehl = [sys.executable, str(RENDERER), str(jpfad), "--out", str(ziel)]
@@ -1242,7 +1274,7 @@ def formulieren(daten: dict) -> dict:
         c = r["cv"]
         hinweise = _setze_woertlich(c, e)
         c = _setze_feste_daten(c, e)
-        render = _render(c, _ordner(eid) / "ausgabe", keywords)
+        render = _render(c, _ordner(eid) / "ausgabe", keywords, eid=eid)
         probleme = [w for w in render["warnungen"] if "Weiterbildung" in w or "Ausbildungsteil" in w]
         if render["seiten"] > 2:
             probleme.append(f"Der Lebenslauf hat {render['seiten']} Seiten, Ziel sind 2. Kürze nach der Reihenfolge aus Phase 5, Punkt 7.")
@@ -1312,7 +1344,7 @@ def pruefen(daten: dict) -> dict:
     if len(e["kurzprofil_zeilen"]) < 3 and e["kurzprofil"]["status"] == "ja" and korrigiert:
         hinweise.append("Das Kurzprofil hat nach dem Faktencheck weniger als 3 belegte Zeilen.")
     keywords = (e["analyse"] or {}).get("keywords") or []
-    render = _render(c, _ordner(eid) / "ausgabe", keywords)
+    render = _render(c, _ordner(eid) / "ausgabe", keywords, eid=eid)
     ordner = _ordner(eid)
     (ordner / "pruefbericht.md").write_text(r["bericht"] + "\n", encoding="utf-8")
     (ordner / "faktenregister.md").write_text(_faktenregister(e, c), encoding="utf-8")
@@ -1334,7 +1366,7 @@ def vorschau(daten: dict) -> dict:
     c = _setze_feste_daten(e["cv"], e) if e.get("cv") else _rohfassung(e)
     keywords = (e["analyse"] or {}).get("keywords") or None
     with tempfile.TemporaryDirectory() as tmp:
-        r = _render(c, Path(tmp), keywords)
+        r = _render(c, Path(tmp), keywords, eid=e["id"])
         pdf = Path(r["pdf"]).read_bytes()
     return {"ok": True, "pdf": base64.b64encode(pdf).decode(), "seiten": r["seiten"],
             "warnungen": r["warnungen"] + e.get("hinweise", []) + _zahlen_warnungen(c, e)
@@ -1353,7 +1385,7 @@ def pdf_speichern(daten: dict) -> dict:
     c = _setze_feste_daten(e["cv"], e)
     if not c["person"]["name"]:
         raise ValueError("Bitte zuerst im Profil deinen Namen eintragen")
-    r = _render(c, _ordner(eid) / "ausgabe", (e["analyse"] or {}).get("keywords") or None)
+    r = _render(c, _ordner(eid) / "ausgabe", (e["analyse"] or {}).get("keywords") or None, eid=eid)
     quelle = Path(r["pdf"])
     cv.BEWERBUNGEN_DIR.mkdir(exist_ok=True)
     bisher = e.get("pdf_pfad") and cv.BASIS / e["pdf_pfad"]

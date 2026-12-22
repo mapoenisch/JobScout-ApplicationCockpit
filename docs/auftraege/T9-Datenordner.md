@@ -19,6 +19,7 @@ Bezugsauftrag: [Gesamtplan Einrichtung, Scoring und Desktop](../Plan-Einrichtung
 
 ## Prüfung
 
-- 432 lokale Unittests bestanden, darunter neun neue T9-Tests.
+- 434 lokale Unittests bestanden, darunter neun neue T9-Tests und zwei Regressionstests für die Bildreferenzen.
 - Temporäre Migration des vorhandenen Datenbestands: 46 Dateien, 19.416.747 Bytes, vollständiger Größen- und Prüfsummenabgleich sowie SQLite-Integritätsprüfung bestanden. Der lokale Testserver lieferte die API-Antworten für Lebenslauf, Tracker, Stellen, Einstellungen, Dokumente, Unterlagen und Dashboard aus der Kopie.
 - Sicherung und Wiederherstellung mit synthetischen Testdaten in der Browseroberfläche geprüft. Das Layout der Sicherung bei 390 px hatte nach der Anpassung keinen horizontalen Überlauf. Die Sicherheitskopie enthielt den Stand vor der Wiederherstellung.
+- Review-Korrektur: gespeicherte Lebenslaufentwürfe verwenden portable Bilddateinamen. Auch ältere absolute Pfade werden für Vorschau, Faktencheck und PDF-Export aus dem aktiven Entwurfsordner aufgelöst. Die Regression prüft beide Bildarten nach einem Datenumzug ohne verfügbare Originalbilder.
