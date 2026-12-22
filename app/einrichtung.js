@@ -1,7 +1,7 @@
 /* Optionaler Einrichtungsassistent und kurze Bereichstouren. */
 "use strict";
 
-const EINR = { stand: null, e: null, profil: null, werte: {}, timer: null, busy: false,
+const EINR = { stand: null, e: null, profil: null, werte: {}, timer: null, entwurf: null, busy: false,
   abgleichLauf: 0, abgleichTimer: null, draftRequest: Promise.resolve(), tour: "", tourOffen: false, agenten: [], lokal: null };
 const EINR_SCHRITTE = ["Willkommen", "Mein Profil", "Präferenzen", "Suchprofil", "KI", "Stellensuche"];
 const EINR_QUELLEN = { arbeitsagentur: "Bundesagentur für Arbeit", arbeitnow: "Arbeitnow", adzuna: "Adzuna", himalayas: "Himalayas" };
@@ -84,7 +84,8 @@ function einrVorgaben(schritt) {
 }
 
 async function renderEinrichtung(reqId) {
-  clearTimeout(EINR.timer);
+  await einrEntwurfFlush();
+  if (reqId !== state.routeSeq) return;
   EINR.busy = false;
   setHeader("Einrichtung", "Dein Bewerbungs-Cockpit vorbereiten", "");
   $("#view").innerHTML = '<div class="card leer">Einrichtung wird geladen …</div>';
@@ -158,7 +159,11 @@ function einrZeichne() {
   const form = $("#einr-form");
   form.onsubmit = e => { e.preventDefault(); einrAktion("weiter"); };
   $$("[data-einr-aktion]", form).forEach(b=>b.onclick=()=>einrAktion(b.dataset.einrAktion));
-  form.addEventListener("input", () => { EINR.werte=einrSammle(); clearTimeout(EINR.timer); EINR.timer=setTimeout(einrEntwurf,350); if(n===4) planeEinrAbgleich(); if(n===5) einrImportKnopf(); });
+  form.addEventListener("input", () => {
+    planeEinrEntwurf();
+    if (n === 4) planeEinrAbgleich();
+    if (n === 5) einrImportKnopf();
+  });
   $$("[data-einr-pause-link]", form).forEach(a=>a.onclick=async e=>{e.preventDefault();await einrAktion("pausieren",a.hash);});
   if (n===2) {
     const drop=$("#einr-drop");
@@ -185,20 +190,38 @@ function einrBusy(aktiv) {
   $$("#einr-form button").forEach(b => { b.disabled = aktiv; });
   if (!aktiv) einrImportKnopf();
 }
-function einrEntwurf() {
-  if (EINR.busy || !$("#einr-form")) return;
-  const schritt = EINR.stand.schritt, werte = einrSammle();
-  EINR.draftRequest = EINR.draftRequest.then(() => api("/api/einrichtung", {aktion:"entwurf", schritt, werte}))
-    .catch(() => { /* Beim nächsten Speichern erneut versuchen. */ });
+function planeEinrEntwurf() {
+  EINR.werte = einrSammle();
+  // Die Daten gehören zu diesem Schritt, auch wenn der Router das Formular
+  // vor Ablauf des Debounce-Timers bereits ausgetauscht hat.
+  EINR.entwurf = {aktion:"entwurf", schritt:EINR.stand.schritt, werte:EINR.werte};
+  clearTimeout(EINR.timer);
+  EINR.timer = setTimeout(einrEntwurfFlush, 350);
+}
+function einrEntwurfVerwerfen() {
+  clearTimeout(EINR.timer);
+  EINR.entwurf = null;
+}
+function einrEntwurfFlush() {
+  clearTimeout(EINR.timer);
+  const entwurf = EINR.entwurf;
+  EINR.entwurf = null;
+  if (entwurf) {
+    EINR.draftRequest = EINR.draftRequest.then(() => api("/api/einrichtung", entwurf))
+      .catch(e => toast(`Einrichtungsentwurf konnte nicht gespeichert werden – ${e.message}`, true));
+  }
+  return EINR.draftRequest;
 }
 async function einrAktion(aktion, ziel="#dashboard") {
   if(EINR.busy) return;
-  clearTimeout(EINR.timer);
-  const schritt=EINR.stand.schritt, werte=einrSammle();
+  einrEntwurfVerwerfen();
+  const schritt=EINR.stand.schritt, werte=einrSammle(), routeId=state.routeSeq;
   einrBusy(true);
   try {
     await EINR.draftRequest;
-    EINR.stand=await api("/api/einrichtung",{aktion,schritt,werte});
+    const stand = await api("/api/einrichtung", {aktion,schritt,werte});
+    if (routeId !== state.routeSeq) return;
+    EINR.stand = stand;
     einrKiStatus();
     if (aktion === "weiter" || aktion === "ueberspringen") {
       if (typeof EINST === "object" && !istUngespeichert()) {
@@ -209,27 +232,58 @@ async function einrAktion(aktion, ziel="#dashboard") {
     if(aktion==="pausieren" || EINR.stand.abgeschlossen) { location.hash=ziel; return; }
     if(schritt===5) await ladeAlles();
     await route();
-  } catch(e) { einrFehler(e.message); einrBusy(false); }
+  } catch(e) {
+    if (routeId === state.routeSeq) { einrFehler(e.message); einrBusy(false); }
+  }
 }
 
 async function einrDatei(datei) {
-  if(!datei || EINR.busy) return;
-  if(datei.size>15*1024*1024) {einrFehler("Die Datei darf höchstens 15 MB groß sein.");return;}
-  clearTimeout(EINR.timer);
-  EINR.werte=einrSammle(); einrBusy(true);
+  if (!datei || EINR.busy) return;
+  if (datei.size > 15 * 1024 * 1024) { einrFehler("Die Datei darf höchstens 15 MB groß sein."); return; }
+  const routeId = state.routeSeq, werte = einrSammle();
+  EINR.werte = werte;
+  einrEntwurfVerwerfen();
+  einrBusy(true);
   try {
     await EINR.draftRequest;
-    await api("/api/einrichtung",{aktion:"entwurf",schritt:2,werte:EINR.werte});
-    const b64=await new Promise((ok,err)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=()=>err(new Error("Datei konnte nicht gelesen werden"));r.readAsDataURL(datei);});
-    EINR.stand=await api("/api/einrichtung",{aktion:"cv_upload",schritt:2,name:datei.name,b64});
+    await api("/api/einrichtung", {aktion:"entwurf",schritt:2,werte});
+    const b64 = await new Promise((ok,err) => {
+      const reader = new FileReader();
+      reader.onload = () => ok(String(reader.result).split(",")[1]);
+      reader.onerror = () => err(new Error("Datei konnte nicht gelesen werden"));
+      reader.readAsDataURL(datei);
+    });
+    const stand = await api("/api/einrichtung", {aktion:"cv_upload",schritt:2,name:datei.name,b64});
+    if (routeId !== state.routeSeq) {
+      toast("Lebenslauf lokal für die Einrichtung bereitgelegt");
+      return;
+    }
+    EINR.stand = stand;
     einrZeichne();
-  } catch(e) {einrFehler(e.message);} finally {einrBusy(false);}
+  } catch (e) {
+    if (routeId === state.routeSeq) einrFehler(e.message);
+    else toast(e.message, true);
+  } finally {
+    if (routeId === state.routeSeq) einrBusy(false);
+  }
 }
 async function einrDateiEntfernen() {
-  if(EINR.busy)return;
-  EINR.werte=einrSammle();
-  try {EINR.stand=await api("/api/einrichtung",{aktion:"cv_entfernen",schritt:EINR.stand.schritt});einrZeichne();}
-  catch(e){einrFehler(e.message);}
+  if (EINR.busy) return;
+  const routeId = state.routeSeq, schritt = EINR.stand.schritt;
+  EINR.werte = einrSammle();
+  einrBusy(true);
+  try {
+    await einrEntwurfFlush();
+    const stand = await api("/api/einrichtung", {aktion:"cv_entfernen",schritt});
+    if (routeId !== state.routeSeq) return;
+    EINR.stand = stand;
+    einrZeichne();
+  } catch (e) {
+    if (routeId === state.routeSeq) einrFehler(e.message);
+    else toast(e.message, true);
+  } finally {
+    if (routeId === state.routeSeq) einrBusy(false);
+  }
 }
 function einrImportKnopf() {
   const b=$("#einr-cv-import"); if(!b)return;
@@ -237,7 +291,7 @@ function einrImportKnopf() {
 }
 async function einrCvImport() {
   if(EINR.busy)return;
-  const modus=einrSammle().modus, routeId=state.routeSeq; clearTimeout(EINR.timer); einrBusy(true);
+  const modus=einrSammle().modus, routeId=state.routeSeq; einrEntwurfVerwerfen(); einrBusy(true);
   $("#einr-cv-import").textContent="Lebenslauf wird ausgelesen …";
   try {
     await EINR.draftRequest;
@@ -261,7 +315,7 @@ async function einrSuchabgleich() {
     if(r.vorschlaege.remote_ausgeschlossen){remote.checked=false;remote.disabled=true;}
     const konflikte=r.konflikte.filter(k=>k.typ==="suchbegriff");
     box.innerHTML=`${r.vorschlaege.remote_ausgeschlossen?'<p class="muted small">Remote ist ausgeschlossen. Die bundesweite Suche und Himalayas werden ausgesetzt.</p>':""}${konflikte.length?`<div class="einr-notiz"><b>Konflikte mit dem Scoring</b>${konflikte.map((k,i)=>`<div class="einr-konflikt"><span>${esc(k.suchbegriff)} · ${esc(k.begriff)} (${k.wert==="ausschluss"?"Ausschluss":"Abwertung"})</span><button class="btn btn-sm" type="button" data-einr-konflikt="${i}">Nicht suchen</button></div>`).join("")}<a href="#einstellungen?tab=scoring" id="einr-regeln-link">Regeln in der Scoring-Engine ändern</a></div>`:'<p class="small muted">Keine Konflikte mit den aktiven Regeln gefunden.</p>'}${r.vorschlaege.zusammengefasst.length<werte.suchbegriffe.length?'<p class="small muted">Ähnliche Suchbegriffe werden im Suchlauf automatisch zusammengefasst.</p>':""}`;
-    $$("[data-einr-konflikt]",box).forEach(b=>b.onclick=()=>{const k=konflikte[Number(b.dataset.einrKonflikt)];$('[name="suchbegriffe"]',$("#einr-form")).value=einrText(einrSammle().suchbegriffe.filter(w=>w!==k.suchbegriff));EINR.werte=einrSammle();clearTimeout(EINR.timer);EINR.timer=setTimeout(einrEntwurf,350);einrSuchabgleich();});
+    $$("[data-einr-konflikt]",box).forEach(b=>b.onclick=()=>{const k=konflikte[Number(b.dataset.einrKonflikt)];$('[name="suchbegriffe"]',$("#einr-form")).value=einrText(einrSammle().suchbegriffe.filter(w=>w!==k.suchbegriff));planeEinrEntwurf();einrSuchabgleich();});
     if($("#einr-regeln-link")) $("#einr-regeln-link").onclick=async e=>{e.preventDefault();await einrAktion("pausieren",e.currentTarget.hash);};
   }catch(e){if(box.isConnected&&lauf===EINR.abgleichLauf)box.textContent=e.message;}
 }

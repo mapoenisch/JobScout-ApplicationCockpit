@@ -346,6 +346,8 @@ const VIEWS = {
 
 async function route(navigation = false) {
   const reqId = ++state.routeSeq;
+  await einrEntwurfFlush();
+  if (reqId !== state.routeSeq) return;
   const altFall = typeof AN === "object" ? AN.fall : null;
   const flushOk = typeof anFlushSpeichern === "function" ? await anFlushSpeichern() : true;
   if (reqId !== state.routeSeq) return;
