@@ -54,7 +54,7 @@ _MARKER_BAR = re.compile(r"(?<!\w)[mwfd](?:\s*/\s*[mwfd]){2}(?!\w)",
                          re.IGNORECASE)
 # Kundenberater:in, Kundenberater*innen, Kundenberater/in, Kundenberater (in)
 _MARKER_SUFFIX = re.compile(
-    r"(?<=\w)\s*(?::|\*|_|/)\s*in(?:nen)?\b|(?<=\w)\s*\(\s*in(?:nen)?\s*\)",
+    r"(?<=\w) ?(?:[:*_/] ?in(?:nen)?\b|\( ?in(?:nen)? ?\))",
     re.IGNORECASE)
 
 # Endungen, nach denen ein angehängtes "in" eine weibliche Form ist
@@ -66,6 +66,8 @@ def _ohne_marker(text: str) -> str:
     """Entfernt Geschlechts-Marker wie "(m/w/d)", ":in" oder "*innen"."""
     text = _MARKER_KLAMMER.sub(" ", text)
     text = _MARKER_BAR.sub(" ", text)
+    # Leerzeichenfolgen vor der Suffixsuche auf ein Zeichen begrenzen.
+    text = " ".join(text.split())
     return _MARKER_SUFFIX.sub("", text)
 
 

@@ -35,6 +35,18 @@ class NormalisierenTest(unittest.TestCase):
         self.assertEqual(begriffe.normalisiere("Kundenberaterin"),
                          "kundenberater")
         self.assertEqual(begriffe.normalisiere("Praktikantin"), "praktikant")
+    def test_geschlechts_marker_mit_langen_leerzeichenfolgen(self):
+        abstand = " \t\n\u00a0" * 25_000
+        for marker in (":", "*", "_", "/"):
+            with self.subTest(marker=marker):
+                text = f"Kundenberater{abstand}{marker}{abstand}innen"
+                self.assertEqual(begriffe.normalisiere(text), "kundenberater")
+        self.assertEqual(begriffe.normalisiere(
+            f"Kundenberater{abstand}({abstand}in{abstand})"), "kundenberater")
+        self.assertEqual(begriffe.normalisiere(
+            f"Kundenberater{abstand}gesucht"), "kundenberater gesucht")
+        self.assertEqual(begriffe.normalisiere(
+            f"Kundenberater{abstand}:{abstand}intern"), "kundenberater intern")
     def test_kein_falscher_abzug(self):
         # Wörter, die nur zufällig auf "in" enden, bleiben unverändert
         for wort in ("Berlin", "Termin", "Kamin", "Latein"):
