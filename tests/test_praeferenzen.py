@@ -111,6 +111,27 @@ class ScoringTest(unittest.TestCase):
                 self.assertEqual(stelle.score, 10)
         self.assertEqual(bewerte(job(text="Kein Quereinstieg möglich"), daten).score, 0)
 
+    def test_vertragsdauer_und_beschaeftigungsart_ergaenzen_sich(self):
+        daten = profil(vertrag={"Zeitarbeit": "ausschluss", "Unbefristet": 10})
+        for vertrag in ("Unbefristet", "Befristet"):
+            for text in ("Wir bieten Zeitarbeit", "Einsatz in Arbeitnehmerüberlassung", "Wir bieten Leiharbeit"):
+                with self.subTest(vertrag=vertrag, text=text):
+                    stelle = bewerte(job(vertrag=vertrag, text=text), daten)
+                    self.assertEqual(stelle.vertrag, f"{vertrag}, Zeitarbeit")
+                    self.assertEqual(stelle.score, -1)
+        negiert = bewerte(job(vertrag="Unbefristet", text="Keine Zeitarbeit oder Arbeitnehmerüberlassung"), daten)
+        self.assertEqual(negiert.vertrag, "Unbefristet")
+        self.assertEqual(negiert.score, 10)
+        umgekehrt = bewerte(job(vertrag="Zeitarbeit", text="Unbefristeter Arbeitsvertrag"), daten)
+        self.assertEqual(umgekehrt.vertrag, "Zeitarbeit, Unbefristet")
+        self.assertEqual(umgekehrt.score, -1)
+
+    def test_strukturierte_vertragsdauer_hat_vorrang(self):
+        daten = profil(vertrag={"Befristet": "ausschluss", "Unbefristet": 10})
+        stelle = bewerte(job(vertrag="Unbefristet", text="Befristeter vorheriger Vertrag"), daten)
+        self.assertEqual(stelle.vertrag, "Unbefristet")
+        self.assertEqual(stelle.score, 10)
+
     def test_ort_umkreis_und_remote(self):
         daten = profil(ort={"Berlin": 10})
         daten["umkreis_km"] = 25

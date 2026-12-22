@@ -190,15 +190,19 @@ def merkmale(job, trifft_ausschluss):
         "arbeitszeit": {"Vollzeit": r"\b(vollzeit|full.time)\b", "Teilzeit": r"\b(teilzeit|part.time)\b",
                         "Schicht": r"\b(schichtdienst|schichtarbeit|wechselschicht)\b", "Wochenende": r"\bwochenend(?:dienst|arbeit)\b"},
         "vertrag": {"Unbefristet": r"\b(unbefristet\w*|permanent)\b", "Befristet": r"\b(befristet\w*|fixed.term)\b",
-                    "Zeitarbeit": r"\b(zeitarbeit|arbeitnehmerüberlassung)\b", "Freelance": r"\b(freelance\w*|freiberuflich\w*)\b"},
+                    "Zeitarbeit": r"\b(zeitarbeit|arbeitnehmerüberlassung|leiharbeit)\b", "Freelance": r"\b(freelance\w*|freiberuflich\w*)\b"},
         "erfahrung": {"Einstieg": r"\b(junior|berufseinstieg|entry.level)\b", "Quereinstieg": r"\bquerein(?:stieg|steig)\w*\b",
                       "Erfahren": r"\b(senior|mehrjährige berufserfahrung)\b", "Führung": r"\b(teamleiter\w*|head of|director)\b"},
     }.items():
-        vorhanden = getattr(job, feld)
-        if not vorhanden or feld in ("arbeitszeit", "erfahrung"):
-            erkannt = _finde(text, muster, trifft_ausschluss)
-            werte = [wert for wert in vorhanden.split(", ") if wert] + erkannt
-            setattr(job, feld, ", ".join(dict.fromkeys(werte)))
+        werte = [wert for wert in getattr(job, feld).split(", ") if wert]
+        erkannt = _finde(text, muster, trifft_ausschluss)
+        if feld == "vertrag":
+            # Die strukturierte Vertragsdauer hat Vorrang. Beschäftigungsarten
+            # wie Zeitarbeit können die Vertragsdauer unabhängig ergänzen.
+            dauer = {"Unbefristet", "Befristet"}
+            if dauer.intersection(werte):
+                erkannt = [wert for wert in erkannt if wert not in dauer]
+        setattr(job, feld, ", ".join(dict.fromkeys(werte + erkannt)))
     if job.buerotage is None:
         match = re.search(r"\b([0-5])\s*(?:büro|office)tagen?\b", text, re.I)
         if match:
