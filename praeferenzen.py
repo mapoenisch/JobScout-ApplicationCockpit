@@ -153,7 +153,7 @@ def jahresgehalt(text: str) -> tuple[int | None, int | None]:
     match = re.search(
         r"(?<!\d)(\d{2,3}(?:[. ]\d{3})|\d{5,6})"
         r"(?:\s*(?:€|EUR)?\s*(?:bis|–|-)\s*(\d{2,3}(?:[. ]\d{3})|\d{5,6}))?"
-        r"\s*(?:€|EUR|Euro)\s*(?:brutto\s*)?(?:pro Jahr|jährlich|/\s*Jahr|p\.a\.|per year)\b",
+        r"\s*(?:€|EUR|Euro)\s*(?:brutto\s*)?(?:pro Jahr|jährlich|/\s*Jahr|p\.a\.|per year)(?!\w)",
         text, re.I)
     if not match:
         return None, None
@@ -191,7 +191,7 @@ def merkmale(job, trifft_ausschluss):
                         "Schicht": r"\b(schichtdienst|schichtarbeit|wechselschicht)\b", "Wochenende": r"\bwochenend(?:dienst|arbeit)\b"},
         "vertrag": {"Unbefristet": r"\b(unbefristet\w*|permanent)\b", "Befristet": r"\b(befristet\w*|fixed.term)\b",
                     "Zeitarbeit": r"\b(zeitarbeit|arbeitnehmerüberlassung)\b", "Freelance": r"\b(freelance\w*|freiberuflich\w*)\b"},
-        "erfahrung": {"Einstieg": r"\b(junior|berufseinstieg|entry.level)\b", "Quereinstieg": r"\bquereinsteig\w*\b",
+        "erfahrung": {"Einstieg": r"\b(junior|berufseinstieg|entry.level)\b", "Quereinstieg": r"\bquerein(?:stieg|steig)\w*\b",
                       "Erfahren": r"\b(senior|mehrjährige berufserfahrung)\b", "Führung": r"\b(teamleiter\w*|head of|director)\b"},
     }.items():
         vorhanden = getattr(job, feld)

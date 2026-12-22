@@ -37,3 +37,9 @@ Die Suche liefert keine vollständigen Angaben für alle Quellen. Stunden- und B
 - Vollständige Testsuite: `python3 -m unittest discover -s tests` (396 Tests, davon 12 neue T3-Tests, alle bestanden).
 - Vorhandene Stellen: Bei 1.578 gelisteten und aussortierten Stellen waren Scores und Begründungen mit dem deaktivierten persönlichen Profil exakt gleich wie mit den bisherigen Regeln. Der Prüfvergleich hat keine Daten geschrieben.
 - Ein beispielhaftes Vertriebsprofil erreichte bei diesen Bestandsstellen 16 Treffer ab 50 Punkten, alle mit Rollen-Treffer. Kein Treffer erreichte 100 Punkte. Das ist eine Stichprobe für die Gruppenobergrenzen, keine allgemeine Qualitätsmessung.
+
+## Review und CI-Nachbesserung
+
+- Gehaltsangaben mit der Jahresabkürzung `p.a.` werden auch am Textende oder vor einem Satzzeichen korrekt erkannt. Die Formulierungen „Quereinstieg möglich“ und „Quereinsteiger willkommen“ werden einheitlich bewertet. Zwei neue Regressionstests decken die Review-Befunde ab.
+- Die beiden macOS-GitHub-Jobs des ersten PR-Laufs wurden vor Testbeginn abgebrochen. Die automatische Testmatrix umfasst deshalb Linux und Windows. macOS wird mit der vollständigen Testsuite lokal geprüft.
+- Nach der Nachbesserung bestanden lokal auf macOS alle 398 Tests mit Python 3.12 und 3.15 (14 T3-Tests).

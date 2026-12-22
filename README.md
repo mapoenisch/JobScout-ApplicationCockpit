@@ -691,7 +691,10 @@ optional Ollama mit Qwen3.5 4B (lokale KI)
 python3 -m unittest discover -s tests
 ```
 
-Die 227 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
+GitHub Actions führt die Testsuite auf Linux und Windows mit Python 3.11 und
+3.12 aus. Auf macOS wird dieselbe Testsuite lokal ausgeführt.
+
+Die Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
 werden simuliert (inkl. Fallback-Stub, falls `requests` in der aktiven
 Python-Umgebung nicht installiert ist), das lokale Modell wird in den
 KI-Tests durch Attrappen ersetzt, und der PDF-Export-Test nutzt Google

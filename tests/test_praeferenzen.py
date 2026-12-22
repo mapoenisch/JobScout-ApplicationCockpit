@@ -93,6 +93,24 @@ class ScoringTest(unittest.TestCase):
         self.assertEqual(bewerte(job(text="geschätzt 40.000 EUR pro Jahr"), daten).score, 10)
         self.assertEqual(bewerte(job(gehalt_min=40000), daten).score, 20)
 
+    def test_jahresgehalt_mit_punkt_abkuerzung(self):
+        daten = profil()
+        daten["gehalt"].update(untergrenze=50000, untergrenze_wert="ausschluss")
+        for text in ("40.000 EUR p.a.", "40.000 EUR p.a. brutto", "40.000 EUR p.a., Vollzeit"):
+            with self.subTest(text=text):
+                stelle = bewerte(job(text=text), daten)
+                self.assertEqual(stelle.gehalt_max, 40000)
+                self.assertEqual(stelle.score, -1)
+
+    def test_quereinstieg_und_quereinsteiger_erkannt(self):
+        daten = profil(erfahrung={"Quereinstieg": 10})
+        for text in ("Quereinstieg möglich", "Quereinsteiger willkommen", "Quereinsteigerinnen willkommen"):
+            with self.subTest(text=text):
+                stelle = bewerte(job(text=text), daten)
+                self.assertEqual(stelle.erfahrung, "Quereinstieg")
+                self.assertEqual(stelle.score, 10)
+        self.assertEqual(bewerte(job(text="Kein Quereinstieg möglich"), daten).score, 0)
+
     def test_ort_umkreis_und_remote(self):
         daten = profil(ort={"Berlin": 10})
         daten["umkreis_km"] = 25
