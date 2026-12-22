@@ -1079,3 +1079,10 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
   .prueflauf-stelle .zeile-main { flex-basis: calc(100% - 70px); }
   .prueflauf-stelle select { width: 100%; }
 }
+
+/* Suchprofil-Abgleich */
+.suchkonflikt .zeile-titel { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .suchkonflikt { flex-wrap: wrap; }
+  .suchkonflikt .zeile-main { flex-basis: 100%; }
+}

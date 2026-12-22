@@ -9,6 +9,10 @@ const EINST = {
   gespeichert: "",    // JSON-Stand der letzten Speicherung
   tab: "suchprofil",
   vorschau: null,
+  suchabgleich: null,
+  suchabgleichStand: "",
+  suchabgleichTimer: null,
+  suchabgleichLauf: 0,
   pruefung: null,
   pruefungStand: "",
   pruefungLaeuft: false,
@@ -63,6 +67,7 @@ function einstGeaendert(pfad) {
     const pill = $(sel);
     if (pill) pill.hidden = !ungespeichert;
   });
+  if (["profil", "score_regeln", "praeferenzen"].some(key => pfad.startsWith(key))) planeSuchabgleich();
   if (pfad.startsWith("score_regeln") || pfad.startsWith("praeferenzen")) {
     planeScoringVorschau();
     zeichneScoringPruefung();
@@ -231,6 +236,7 @@ function zeichneTab() {
   const tabs = { suchprofil: tabSuchprofil, scoring: tabScoring, ausschluesse: tabAusschluesse, skills: tabSkills, bewerbung: tabBewerbung, ki: tabKi };
   ziel.innerHTML = tabs[EINST.tab]();
   verdrahte(ziel);
+  if ($("#suchprofil-abgleich")) planeSuchabgleich(0);
   if (EINST.tab === "scoring") {
     verdrahtePraeferenzen(ziel);
     zeichneScoringVorschau();
@@ -300,10 +306,11 @@ function tabSuchprofil() {
   return `<div class="einst-spalte" style="max-width:920px">
     ${abschnitt("Jobrollen & Suchbegriffe", "Fragt ab dem nächsten Suchlauf alle aktiven Quellen je Begriff ab. Mehr Begriffe erhöhen Trefferzahl und Laufzeit.",
       tagEditor("profil.suchbegriffe", "Rolle hinzufügen, z. B. Inside Sales – Enter"))}
+    <section class="card" id="suchprofil-abgleich" aria-label="Abgleich mit Scoring" aria-live="polite"></section>
     ${abschnitt("Standort", "Gilt ab dem nächsten Suchlauf für Vor-Ort- und Hybrid-Stellen.",
       `<div class="form-grid">
         <label class="feld">Ort<input type="text" data-text="profil.ort" value="${esc(p.ort)}"></label>
-        ${zahlFeld("profil.umkreis_km", "Umkreis in km", 0, 200)}
+        ${zahlFeld("profil.umkreis_km", "Umkreis in km", 0, 500)}
         <label class="feld">Land für Himalayas<input type="text" data-text="profil.himalayas_land" value="${esc(p.himalayas_land)}"></label>
       </div>
       <div style="margin-top:10px">${schalter("profil.remote_suche", "Bundesweit nach Remote-Stellen suchen", "Zusätzliche Abfrage ohne Ortsbindung")}</div>`)}
@@ -320,6 +327,7 @@ function tabSuchprofil() {
 function tabScoring() {
   return `<div class="einst-grid">
     <div class="einst-spalte">
+      <section class="card" id="suchprofil-abgleich" aria-label="Abgleich mit Suchprofil" aria-live="polite"></section>
       ${praeScoring()}
       <section class="card" id="scoring-pruefung" aria-label="Scoring-Prüflauf"></section>
       <details class="prae-legacy card" ${(EINST.legacyOffen ?? !EINST.daten.praeferenzen.aktiv) ? "open" : ""}><summary>Bisherige Scoring-Regeln</summary>
@@ -349,6 +357,7 @@ function tabScoring() {
 
 function tabAusschluesse() {
   return `<div class="einst-spalte" style="max-width:920px">
+    <section class="card" id="suchprofil-abgleich" aria-label="Abgleich mit Suchprofil" aria-live="polite"></section>
     ${EINST.daten.praeferenzen.aktiv ? `<div class="card"><p>Das persönliche Profil ist aktiv. Passe deine No-Gos unter <a href="#einstellungen?tab=scoring">Scoring-Engine</a> an.</p></div>` : ""}
     ${abschnitt("Ausschluss-Begriffe", "Taucht einer dieser Begriffe irgendwo in der Anzeige auf, wird die Stelle aussortiert. Wortanfänge zählen: „personaldienstleist“ trifft auch „Personaldienstleister“. Verneinungen wie „keine Zeitarbeit“ zählen nicht.",
       tagEditor("score_regeln.blacklist", "Begriff hinzufügen – Enter"), effektGross)}
@@ -628,6 +637,7 @@ function verdrahte(root) {
   $$("[data-tags]", root).forEach((box) => {
     const pfad = box.dataset.tags;
     const input = $("input", box);
+    if (pfad === "profil.suchbegriffe") input.addEventListener("input", () => planeSuchabgleich());
     const hinzu = () => {
       const werte = input.value.split(",").map((w) => w.trim()).filter(Boolean);
       if (!werte.length) return;
@@ -817,6 +827,136 @@ function zeichneScoringVorschau() {
       </div>
     </div>`;
   $("#vorschau-uebernehmen").onclick = () => speichereEinstellungen(true);
+}
+
+function suchabgleichDaten() {
+  return { profil: EINST.daten.profil, score_regeln: EINST.daten.score_regeln,
+    praeferenzen: EINST.daten.praeferenzen,
+    eingabe: $('[data-tags="profil.suchbegriffe"] input')?.value.trim() || "" };
+}
+
+function planeSuchabgleich(ms = 220) {
+  clearTimeout(EINST.suchabgleichTimer);
+  if (!$("#suchprofil-abgleich")) return;
+  EINST.suchabgleichLauf++;
+  EINST.suchabgleichTimer = setTimeout(holeSuchabgleich, ms);
+}
+
+async function holeSuchabgleich() {
+  const box = $("#suchprofil-abgleich");
+  if (!box || !EINST.daten) return;
+  const daten = suchabgleichDaten();
+  const stand = JSON.stringify(daten);
+  const lauf = ++EINST.suchabgleichLauf;
+  if (stand === EINST.suchabgleichStand && EINST.suchabgleich) {
+    zeichneSuchabgleich(EINST.suchabgleich);
+    return;
+  }
+  if (!box.innerHTML) box.innerHTML = '<p class="muted small">Suchprofil wird abgeglichen …</p>';
+  try {
+    const r = await api("/api/einstellungen/suchprofil_abgleich", daten);
+    if (lauf !== EINST.suchabgleichLauf || stand !== JSON.stringify(suchabgleichDaten())) return;
+    EINST.suchabgleich = r;
+    EINST.suchabgleichStand = stand;
+    zeichneSuchabgleich(r);
+  } catch (e) {
+    if (lauf === EINST.suchabgleichLauf && $("#suchprofil-abgleich")) $("#suchprofil-abgleich").textContent = e.message;
+  }
+}
+
+function zeichneSuchabgleich(r) {
+  const box = $("#suchprofil-abgleich");
+  if (!box) return;
+  const { vorschlaege: v } = r;
+  const profil = EINST.daten.profil;
+  if (v.remote_ausgeschlossen && profil.remote_suche) {
+    profil.remote_suche = false;
+    einstGeaendert("profil.remote_suche");
+    const schalter = $('[data-bool="profil.remote_suche"]');
+    if (schalter) schalter.checked = false;
+  }
+  const remoteSchalter = $('[data-bool="profil.remote_suche"]');
+  if (remoteSchalter) remoteSchalter.disabled = v.remote_ausgeschlossen;
+  const konflikte = [...r.konflikte.filter(k => k.typ !== "remote"), ...r.eingabe_konflikte,
+    ...r.remote_ausschluesse];
+  const suchTab = EINST.tab === "suchprofil";
+  const neuerUmkreis = v.umkreis_km !== profil.umkreis_km;
+  const orte = v.orte.filter(ort => ort.toLocaleLowerCase() !== profil.ort.toLocaleLowerCase());
+  box.innerHTML = `
+    <div class="abschnitt-kopf"><h2>${suchTab ? "Abgleich mit Scoring" : "Abgleich mit Suchprofil"}</h2></div>
+    ${v.remote_ausgeschlossen ? '<p class="small">Remote ist ausgeschlossen. Die bundesweite Suche ist deaktiviert, Himalayas wird beim Suchlauf übersprungen.</p>' : ""}
+    ${konflikte.length ? `<div class="liste">${konflikte.map((k, i) => `<div class="zeile suchkonflikt">
+      <div class="zeile-main"><div class="zeile-titel">${esc(k.suchbegriff)}</div><div class="zeile-meta">${esc(k.begriff)} · ${k.wert === "ausschluss" ? "Ausschluss" : `Abwertung (${k.wert} Punkte)`}</div></div>
+      ${k.typ !== "remote" ? `<button type="button" class="btn btn-sm" data-such-weg="${i}">Nicht suchen</button>` : ""}
+      <button type="button" class="btn btn-sm" data-such-aufheben="${i}">${k.wert === "ausschluss" ? "Ausschluss aufheben" : "Abwertung aufheben"}</button></div>`).join("")}</div>` : '<p class="muted small">Keine Konflikte mit den aktiven Regeln gefunden.</p>'}
+    ${suchTab ? `
+      ${v.suchbegriffe.length ? `<h3>Vorgeschlagene Suchbegriffe</h3><div class="tags">${v.suchbegriffe.map((wort, i) => `<button type="button" class="btn btn-sm" data-such-vorschlag="${i}">${ICON.plus}${esc(wort)}</button>`).join("")}</div>` : ""}
+      ${orte.length || neuerUmkreis ? `<h3>Standort aus dem Scoring</h3><div class="tags">${orte.map((ort, i) => `<button type="button" class="btn btn-sm" data-such-ort="${i}">${esc(ort)} · ${v.umkreis_km} km</button>`).join("")}${neuerUmkreis ? `<button type="button" class="btn btn-sm" id="such-umkreis">Umkreis ${v.umkreis_km} km übernehmen</button>` : ""}</div>` : ""}
+      ${v.zusammengefasst.length < profil.suchbegriffe.length ? `<p class="small muted">Ähnliche Rollen werden beim Suchlauf zu ${v.zusammengefasst.length} Abfragen zusammengefasst.</p><button type="button" class="btn btn-sm" id="such-zusammenfassen">Suchbegriffe zusammenfassen</button>` : ""}` : ""}`;
+  const aktualisieren = () => {
+    const eingabe = $('[data-tags="profil.suchbegriffe"] input')?.value || "";
+    einstGeaendert("profil.suchbegriffe");
+    zeichneTab();
+    const neuesFeld = $('[data-tags="profil.suchbegriffe"] input');
+    if (neuesFeld && eingabe) neuesFeld.value = eingabe;
+  };
+  // Klicks auf die Entscheidungen sollen eine noch nicht bestätigte Eingabe
+  // nicht durch den Blur-Handler des Tag-Editors automatisch übernehmen.
+  $$("button", box).forEach(btn => btn.addEventListener("mousedown", e => e.preventDefault()));
+  const gueltig = () => {
+    if (r !== EINST.suchabgleich) return false;
+    const aktuell = JSON.stringify(suchabgleichDaten());
+    return aktuell === EINST.suchabgleichStand;
+  };
+  $$('[data-such-weg]', box).forEach(btn => btn.onclick = () => {
+    if (!gueltig()) return;
+    const k = konflikte[Number(btn.dataset.suchWeg)];
+    profil.suchbegriffe = profil.suchbegriffe.filter(wort => wort !== k.suchbegriff);
+    const eingabe = $('[data-tags="profil.suchbegriffe"] input');
+    if (eingabe && eingabe.value.trim() === k.suchbegriff) eingabe.value = "";
+    aktualisieren();
+  });
+  $$('[data-such-aufheben]', box).forEach(btn => btn.onclick = () => {
+    if (!gueltig()) return;
+    const k = konflikte[Number(btn.dataset.suchAufheben)];
+    const gruppe = k.pfad.reduce((obj, teil) => obj[teil], EINST.daten);
+    const namen = Array.isArray(gruppe) ? gruppe : Object.keys(gruppe);
+    const name = namen.find(wort => wort === k.begriff || (k.pfad[0] === "score_regeln" && wort.toLowerCase() === k.begriff.toLowerCase()));
+    if (name === undefined) return;
+    if (Array.isArray(gruppe)) gruppe.splice(gruppe.indexOf(name), 1);
+    else {
+      Object.defineProperty(gruppe, name, {value: 0, writable: true, enumerable: true, configurable: true});
+      if (k.pfad[0] === "praeferenzen") delete EINST.daten.praeferenzen.handwerte[k.pfad.at(-1)]?.[name];
+    }
+    const eingabe = $('[data-tags="profil.suchbegriffe"] input');
+    if (eingabe && eingabe.value.trim() === k.suchbegriff) {
+      if (!profil.suchbegriffe.includes(k.suchbegriff)) profil.suchbegriffe.push(k.suchbegriff);
+      eingabe.value = "";
+    }
+    einstGeaendert(k.pfad[0]);
+    aktualisieren();
+  });
+  $$('[data-such-vorschlag]', box).forEach(btn => btn.onclick = () => {
+    if (!gueltig()) return;
+    profil.suchbegriffe.push(v.suchbegriffe[Number(btn.dataset.suchVorschlag)]);
+    aktualisieren();
+  });
+  $$('[data-such-ort]', box).forEach(btn => btn.onclick = () => {
+    if (!gueltig()) return;
+    profil.ort = orte[Number(btn.dataset.suchOrt)];
+    profil.umkreis_km = v.umkreis_km;
+    aktualisieren();
+  });
+  if ($("#such-umkreis")) $("#such-umkreis").onclick = () => {
+    if (!gueltig()) return;
+    profil.umkreis_km = v.umkreis_km;
+    aktualisieren();
+  };
+  if ($("#such-zusammenfassen")) $("#such-zusammenfassen").onclick = () => {
+    if (!gueltig()) return;
+    profil.suchbegriffe = [...v.zusammengefasst];
+    aktualisieren();
+  };
 }
 
 function scoringPruefungStand() {

@@ -81,7 +81,8 @@ class LeadTest(MitStandardregeln):
 
     def test_fachbegriff_ohne_abzug(self):
         for titel in ("Lead Generation Manager", "Lead-Generierung B2B",
-                      "Lead Management Specialist", "Lead Qualification Agent"):
+                      "Lead Management Specialist", "Lead Qualification Agent",
+                      "Lead Qualifizierung", "Lead QualifiLead"):
             with self.subTest(titel):
                 self.assertFalse(self.abzug(titel))
 

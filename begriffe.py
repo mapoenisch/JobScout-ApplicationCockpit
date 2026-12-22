@@ -95,23 +95,23 @@ def normalisiere(text: str) -> str:
 
 @lru_cache(maxsize=32)
 def _index(text: str):
-    """Wörter, Positions-Index, Wortanfänge und zusammengeschriebene
-    Verbindungen eines Textes – einmal je Text berechnet statt je Suchbegriff."""
+    """Wörter, sortierter Wortindex und zusammengeschriebene Verbindungen.
+
+    Wortanfänge werden bei Bedarf per binärer Suche gefunden, damit lange
+    Tokens nicht quadratisch viele Präfixzeichen im Index belegen.
+    """
     woerter = tuple((normalisiere(m.group()), m.start(), m.end())
                     for m in _TOKEN.finditer(text))
     positionen: dict[str, list[int]] = {}
-    anfaenge: dict[str, list[int]] = {}
     verbund: dict[int, dict[str, list[int]]] = {2: {}, 3: {}}
     for i, (wort, _, _) in enumerate(woerter):
         positionen.setdefault(wort, []).append(i)
-        for laenge in range(MIN_ZUSAMMEN, len(wort)):
-            anfaenge.setdefault(wort[:laenge], []).append(i)
         for anzahl in verbund:
             if i + anzahl <= len(woerter):
                 zusammen = "".join(w[0] for w in woerter[i:i + anzahl])
                 verbund[anzahl].setdefault(zusammen, []).append(i)
     verbund_sortiert = tuple(sorted({x for a in verbund.values() for x in a}))
-    return woerter, positionen, anfaenge, verbund, verbund_sortiert
+    return woerter, positionen, tuple(sorted(positionen)), verbund, verbund_sortiert
 
 
 def _passt(begriff: str, wort: str) -> bool:
@@ -274,6 +274,17 @@ def varianten(begriff: str) -> list[str]:
     return out
 
 
+def _wort_starts(begriff: str, positionen: dict, sortiert: tuple[str, ...]) -> list[int]:
+    if len(begriff) < MIN_ZUSAMMEN:
+        return positionen.get(begriff, [])
+    starts = []
+    i = bisect_left(sortiert, begriff)
+    while i < len(sortiert) and sortiert[i].startswith(begriff):
+        starts.extend(positionen[sortiert[i]])
+        i += 1
+    return starts
+
+
 def _verbund_starts(begriff: str, verbund: dict,
                     sortiert: tuple[str, ...]) -> list[int]:
     """Start-Positionen zusammengeschriebener Wörter, die mit dem Begriff
@@ -292,7 +303,7 @@ def fundstellen(begriff: str, text: str) -> list[tuple[int, int, str]]:
     (Start, Ende, gefundene Schreibweise), nach Position sortiert."""
     if not begriff or not text:
         return []
-    woerter, positionen, anfaenge, verbund, verbund_sortiert = _index(text)
+    woerter, positionen, wort_sortiert, verbund, verbund_sortiert = _index(text)
     if not woerter:
         return []
     treffer = []
@@ -301,8 +312,7 @@ def fundstellen(begriff: str, text: str) -> list[tuple[int, int, str]]:
         if not vt:
             continue
         starts = sorted({
-            *positionen.get(vt[0], ()),
-            *anfaenge.get(vt[0], ()),
+            *_wort_starts(vt[0], positionen, wort_sortiert),
             *_verbund_starts(vt[0], verbund, verbund_sortiert),
         })
         for start in starts:
@@ -328,6 +338,42 @@ def trifft(begriff: str, text: str) -> str | None:
     """
     treffer = fundstellen(begriff, text)
     return treffer[0][2] if treffer else None
+
+
+# Eine Verneinung zählt nur, wenn sie sich auf den Ausschluss-Begriff bezieht:
+# direkt davor oder nur durch diese Wörter getrennt ("keine Anfragen von …",
+# "keine Zeitarbeit oder …"). Bei allem anderen ("Ohne Vorkenntnisse arbeiten
+# Sie in Zeitarbeit") bleibt der Ausschluss; im Cockpit ist er rückholbar.
+_VERNEINUNG = re.compile(
+    r"(?<!\w)(?:kein(?:e[nmrs]?|erlei)?|ohne|nicht|no|not|without|zero)"
+    r"(?:[\s/&-]+(?:"
+    r"ein(?:e[nmrs]?)?|art|form|klassische\w*|reine\w*|"
+    r"von|durch|über|mit|in|als|per|via|seitens|"
+    r"anfragen?|anrufe?|angebote?|kontaktaufnahmen?|vermittlung|einsatz|"
+    r"zusammenarbeit|anstellung|beschäftigung|"
+    r"zeitarbeit|leiharbeit|arbeitnehmerüberlassung|personaldienstleist\w*|"
+    r"personalvermittl\w*|oder|und|noch|bzw\.?|or|any|kind|of|from|through"
+    r"))*[\s/&-]+$")
+
+
+def trifft_ausschluss(begriff: str, text: str) -> bool:
+    """True, wenn ein Vorkommen des Ausschluss-Begriffs nicht verneint ist.
+    Schreibweisen und Synonyme kommen aus der Begriffsdatenbank."""
+    begriff = begriff.strip()
+    if not begriff:
+        return False
+    text = text.lower()
+    for start, _ende, _fund in fundstellen(begriff, text):
+        if not _VERNEINUNG.search(text[max(0, start - 80):start]):
+            return True
+    return False
+
+
+# Nur das Wort Lead vor einem Vertriebsfachbegriff ausblenden. Der Lookahead
+# prüft feste Präfixe und Grenzen; auch lange Wortfolgen werden linear erkannt.
+LEAD_FACHBEGRIFF = re.compile(
+    r"(?<!\w)leads?[\s-]?(?=qualifi|(?:gen(?:eration|erierung)?|"
+    r"manage(?:ment|r)|nurturing|scoring)(?!\w))")
 
 
 def vorschlaege(eingabe: str, limit: int = 8) -> list[dict]:

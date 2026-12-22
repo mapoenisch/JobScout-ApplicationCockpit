@@ -380,3 +380,92 @@ def himalayas_merkmale(daten):
         "gehalt_min": _betrag(daten.get("minSalary")) if jahresgehalt_eur else None,
         "gehalt_max": _betrag(daten.get("maxSalary")) if jahresgehalt_eur else None,
     }
+
+
+# Suchprofil-Abgleich (T5). Die Regeln bleiben bis zur ausdrücklichen
+# Übernahme durch den Nutzer unverändert.
+
+def _gewichtete_suchregeln(regeln: dict):
+    p = regeln.get("praeferenzen", {})
+    if p.get("aktiv"):
+        for gruppe, werte in p["gruppen"].items():
+            for begriff, wert in werte.items():
+                if wert != "ausschluss":
+                    wert = p["handwerte"].get(gruppe, {}).get(begriff, wert)
+                yield ["praeferenzen", "gruppen", gruppe], begriff, wert
+        for begriff in p["no_gos"]:
+            yield ["praeferenzen", "no_gos"], begriff, "ausschluss"
+    else:
+        for gruppe in ("titel_keywords", "text_keywords", "malus_keywords", "titel_malus_keywords"):
+            for begriff, wert in regeln.get(gruppe, {}).items():
+                yield ["score_regeln", gruppe], begriff, wert
+        for begriff in regeln.get("blacklist", []):
+            yield ["score_regeln", "blacklist"], begriff, "ausschluss"
+
+
+def _suchkonflikt(suchbegriff, pfad, begriff, wert):
+    if wert != "ausschluss" and wert >= 0:
+        return False
+    if pfad[-1] == "titel_malus_keywords" and begriff.casefold() == "lead":
+        suchbegriff = begriffe.LEAD_FACHBEGRIFF.sub(" ", suchbegriff.casefold())
+    return begriffe.trifft_ausschluss(begriff, suchbegriff)
+
+
+def remote_ausschluesse(regeln: dict) -> list[dict]:
+    """Harte Regeln, die explizit vollständig ortsunabhängige Stellen ausschließen."""
+    remote_begriffe = ("100 % Remote", "Fully Remote", "100 % Homeoffice", "100 % Home Office")
+    return [{"typ": "remote", "suchbegriff": "100 % Remote", "pfad": pfad,
+             "begriff": begriff, "wert": wert}
+            for pfad, begriff, wert in _gewichtete_suchregeln(regeln)
+            if wert == "ausschluss" and pfad[-1] in ("arbeitsmodell", "no_gos", "blacklist")
+            and any(begriffe.trifft(begriff, text) for text in remote_begriffe)]
+
+
+def finde_konflikte(suchprofil: dict, regeln: dict) -> list[dict]:
+    """Meldet negative/ausgeschlossene Suchbegriffe mit ihrem veränderbaren Regelpfad."""
+    negativ = [(pfad, begriff, wert) for pfad, begriff, wert in _gewichtete_suchregeln(regeln)
+               if wert == "ausschluss" or wert < 0]
+    konflikte = [{"typ": "suchbegriff", "suchbegriff": suchbegriff, "pfad": pfad,
+                  "begriff": begriff, "wert": wert}
+                 for suchbegriff in suchprofil.get("suchbegriffe", [])
+                 for pfad, begriff, wert in negativ
+                 if _suchkonflikt(suchbegriff, pfad, begriff, wert)]
+    if suchprofil.get("remote_suche") or suchprofil.get("quellen", {}).get("himalayas"):
+        konflikte.extend(remote_ausschluesse(regeln))
+    return konflikte
+
+
+def suchbegriffe_zusammenfassen(suchbegriffe: list[str]) -> list[str]:
+    """Je eindeutig gleicher Rolle oder Schreibweise nur einen Suchbegriff senden."""
+    ergebnis = []
+    bekannte_varianten = set()
+    for wort in suchbegriffe:
+        varianten = {begriffe.normalisiere(v) for v in begriffe.varianten(wort)}
+        if varianten & bekannte_varianten:
+            continue
+        bekannte_varianten.update(varianten)
+        ergebnis.append(wort)
+    return ergebnis
+
+
+def suchprofil_vorschlaege(suchprofil: dict, regeln: dict) -> dict:
+    p = regeln.get("praeferenzen", {})
+    rollen = [(begriff, wert) for pfad, begriff, wert in _gewichtete_suchregeln(regeln)
+              if pfad[-1] in ("titel", "titel_keywords") and type(wert) is int and wert > 0]
+    rollen.sort(key=lambda eintrag: -eintrag[1])
+    vorschlaege = suchbegriffe_zusammenfassen([wort for wort, _ in rollen])
+    vorhanden = suchprofil.get("suchbegriffe", [])
+    basis = suchbegriffe_zusammenfassen(vorhanden)
+    neu = [wort for wort in vorschlaege
+           if len(suchbegriffe_zusammenfassen(basis + [wort])) > len(basis)
+           and not finde_konflikte({"suchbegriffe": [wort]}, regeln)]
+    if p.get("aktiv"):
+        orte = [(begriff, wert) for pfad, begriff, wert in _gewichtete_suchregeln(regeln)
+                if pfad[-1] == "ort" and type(wert) is int and wert > 0]
+        ortsvorschlaege = [ort for ort, _ in sorted(orte, key=lambda eintrag: -eintrag[1])]
+        umkreis = p["umkreis_km"]
+    else:
+        ortsvorschlaege = regeln.get("lokale_orte", []) if regeln.get("lokal_bonus", 0) > 0 else []
+        umkreis = suchprofil.get("umkreis_km", 0)
+    return {"suchbegriffe": neu, "orte": ortsvorschlaege, "umkreis_km": umkreis,
+            "zusammengefasst": basis, "remote_ausgeschlossen": bool(remote_ausschluesse(regeln))}
