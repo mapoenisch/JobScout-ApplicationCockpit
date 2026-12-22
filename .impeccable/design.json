@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T21:16:18+00:00",
+  "generatedAt": "2026-12-22T07:59:37+00:00",
   "title": "Design System: JobScout Cockpit",
   "extensions": {
     "colorMeta": {
@@ -112,6 +112,57 @@
           "#9ba9a2",
           "#c1ccc7",
           "#e8f1ed"
+        ]
+      },
+      "leiste-ok": {
+        "role": "status",
+        "displayName": "Leistenstatus: erledigt",
+        "canonical": "#6fbf8e",
+        "cssVariable": "--rail-ok",
+        "oklch": "oklch(74.0% 0.107 156)",
+        "tonalRamp": [
+          "#000f05",
+          "#002e17",
+          "#00502c",
+          "#1d7346",
+          "#4a9468",
+          "#7ab58f",
+          "#aed4bb",
+          "#e6f2ea"
+        ]
+      },
+      "leiste-warn": {
+        "role": "status",
+        "displayName": "Leistenstatus: läuft oder Warnung",
+        "canonical": "#f0c46a",
+        "cssVariable": "--rail-warn",
+        "oklch": "oklch(84.1% 0.120 84)",
+        "tonalRamp": [
+          "#110a00",
+          "#312200",
+          "#563e00",
+          "#7c5b00",
+          "#a27b21",
+          "#c1a05f",
+          "#dcc79e",
+          "#f4eee1"
+        ]
+      },
+      "schleier": {
+        "role": "neutral",
+        "displayName": "Graphitschleier",
+        "canonical": "rgba(18,23,21,.45)",
+        "cssVariable": "--backdrop",
+        "oklch": "oklch(19.9% 0.009 169 / 0.45)",
+        "tonalRamp": [
+          "#0a0c0b",
+          "#222624",
+          "#3e4341",
+          "#5d6360",
+          "#7e8481",
+          "#a1a6a4",
+          "#c7cac8",
+          "#eeefee"
         ]
       },
       "druckrot": {
@@ -654,7 +705,7 @@
       },
       {
         "name": "druecken",
-        "value": "80ms scale(.98)",
+        "value": "160ms scale(.97)",
         "purpose": "Knopf beim Drücken."
       },
       {
@@ -666,28 +717,79 @@
         "name": "reduced-motion",
         "value": "0.01ms",
         "purpose": "prefers-reduced-motion schaltet alle Übergänge ab."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.23, 1, .32, 1)",
+        "purpose": "Steuerungs- und Dialogübergänge."
+      },
+      {
+        "name": "ease-in-out",
+        "value": "cubic-bezier(.77, 0, .175, 1)",
+        "purpose": "Symmetrische Übergänge."
+      },
+      {
+        "name": "ease-drawer",
+        "value": "cubic-bezier(.32, .72, 0, 1)",
+        "purpose": "Ausfahrende Navigation."
       }
     ],
     "breakpoints": [
       {
+        "name": "viewport-1360",
+        "value": "1360px"
+      },
+      {
+        "name": "viewport-1250",
+        "value": "1250px"
+      },
+      {
         "name": "karte-stapeln",
         "value": "1150px"
+      },
+      {
+        "name": "viewport-1100",
+        "value": "1100px"
       },
       {
         "name": "stellen-zeile",
         "value": "1080px"
       },
       {
+        "name": "viewport-1000",
+        "value": "1000px"
+      },
+      {
+        "name": "viewport-900",
+        "value": "900px"
+      },
+      {
         "name": "leiste-ausfahrend",
         "value": "820px"
+      },
+      {
+        "name": "viewport-800",
+        "value": "800px"
+      },
+      {
+        "name": "viewport-700",
+        "value": "700px"
       },
       {
         "name": "stempelkarte-bloecke",
         "value": "640px"
       },
       {
+        "name": "viewport-560",
+        "value": "560px"
+      },
+      {
         "name": "schmal",
         "value": "460px"
+      },
+      {
+        "name": "viewport-420",
+        "value": "420px"
       }
     ],
     "layout": {
@@ -704,7 +806,7 @@
       "refersTo": "button",
       "description": "Weißer Knopf mit Haarlinie für alle Nebenaktionen.",
       "html": "<button class=\"ds-btn\">Neu suchen</button>",
-      "css": ".ds-btn{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--text,#1d2420) 16%,transparent);background:var(--surface,#fff);color:var(--text,#1d2420);cursor:pointer;transition:transform .08s cubic-bezier(.2,.8,.2,1),background-color .15s cubic-bezier(.2,.8,.2,1),border-color .15s}.ds-btn:hover{border-color:color-mix(in srgb,var(--text,#1d2420) 35%,transparent);background:var(--surface-2,#f6f7f4)}.ds-btn:active{transform:scale(.98)}.ds-btn:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--text,#1d2420) 16%,transparent);background:var(--surface,#fff);color:var(--text,#1d2420);cursor:pointer;transition:transform 160ms var(--ease-out,cubic-bezier(.23,1,.32,1)),background-color .15s cubic-bezier(.2,.8,.2,1),border-color .15s}.ds-btn:hover{border-color:color-mix(in srgb,var(--text,#1d2420) 35%,transparent);background:var(--surface-2,#f6f7f4)}.ds-btn:active{transform:scale(.97)}.ds-btn:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}.ds-btn:disabled{opacity:.5;cursor:not-allowed}.ds-btn:disabled:active{transform:none}"
     },
     {
       "name": "Primärknopf",
@@ -712,7 +814,7 @@
       "refersTo": "button-primary",
       "description": "Stempeluhr-Tanne; höchstens einer pro Kopfzeile.",
       "html": "<button class=\"ds-btn-primary\">Stellen durchsehen</button>",
-      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--action-bg,#22302b);background:var(--action-bg,#22302b);color:var(--action-text,#fff);cursor:pointer;transition:transform .08s cubic-bezier(.2,.8,.2,1),background-color .15s}.ds-btn-primary:hover{background:var(--action-hover,#33463f);border-color:var(--action-hover,#33463f)}.ds-btn-primary:active{transform:scale(.98)}.ds-btn-primary:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--action-bg,#22302b);background:var(--action-bg,#22302b);color:var(--action-text,#fff);cursor:pointer;transition:transform 160ms var(--ease-out,cubic-bezier(.23,1,.32,1)),background-color .15s}.ds-btn-primary:hover{background:var(--action-hover,#33463f);border-color:var(--action-hover,#33463f)}.ds-btn-primary:active{transform:scale(.97)}.ds-btn-primary:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}.ds-btn-primary:disabled{opacity:.5;cursor:not-allowed}.ds-btn-primary:disabled:active{transform:none}"
     },
     {
       "name": "Weicher Knopf",
@@ -720,7 +822,7 @@
       "refersTo": "button-soft",
       "description": "Moosgrün-Hauch ohne Rahmen für ruhige Zweitaktionen.",
       "html": "<button class=\"ds-btn-soft\">Neue Stellen suchen</button>",
-      "css": ".ds-btn-soft{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid transparent;background:var(--accent-soft,#e3ebe7);color:var(--accent-text,#24483e);cursor:pointer;transition:background-color .15s}.ds-btn-soft:hover{background:color-mix(in srgb,var(--accent-soft,#e3ebe7) 70%,var(--accent,#2f5d50) 12%)}.ds-btn-soft:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+      "css": ".ds-btn-soft{display:inline-flex;align-items:center;gap:8px;font:500 13.5px/1 \"Archivo\",system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid transparent;background:var(--accent-soft,#e3ebe7);color:var(--accent-text,#24483e);cursor:pointer;transition:background-color .15s}.ds-btn-soft:hover{background:color-mix(in srgb,var(--accent-soft,#e3ebe7) 70%,var(--accent,#2f5d50) 12%)}.ds-btn-soft:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}.ds-btn-soft:disabled{opacity:.5;cursor:not-allowed}.ds-btn-soft:disabled:active{transform:none}"
     },
     {
       "name": "Eingabefeld",
@@ -728,7 +830,7 @@
       "refersTo": "input",
       "description": "Weißes Feld, Fokus mit Moosgrün-Rahmen und Hauch-Ring.",
       "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Titel, Firma oder Ort suchen …\">",
-      "css": ".ds-input{font:400 14px/1.5 \"Archivo\",system-ui,sans-serif;color:var(--text,#1d2420);background:var(--surface,#fff);border:1px solid color-mix(in srgb,var(--text,#1d2420) 18%,transparent);border-radius:8px;padding:8px 12px;outline:none;caret-color:var(--ink,#3b3366);min-width:260px}.ds-input::placeholder{color:var(--muted,#5b6660)}.ds-input:focus{border-color:var(--accent,#2f5d50);box-shadow:0 0 0 3px var(--accent-soft,#e3ebe7)}.ds-input:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
+      "css": ".ds-input{font:400 14px/1.5 \"Archivo\",system-ui,sans-serif;color:var(--text,#1d2420);background:var(--surface,#fff);border:1px solid var(--control-line,color-mix(in srgb,var(--text,#1d2420) 48%,transparent));border-radius:8px;padding:8px 12px;outline:none;caret-color:var(--ink,#3b3366);min-width:260px}.ds-input::placeholder{color:var(--muted,#5b6660)}.ds-input:focus{border-color:var(--accent,#2f5d50);box-shadow:0 0 0 3px var(--accent-soft,#e3ebe7)}.ds-input:focus-visible{outline:2px solid var(--accent,#2f5d50);outline-offset:2px}"
     },
     {
       "name": "Navigationsleiste",
@@ -736,7 +838,7 @@
       "refersTo": "nav-item",
       "description": "Tannengrüne Leiste, aktiver Eintrag mit Druckrot-Punkt.",
       "html": "<nav class=\"ds-nav\"><div class=\"ds-nav-label\">Übersicht</div><a class=\"ds-nav-a ds-aktiv\" href=\"#\">Dashboard</a><a class=\"ds-nav-a\" href=\"#\">Mein Profil</a><div class=\"ds-nav-label\">Bewerben</div><a class=\"ds-nav-a\" href=\"#\">Stellen<span class=\"ds-nav-badge\">12</span></a><a class=\"ds-nav-a\" href=\"#\">Pipeline</a></nav>",
-      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:220px;padding:16px;background:var(--rail,#22302b);font:400 14px/1.5 \"Archivo\",system-ui,sans-serif}.ds-nav-label{font-size:12px;color:var(--rail-muted,#93a49c);padding:14px 10px 6px}.ds-nav-a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:8px;color:var(--rail-text,#cdd6d1);text-decoration:none;transition:background-color .15s,color .15s}.ds-nav-a:hover,.ds-nav-a.ds-aktiv{background:var(--rail-2,#2f4039);color:#fff}.ds-nav-a.ds-aktiv::after{content:\"\";width:6px;height:6px;border-radius:50%;background:var(--rule,#b8352a);margin-left:auto}.ds-nav-badge{margin-left:auto;font:500 12px \"Spline Sans Mono\",ui-monospace,monospace;color:#fff}.ds-nav-a:focus-visible{outline:2px solid #fff;outline-offset:2px}"
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:220px;padding:16px;background:var(--rail,#22302b);font:400 14px/1.5 \"Archivo\",system-ui,sans-serif}.ds-nav-label{font-size:12px;color:var(--rail-muted,#93a49c);padding:20px 10px 8px}.ds-nav-a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:8px;color:var(--rail-text,#cdd6d1);text-decoration:none;transition:background-color .15s,color .15s}.ds-nav-a:hover{background:color-mix(in srgb,var(--rail-2,#2f4039) 55%,transparent);color:var(--rail-strong,#fff)}.ds-nav-a.ds-aktiv{background:var(--rail-2,#2f4039);color:var(--rail-strong,#fff);font-weight:500;box-shadow:inset 3px 0 0 var(--rule,#b8352a)}.ds-nav-a.ds-aktiv::after{content:\"\";width:6px;height:6px;border-radius:50%;background:var(--rule,#b8352a);margin-left:auto}.ds-nav-badge{margin-left:auto;font:500 12px \"Spline Sans Mono\",ui-monospace,monospace;color:#fff}.ds-nav-a:focus-visible{outline:2px solid #fff;outline-offset:2px}.ds-nav-label:first-child{padding-top:4px}.ds-nav-badge:empty{display:none}.ds-nav-a.ds-aktiv:has(.ds-nav-badge:not(:empty))::after{margin-left:6px}"
     },
     {
       "name": "Status-Chips",
