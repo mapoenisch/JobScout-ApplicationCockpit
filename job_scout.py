@@ -335,6 +335,7 @@ def fetch_arbeitsagentur(was: str, wo: str | None, umkreis: int | None,
             r = requests.get(BA_URL, headers=BA_HEADERS, params=params, timeout=15)
             r.raise_for_status()
         except requests.RequestException as e:
+            print("[SUCHFEHLER] arbeitsagentur", flush=True)
             print(f"  [WARN] BA-API-Fehler bei '{was}' (Seite {seite}): {e}",
                   file=sys.stderr)
             break
@@ -391,6 +392,7 @@ def fetch_arbeitnow(max_seiten: int = 3) -> list[Job]:
             r = requests.get(ARBEITNOW_URL, params={"page": seite}, timeout=15)
             r.raise_for_status()
         except requests.RequestException as e:
+            print("[SUCHFEHLER] arbeitnow", flush=True)
             print(f"  [WARN] Arbeitnow-Fehler (Seite {seite}): {e}",
                   file=sys.stderr)
             break
@@ -434,6 +436,7 @@ def fetch_adzuna(was: str, wo: str | None, umkreis_km: int | None,
     app_id = os.environ.get("ADZUNA_APP_ID")
     app_key = os.environ.get("ADZUNA_APP_KEY")
     if not app_id or not app_key:
+        print("[SUCHFEHLER] adzuna", flush=True)
         print("  [INFO] Adzuna übersprungen: ADZUNA_APP_ID/ADZUNA_APP_KEY "
               "fehlen in der .env-Datei.", file=sys.stderr)
         return []
@@ -457,6 +460,7 @@ def fetch_adzuna(was: str, wo: str | None, umkreis_km: int | None,
                              params=params, timeout=15)
             r.raise_for_status()
         except requests.RequestException as e:
+            print("[SUCHFEHLER] adzuna", flush=True)
             print(f"  [WARN] Adzuna-Fehler bei '{was}' (Seite {seite}): {e}",
                   file=sys.stderr)
             break
@@ -508,6 +512,7 @@ def fetch_himalayas(was: str, land: str | None = "Germany",
             r = requests.get(HIMALAYAS_URL, params=params, timeout=15)
             r.raise_for_status()
         except requests.RequestException as e:
+            print("[SUCHFEHLER] himalayas", flush=True)
             print(f"  [WARN] Himalayas-Fehler bei '{was}' (Seite {seite}): {e}",
                   file=sys.stderr)
             break
@@ -1024,12 +1029,27 @@ def main():
     if remote_gesperrt:
         print("Suchprofil: Bundesweite Remote-Suche und Himalayas wegen Remote-Ausschluss ausgesetzt.")
 
+    anzahl = len(suchbegriffe)
+    geplant = {"arbeitsagentur": anzahl * (2 if remote_suche else 1),
+               "adzuna": anzahl * (2 if remote_suche else 1),
+               "himalayas": anzahl if not remote_gesperrt else 0, "arbeitnow": 1}
+    geplant = {quelle: n for quelle, n in geplant.items() if q.get(quelle) and n}
+    abgeschlossen = dict.fromkeys(geplant, 0)
+
+    def fortschritt(quelle):
+        abgeschlossen[quelle] += 1
+        print(f"[SUCHFORTSCHRITT] {quelle} {abgeschlossen[quelle]}/{geplant[quelle]}", flush=True)
+
+    for quelle, n in geplant.items():
+        print(f"[SUCHFORTSCHRITT] {quelle} 0/{n}", flush=True)
+
     for begriff in suchbegriffe:
         if q.get("arbeitsagentur"):
             print(f"[BA] Suche: '{begriff}' rund um {PROFIL['ort']}...")
             for job in fetch_arbeitsagentur(begriff, PROFIL["ort"],
                                             PROFIL["umkreis_km"]):
                 alle.setdefault(job.key, job)
+            fortschritt("arbeitsagentur")
 
             if remote_suche:
                 print(f"[BA] Suche: '{begriff}' remote (bundesweit)...")
@@ -1041,27 +1061,32 @@ def main():
                             and vorhanden.url == job.url and vorhanden.quelle == job.quelle):
                         vorhanden.remote = True
                         vorhanden.arbeitsmodell = "100 % Remote"
+                fortschritt("arbeitsagentur")
 
         if q.get("adzuna"):
             print(f"[Adzuna] Suche: '{begriff}'...")
             for job in fetch_adzuna(begriff, PROFIL["ort"],
                                     PROFIL["umkreis_km"]):
                 alle.setdefault(job.key, job)
+            fortschritt("adzuna")
             if remote_suche:
                 for job in fetch_adzuna(f"{begriff} remote", wo=None,
                                         umkreis_km=None):
                     alle.setdefault(job.key, job)
+                fortschritt("adzuna")
 
         if q.get("himalayas") and not remote_gesperrt:
             print(f"[Himalayas] Suche: '{begriff}'...")
             for job in fetch_himalayas(begriff,
                                        land=PROFIL.get("himalayas_land")):
                 alle.setdefault(job.key, job)
+            fortschritt("himalayas")
 
     if q.get("arbeitnow"):
         print("[Arbeitnow] Lade aktuelle Stellen (Filter über Scoring)...")
         for job in fetch_arbeitnow():
             alle.setdefault(job.key, job)
+        fortschritt("arbeitnow")
 
     # LinkedIn läuft nie automatisch mit -- nur wenn Claude vorher manuell
     # linkedin_bridge.py benutzt und linkedin_treffer.json geschrieben hat.

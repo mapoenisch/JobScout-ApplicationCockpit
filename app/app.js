@@ -334,17 +334,20 @@ function setHeader(titel, sub, aktionen = "", { subHtml = false } = {}) {
   if (subHtml) subEl.innerHTML = sub;
   else subEl.textContent = sub;
   $("#topbar-actions").innerHTML = aktionen;
+  einrichtungHilfeButton();
 }
 
 /* ---------- Router ---------- */
 const VIEWS = {
   dashboard: () => { renderDashboard(); kalenderBinden(); }, stellen: renderStellen, pipeline: renderPipeline,
   dokumente: renderDokumente, interview: renderInterview, skills: renderSkills,
-  automationen: renderAutomationen,
+  automationen: renderAutomationen, einrichtung: renderEinrichtung,
 };
 
 async function route(navigation = false) {
   const reqId = ++state.routeSeq;
+  await einrEntwurfFlush();
+  if (reqId !== state.routeSeq) return;
   const altFall = typeof AN === "object" ? AN.fall : null;
   const flushOk = typeof anFlushSpeichern === "function" ? await anFlushSpeichern() : true;
   if (reqId !== state.routeSeq) return;
@@ -366,7 +369,7 @@ async function route(navigation = false) {
     AN.busy = "";
     AN.fehler = "";
   }
-  const navView = view === "formulieren" ? "lebenslauf" : view;   // weitere Ebene des Editors
+  const navView = view === "formulieren" ? "lebenslauf" : view === "einrichtung" ? "dashboard" : view;   // weitere Ebene des Editors
   $$("#nav a").forEach((a) => {
     const aktiv = a.dataset.view === navView;
     a.classList.toggle("active", aktiv);
@@ -414,6 +417,7 @@ async function route(navigation = false) {
   if (reqId !== state.routeSeq) return;
   aktualisiereTaskUI("scout");
   aktualisiereTaskUI("radar");
+  einrichtungTour(routeView);
   if (navigation) {
     setzeMenue(false);
     if (routeView === "pipeline" && state.pipelineMarkiert != null && $(`[data-id="${state.pipelineMarkiert}"]`)) return;
@@ -466,6 +470,7 @@ function stempelkarteInhaltHtml() {
 }
 
 function renderDashboard() {
+  if (einrichtungDashboard()) return;
   const s = state.status || {
     jobs_gesamt: state.jobs.length, jobs_neu: 0, jobs_top: 0,
     pipeline: {}, faellig: [], letzter_lauf: state.jobsStand,
@@ -494,6 +499,7 @@ function renderDashboard() {
         <a class="btn btn-sm" href="#pipeline?faellig=1" style="margin-left:auto">Fällige öffnen</a>
       </div>` : ""}
 
+    ${einrichtungMeilensteinHtml()}
     <div class="zaehler">
       <div><small>Neue Stellen</small><b>${s.jobs_neu}</b><span>alle neuen seit letztem Lauf</span></div>
       <div><small>Score ≥ 50 (gesamt)</small><b>${s.jobs_top}</b><span>davon ${top.length} neu &amp; noch offen</span></div>
@@ -2556,14 +2562,16 @@ function autoKarte(icon, klasse, titel, technik, text, buttons, taskName, task) 
 
 /* ---------- Hintergrund-Aufgaben ---------- */
 async function starteTask(name) {
-  state.tasks[name] = { ...(state.tasks[name] || {}), status: "läuft" };
+  state.tasks[name] = { ...(state.tasks[name] || {}), status: "läuft", fortschritt: {} };
   aktualisiereTaskUI(name);
+  if (name === "scout") einrichtungSuchfortschritt();
   let r;
   try {
     r = await api("/api/task", { name });
   } catch (e) {
     state.tasks[name] = { ...(state.tasks[name] || {}), status: `fehler (${e.message})` };
     aktualisiereTaskUI(name);
+    if (name === "scout") einrichtungSuchfortschritt();
     toast(e.message, true);
     return;
   }
@@ -2593,6 +2601,7 @@ function beobachteTask(name) {
     state.tasks[name] = info;
     if (state.status?.tasks) state.status.tasks[name] = info;
     aktualisiereTaskUI(name);
+    if (name === "scout") einrichtungSuchfortschritt();
     if (info.status !== "läuft") {
       clearInterval(state.taskPollTimers[name]);
       delete state.taskPollTimers[name];
@@ -2600,6 +2609,7 @@ function beobachteTask(name) {
         toast(name === "scout" ? "Stellensuche fertig – Liste aktualisiert" : "Skill-Radar aktualisiert");
         if (name === "scout" && typeof scoringPruefungAktualisieren === "function") scoringPruefungAktualisieren();
         await ladeAlles();
+        if (name === "scout") await einrichtungLaden();
         state.tasks[name] = { ...(state.tasks[name] || {}), ...info, status: "fertig" };
         await route();
       } else {
@@ -2607,6 +2617,7 @@ function beobachteTask(name) {
         await ladeAlles();
         state.tasks[name] = { ...(state.tasks[name] || {}), ...info };
         aktualisiereTaskUI(name);
+        if (name === "scout") einrichtungSuchfortschritt();
       }
     }
   }, 2500);
@@ -2876,6 +2887,10 @@ window.matchMedia("(max-width: 820px)").addEventListener("change", (e) => {
   if (!state.status && !state.jobs.length && !state.tracker.length && state.ladeFehler.length === 3) {
     $("#view").innerHTML = `<div class="card leer">Server nicht erreichbar.<br>Starte <code>python3 jobscout_app.py</code> und lade neu.</div>`;
     return;
+  }
+  await einrichtungLaden();
+  if (EINR.stand?.anzeigen && (!location.hash || location.hash === "#dashboard")) {
+    history.replaceState(null, "", "#einrichtung");
   }
   await route();
   setInterval(async () => {

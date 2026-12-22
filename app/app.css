@@ -1086,3 +1086,62 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
   .suchkonflikt { flex-wrap: wrap; }
   .suchkonflikt .zeile-main { flex-basis: 100%; }
 }
+
+/* Einrichtungsassistent: dieselben Oberflächen und Stempel-Zahlen wie im Cockpit. */
+.einr-layout { display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 740px); gap: 22px; align-items: start; }
+.einr-schritte { padding: 18px 4px; }
+.einr-schrittstand { font: 500 13px var(--mono); color: var(--muted); margin: 0 0 18px 8px; }
+.einr-schritte ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+.einr-schritte li { display: flex; align-items: center; gap: 12px; border-radius: var(--radius-compact); padding: 9px; color: var(--muted); }
+.einr-schritte li[aria-current="step"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
+.einr-schritte li small { display: block; color: var(--muted); font-size: 12px; }
+.einr-nummer { display: grid; place-items: center; width: 29px; height: 29px; flex: 0 0 29px; border: 1px solid var(--control-line); border-radius: 50%; font: 500 12px var(--mono); }
+.einr-schritte .bearbeitet .einr-nummer { color: var(--ok-text); background: var(--ok-soft); border-color: var(--ok); }
+.einr-inhalt { padding: clamp(20px, 4vw, 36px); }
+.einr-inhalt h2,.einr-startseite h2 { font-size: 24px; margin-bottom: 10px; text-wrap: balance; }
+.einr-inhalt h3 { margin-top: 25px; margin-bottom: 10px; }
+.einr-inhalt p { max-width: 70ch; margin: 0 0 16px; }
+.einr-inhalt .form-grid { margin-top: 22px; }
+.einr-inhalt .dropzone { margin: 18px 0; }
+.einr-inhalt .btn,.einr-startseite .btn,.einr-tour .btn { touch-action: manipulation; }
+.einr-inhalt .zeile-titel { white-space: normal; overflow-wrap: anywhere; }
+.einr-datei { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.einr-aktionen { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 24px; }
+.einr-inhalt .einr-aktionen { padding-top: 18px; border-top: 1px solid var(--line); }
+.einr-notiz { display: grid; gap: 8px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-compact); padding: 14px; margin-block: 18px; }
+.einr-notiz .btn { justify-self: start; }
+.einr-fehler { color: var(--bad-text); margin-block: 12px; }
+.einr-ki,.einr-quellen { border: 0; padding: 0; margin: 18px 0; min-width: 0; }
+.einr-ki legend,.einr-quellen legend { font-weight: 500; margin-bottom: 8px; }
+.einr-ki-option { display: flex; gap: 11px; align-items: center; border: 1px solid var(--line); padding: 10px 12px; border-radius: var(--radius-compact); margin-bottom: 6px; cursor: pointer; }
+.einr-ki-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.einr-ki-option span { min-width: 0; }
+.einr-ki-option small { display: block; color: var(--muted); }
+.einr-quellen .check { display: flex; margin: 6px 0; }
+.einr-progress { display: grid; gap: 10px; margin: 20px 0; }
+.einr-progress > div { display: grid; grid-template-columns: minmax(102px, 1fr) minmax(100px, 1fr) minmax(65px, 1fr); align-items: center; gap: 12px; }
+.einr-progress progress,.einr-meter progress { accent-color: var(--accent); width: 100%; }
+.einr-startseite,.einr-abschluss { max-width: 740px; padding: clamp(20px, 4vw, 36px); }
+.einr-meter { display: flex; align-items: center; gap: 16px; margin: 20px 0; }
+.einr-meter b { white-space: nowrap; font: 500 13px var(--mono); }
+.einr-meilenstein { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.einr-tour { margin-bottom: 16px; }
+.einr-tour-kopf { display: flex; align-items: center; justify-content: space-between; }
+.einr-tour ul { padding-left: 20px; margin-block: 8px 14px; }
+.einr-tour li { margin-block: 5px; }
+.einr-konflikt { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.einr-einstellungen { margin-top: 18px; }
+.einr-einstellungen .einr-aktionen { margin-top: 12px; }
+@media (max-width: 800px) {
+  .einr-layout { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .einr-schritte { padding: 0; }
+  .einr-schrittstand { margin: 0 0 6px; }
+  .einr-schritte ol { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .einr-schritte li { padding: 4px; justify-content: center; }
+  .einr-schritte li > span:last-child { display: none; }
+  .einr-progress > div { grid-template-columns: 1fr 1fr; }
+  .einr-progress > div > span:last-child { grid-column: 1 / -1; }
+  .einr-aktionen .spacer { display: none; }
+  .einr-aktionen .btn { flex: 1 1 auto; }
+  .einr-konflikt { flex-wrap: wrap; }
+}
