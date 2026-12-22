@@ -28,9 +28,10 @@ import re
 from bisect import bisect_left
 from functools import lru_cache
 from pathlib import Path
+import plattform
 
 DATEN_PFAD = Path(__file__).resolve().parent / "daten" / "begriffe.json"
-EIGEN_PFAD = Path(__file__).resolve().parent / "begriffe_eigen.json"
+EIGEN_PFAD = plattform.arbeits_ordner() / "begriffe_eigen.json"
 
 # Ab dieser Länge gilt ein Begriff als Wortanfang eines zusammengesetzten
 # Wortes ("vertriebsinnendienst" in "Vertriebsinnendienstmitarbeiter").

@@ -26,6 +26,7 @@ from datetime import date, datetime
 
 from job_scout import DB_PFAD, lade_einstellungen
 import begriffe
+import plattform
 
 # ============================================================
 # 1. SKILL-KATALOG – was der Markt fordern könnte
@@ -152,7 +153,7 @@ aktualisiere_profil()
 # (damit z. B. fachfremde Arbeitnow-Treffer die Statistik nicht verzerren)
 MIN_SCORE = 20
 
-REPORT_PFAD = "skill_report.html"
+REPORT_PFAD = str(plattform.arbeits_ordner() / "skill_report.html")
 
 
 # ============================================================

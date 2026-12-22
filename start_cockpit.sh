@@ -18,8 +18,9 @@ check_status() {
   fi
 }
 if ! check_status; then
-  mkdir -p .cockpit
-  nohup "$PY" jobscout_app.py --kein-browser > .cockpit/server.log 2>&1 &
+  DATEN_DIR=$("$PY" -c 'import plattform; print(plattform.arbeits_ordner())') || exit 1
+  mkdir -p "$DATEN_DIR/.cockpit" || exit 1
+  nohup "$PY" jobscout_app.py --kein-browser > "$DATEN_DIR/.cockpit/server.log" 2>&1 &
   for _ in $(seq 1 20); do
     check_status && break
     sleep 0.3

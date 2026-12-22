@@ -41,11 +41,12 @@ import analyse
 import cv_editor as cv
 import lokale_ki
 import posting_guard
+import plattform
 
 ORDNER = cv.BASIS / "formulieren"
 GESPERRTE_DATEI = ORDNER / "gesperrte_claims.json"
-SKILL_DIR = cv.BASIS / "skills" / "lebenslauf-stellenanpassung-cockpitversion"
-SKILL_DIR_BASIS = cv.BASIS / "skills" / "cv-from-little-or-nothing-cockpitversion"
+SKILL_DIR = plattform.programm_ordner() / "skills" / "lebenslauf-stellenanpassung-cockpitversion"
+SKILL_DIR_BASIS = plattform.programm_ordner() / "skills" / "cv-from-little-or-nothing-cockpitversion"
 MODI = ("umformulieren", "neu", "basis")
 RENDERER = SKILL_DIR / "scripts" / "render_cv.py"
 MAX_RUNDEN = 5

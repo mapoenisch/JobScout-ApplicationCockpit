@@ -274,6 +274,8 @@ Neue Stufen: `vorbereitet → beworben → nachgefasst → eingeladen → interv
 
 ### T9: Daten vom Programm trennen
 
+**Status:** umgesetzt im Branch `codex/t9-datenordner`. Prüfung und Bedienung: [Teilauftrag T9](auftraege/T9-Datenordner.md).
+
 **Dateien:** `plattform.py` und alle Module mit `BASIS = Path(__file__)…` (derzeit 10), dazu `job_scout.py` und die Tests
 
 Heute liegen deine Daten im Programmordner. Bei einer Desktop-App würde ein Update sie überschreiben oder das Schreiben wäre verboten.

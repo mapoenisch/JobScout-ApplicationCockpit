@@ -36,7 +36,7 @@ import plattform
 import ki_provider
 import lokale_ki
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 PROFIL_PFAD = BASIS / "profil.json"
 LEBENSLAUF_PFAD = BASIS / "lebenslauf.json"
 BEWERBUNGEN_DIR = BASIS / "bewerbungen"

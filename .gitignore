@@ -62,3 +62,9 @@ termine.json.tmp
 # Persönliche Scoring-Präferenzen und Einstellungen
 praeferenzen.json
 einstellungen.json
+
+# Lokale Sicherungen und temporäre Wiederherstellung
+.jobscout-sicherungen/
+.wiederherstellen-*/
+.jobscout-umzug-*/
+linkedin_treffer.json

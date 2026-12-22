@@ -3,6 +3,9 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR" || exit 1
 AGENT="${1:-claude}"
+if [ -n "$JOBSCOUT_DATA_DIR" ]; then
+  exec python3 run_agent_workflow.py skill_gap "$AGENT"
+fi
 PROMPT_FILE="prompt_skill_gap_analyse.txt"
 
 case "$AGENT" in

@@ -28,8 +28,9 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import plattform
 
-TREFFER_PFAD = "linkedin_treffer.json"
+TREFFER_PFAD = str(plattform.arbeits_ordner() / "linkedin_treffer.json")
 
 _ZEIT_PATTERN = re.compile(
     r"Vor (\d+) (Tag|Tage|Woche|Wochen|Monat|Monate|Stunde|Stunden)")

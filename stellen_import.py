@@ -30,7 +30,7 @@ import ki_provider
 import plattform
 import posting_guard
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 EIGENE_PFAD = BASIS / "eigene_stellen.json"
 
 QUELLE_EIGENE = "Eigene"

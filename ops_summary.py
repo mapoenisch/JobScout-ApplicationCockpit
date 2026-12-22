@@ -22,9 +22,11 @@ import sqlite3
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
+
+import plattform
 from pipeline_status import STATUSWERTE as STATUS_REIHENFOLGE
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 TRACKER = BASIS / "bewerbungen_tracker.csv"
 JOBS = BASIS / "jobs_ranked.csv"
 KURSE = BASIS / "skill_gap_kurse.csv"

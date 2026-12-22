@@ -110,6 +110,45 @@ Der Browser öffnet sich normalerweise automatisch. Falls das ausbleibt,
 öffne [http://127.0.0.1:8765](http://127.0.0.1:8765). Lass das Terminalfenster
 geöffnet, solange du das Cockpit nutzt. Mit **Ctrl+C** beendest du den Server.
 
+### Datenordner und Sicherungen
+
+Beim Start aus dem Projekt bleiben die Daten im Projektordner. In den Einstellungen
+unter **Datensicherung** kannst du lokale Sicherungen erstellen und wiederherstellen.
+Vor der Wiederherstellung wird der aktuelle Datenstand zusätzlich gesichert.
+Beende zuvor laufende Suchen und externe Agenten-Workflows. Die Sicherungen liegen
+im Unterordner `.jobscout-sicherungen` und enthalten auch persönliche Daten sowie
+gegebenenfalls Zugangsdaten aus der `.env`.
+
+Für die getrennte Ablage kannst du bei beendetem Cockpit deine Daten kopieren:
+
+```bash
+python3 datenverwaltung.py umziehen
+```
+
+Der Befehl kopiert in den plattformüblichen Datenordner und prüft Anzahl, Größe
+und Prüfsummen der Dateien. Die Originaldaten bleiben erhalten. Der Zielordner
+darf noch nicht existieren. Du kannst einen anderen Zielordner mit `--ziel` wählen.
+
+| System | Standard-Datenordner |
+| --- | --- |
+| macOS | `~/Library/Application Support/JobScout` |
+| Windows | `%APPDATA%\JobScout` |
+| Linux | `~/.local/share/jobscout` (bzw. `$XDG_DATA_HOME/jobscout`) |
+
+Setze beim nächsten Start die Umgebungsvariable `JOBSCOUT_DATA_DIR` auf den
+gewählten Datenordner. Beispiel für macOS:
+
+```bash
+JOBSCOUT_DATA_DIR="$HOME/Library/Application Support/JobScout" python3 jobscout_app.py
+```
+
+Unter Windows in PowerShell:
+
+```powershell
+$env:JOBSCOUT_DATA_DIR = "$env:APPDATA\JobScout"
+py -3 jobscout_app.py
+```
+
 ### Unterstützte KI-Agenten & Modi
 
 Unter **Einstellungen → KI** wählst du jederzeit, welches Werkzeug KI-Aktionen ausführt. Der Wechsel lädt nichts herunter und startet keinen Hintergrunddienst:

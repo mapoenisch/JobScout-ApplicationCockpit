@@ -1132,6 +1132,8 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
 .einr-konflikt { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
 .einr-einstellungen { margin-top: 18px; }
 .einr-einstellungen .einr-aktionen { margin-top: 12px; }
+#datensicherung label { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
+#datensicherung select { width: 100%; max-width: 100%; }
 @media (max-width: 800px) {
   .einr-layout { grid-template-columns: minmax(0,1fr); gap: 10px; }
   .einr-schritte { padding: 0; }

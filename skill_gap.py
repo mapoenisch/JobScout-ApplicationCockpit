@@ -20,10 +20,12 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+import plattform
+
 import ki_provider
 import lokale_ki
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 KURSE_PFAD = BASIS / "skill_gap_kurse.csv"
 EMPFEHLUNG_PRAEFIX = "kurs_empfehlungen_"
 

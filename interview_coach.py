@@ -29,6 +29,8 @@ import re
 import threading
 from datetime import datetime
 from pathlib import Path
+
+import plattform
 from pipeline_status import GESPRAECHSSTUFEN
 from typing import Callable
 
@@ -37,12 +39,12 @@ import ki_provider
 import lokale_ki
 import posting_guard
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 ORDNER = BASIS / "interview"
 ZUSTAND = ORDNER / "coaching_state.md"
 LAEUFE = ORDNER / "coach_laeufe.json"
 CHATS = ORDNER / "chat_verlaeufe.json"
-SKILL_DIR = BASIS / "skills" / "interview-coach-cockpitversion"
+SKILL_DIR = plattform.programm_ordner() / "skills" / "interview-coach-cockpitversion"
 TRACKER_PFAD = BASIS / "bewerbungen_tracker.csv"
 FAELLE_DATEI = BASIS / "analyse" / "faelle.json"
 MAX_JD = 14000

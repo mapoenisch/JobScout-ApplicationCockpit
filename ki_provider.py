@@ -27,7 +27,7 @@ from pathlib import Path
 
 import plattform
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 EINSTELLUNGEN_PFAD = BASIS / "einstellungen.json"
 HANDOFF_ORDNER = BASIS / ".cockpit"
 

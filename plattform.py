@@ -66,6 +66,33 @@ def os_name() -> str:
     return "linux"
 
 
+def programm_ordner() -> Path:
+    """Ordner der Programmmodule und mitgelieferten Ressourcen."""
+    return Path(__file__).resolve().parent
+
+
+def daten_ordner() -> Path:
+    """Plattformüblicher, beschreibbarer Datenordner für die Desktop-App."""
+    home = Path.home()
+    system = os_name()
+    if system == "macos":
+        return home / "Library" / "Application Support" / "JobScout"
+    if system == "windows":
+        return Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming") / "JobScout"
+    xdg = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
+    return (xdg if xdg.is_absolute() else home / ".local" / "share") / "jobscout"
+
+
+def arbeits_ordner() -> Path:
+    """Aktive Datenbasis. Ein normaler Quellcode-Start bleibt im Projekt."""
+    explizit = os.environ.get("JOBSCOUT_DATA_DIR")
+    if explizit:
+        return Path(explizit).expanduser().resolve()
+    if getattr(sys, "frozen", False):
+        return daten_ordner().resolve()
+    return programm_ordner()
+
+
 def _join_win(basis: str, *teile: str) -> str:
     return basis.rstrip("\\/") + "\\" + "\\".join(t.strip("\\/") for t in teile)
 

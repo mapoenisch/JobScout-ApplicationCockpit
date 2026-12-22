@@ -18,6 +18,7 @@ import cv_editor  # noqa: E402
 import job_scout as js  # noqa: E402
 import jobscout_app as app  # noqa: E402
 import ki_provider  # noqa: E402
+import plattform
 import stellen_import as si  # noqa: E402
 
 
@@ -94,6 +95,12 @@ class IsoliertTestCase(unittest.TestCase):
             self.addCleanup(p.stop)
 
         for mod, attr, val in (
+            (plattform, "arbeits_ordner", lambda: self.ordner),
+            (js, "DB_PFAD", str(self.ordner / "jobs_gesehen.db")),
+            (js, "AUSSORTIERT_PFAD", str(self.ordner / "jobs_aussortiert.csv")),
+            (js, "BEHALTEN_PFAD", str(self.ordner / "jobs_behalten.json")),
+            (js, "EIGENE_PFAD", str(self.ordner / "eigene_stellen.json")),
+            (js, "LINKEDIN_TREFFER_PFAD", str(self.ordner / "linkedin_treffer.json")),
             (js, "SCORE_REGELN", json.loads(json.dumps(REGELN))),
             (app, "_job_scout", lambda: js),
             (app, "_gespeichert", lambda: {}),
