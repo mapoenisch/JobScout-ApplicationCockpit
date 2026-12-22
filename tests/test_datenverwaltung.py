@@ -118,7 +118,7 @@ class DatensicherungTest(unittest.TestCase):
         profil = self.basis / dv.SICHERUNGEN / info["id"] / "daten" / "profil.json"
         profil.write_text("kaputt", encoding="utf-8")
         vorher = dv._inhalt(self.basis)
-        for kennung in (info["id"], "../quelle", str(self.basis)):
+        for kennung in (info["id"], "../quelle", str(self.basis), "20000101-000000-00000000"):
             with self.assertRaises(ValueError):
                 dv.wiederherstellen(self.basis, kennung)
         self.assertEqual(dv._inhalt(self.basis), vorher)

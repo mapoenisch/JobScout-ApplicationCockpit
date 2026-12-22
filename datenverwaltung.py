@@ -148,10 +148,13 @@ def _paket(basis: Path, kennung: str) -> Path:
     if not isinstance(kennung, str) or not re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{8}", kennung):
         raise ValueError("Ungültige Sicherung.")
     ordner = _sicherungsordner(basis)
-    paket = ordner / kennung
-    if paket.is_symlink() or not paket.is_dir():
-        raise ValueError("Sicherung nicht gefunden.")
-    return plattform.pfad_in(paket, ordner)
+    # Die Kennung dient ausschließlich zum Abgleich mit lokalen Einträgen.
+    # Der tatsächlich verwendete Pfad stammt aus dem Sicherungsordner.
+    if ordner.is_dir():
+        for paket in ordner.iterdir():
+            if paket.name == kennung and not paket.is_symlink() and paket.is_dir():
+                return plattform.pfad_in(paket, ordner)
+    raise ValueError("Sicherung nicht gefunden.")
 
 
 def _manifest(paket: Path) -> dict:
