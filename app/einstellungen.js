@@ -194,11 +194,17 @@ async function renderEinstellungen() {
       ${EINST.tab === "suchprofil" ? `<button type="button" class="btn" id="einst-suchen-unten">${ICON.refresh}Speichern &amp; Suche starten</button>` : ""}
       <button type="button" class="btn btn-primary" id="einst-speichern-unten">Speichern</button>
     </div>
+    <section class="card einr-einstellungen"><div class="abschnitt-kopf"><h2>Einrichtung &amp; Bereichshinweise</h2></div><p class="small muted">Rufe den Assistenten erneut auf oder blende die kurzen Hinweise beim ersten Öffnen eines Bereichs ein.</p><div class="einr-aktionen"><button type="button" class="btn" id="einr-neustart">Einrichtungsassistent erneut starten</button><label class="check"><input type="checkbox" id="einr-touren-aktiv" ${EINR.stand?.touren_aktiv ? "checked" : ""}>Automatische Bereichshinweise</label></div></section>
     <p class="muted small" style="margin-top:14px">Verwendete Fremdbausteine (alle MIT): <b>interview-coach-skill</b> von Noam Segal · <b>career-ops</b> von Santiago Fernández de Valderrama · <b>ai-job-search</b> von Mads Lorentzen. Details in <code>THIRD_PARTY_NOTICES.md</code>.</p>`;
   $("#einst-status-unten").hidden = !istUngespeichert();
   $("#einst-reset-unten").onclick = setzeZurueck;
   $("#einst-speichern-unten").onclick = speichere;
   if ($("#einst-suchen-unten")) $("#einst-suchen-unten").onclick = speichereUndSuche;
+  $("#einr-neustart").onclick = einrichtungNeustart;
+  $("#einr-touren-aktiv").onchange = async e => {
+    try { EINR.stand = await api("/api/einrichtung", {aktion:"touren_aktiv", aktiv:e.target.checked}); }
+    catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); }
+  };
   const tabs = $$(".tab");
   const aktiviereTab = (id, fokus = false) => {
     EINST.tab = id;

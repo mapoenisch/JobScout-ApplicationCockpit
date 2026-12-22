@@ -838,7 +838,7 @@ function alsBase64(datei) {
   });
 }
 
-function importErgebnis(r) {
+function importErgebnis(r, nachUebernahme = null) {
   const c = r.lebenslauf, p = r.profil;
   const pruefung = r.pruefung || [];
   const pruefZeile = (x) => `<li><code>${esc(x.pfad)}</code>: ${esc(x.wert)}</li>`;
@@ -880,6 +880,9 @@ function importErgebnis(r) {
       d.close();
       await ladeCv(true);
       CV.schritt = 0;
+      if (nachUebernahme) {
+        try { await nachUebernahme(); } catch (e) { toast(e.message, true); }
+      }
       route();
     });
   });

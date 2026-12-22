@@ -40,6 +40,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import analyse
 import cv_editor
 import cv_formulieren
+import einrichtung
 import freigabe
 import interview_coach
 import begriffe
@@ -283,16 +284,20 @@ def _task_info(name: str) -> dict:
     info = _laufend.get(name)
     log = TASKS[name]["log"]
     tail = ""
+    progress = {}
     if log.exists():
         with open(log, encoding="utf-8", errors="replace") as f:
-            tail = "".join(f.readlines()[-25:])
+            zeilen = f.readlines()
+            tail = "".join(zeilen[-25:])
+            if name == "scout":
+                progress = einrichtung.suchfortschritt(zeilen)
     if not info:
-        return {"status": "bereit", "log": tail}
+        return {"status": "bereit", "log": tail, "fortschritt": progress}
     proc = info["proc"]
     rc = proc.poll()
     return {"status": "läuft" if rc is None else
             ("fertig" if rc == 0 else f"fehler (Code {rc})"),
-            "gestartet": info["gestartet"], "log": tail}
+            "gestartet": info["gestartet"], "log": tail, "fortschritt": progress}
 
 
 def starte_task(name: str) -> dict:
@@ -1045,6 +1050,190 @@ def suchprofil_abgleich(daten: dict) -> dict:
             "vorschlaege": vorschlaege}
 
 
+_einrichtung_lock = threading.Lock()
+_einrichtung_import_lock = threading.Lock()
+
+
+def _einrichtung_zustand():
+    pfad = LAUFZEIT_DIR / "einrichtung.json"
+    if isinstance(einrichtung.lies(pfad), dict):
+        return einrichtung.laden(pfad)
+    bestand = einrichtung.bestandsnutzer(cv_editor.lade_profil(), cv_editor.lade_lebenslauf(),
+                                       lade_jobs() or lade_aussortiert())
+    zustand = einrichtung.standard(bestand)
+    zustand["tracker_basis"] = ["\n".join(r.get(k, "") for k in ("Firma", "Position", "Erstellt am"))
+                                for r in lade_tracker() if not ist_beispielzeile(r)]
+    return zustand
+
+
+def _einrichtung_antwort(zustand):
+    upload = zustand["upload_name"] if (LAUFZEIT_DIR / "einrichtung_cv.json").exists() else None
+    modus = (_gespeichert().get("ki") or {}).get("modus")
+    if modus not in lokale_ki.MODI:
+        modus = lokale_ki.ki_modus() if zustand["bestandsnutzer"] else "aus"
+    return {**einrichtung.oeffentlich(zustand, upload, JOBS_PFAD.exists()), "ki_modus": modus}
+
+
+def einrichtung_api():
+    with _einrichtung_lock:
+        return _einrichtung_antwort(_einrichtung_zustand())
+
+
+def _einrichtung_einstellungen(zustand):
+    einstellungen = einstellungen_api()
+    if not zustand["bestandsnutzer"] and not (_gespeichert().get("ki") or {}).get("modus"):
+        einstellungen["ki"]["modus"] = "aus"
+    return einstellungen
+
+
+def _einrichtung_liste(wert):
+    if not isinstance(wert, list) or len(wert) > 100 or any(
+            not isinstance(w, str) or not w.strip() or len(w.strip()) > 120 for w in wert):
+        raise ValueError("Bitte höchstens 100 Begriffe mit höchstens 120 Zeichen angeben")
+    return list(dict.fromkeys(w.strip() for w in wert))
+
+
+def _einrichtung_positiv(p, gruppe, begriffe):
+    werte = p["gruppen"][gruppe]
+    fein = p["handwerte"].get(gruppe, {})
+    for wort in list(werte):
+        wert = werte[wort] if werte[wort] == "ausschluss" else fein.get(wort, werte[wort])
+        if type(wert) is int and wert > 0 and wort not in begriffe:
+            werte.pop(wort)
+            fein.pop(wort, None)
+    for wort in begriffe:
+        wert = werte.get(wort, 0)
+        effektiv = wert if wert == "ausschluss" else fein.get(wort, wert)
+        if not isinstance(effektiv, int) or effektiv <= 0:
+            werte[wort] = 20
+            fein.pop(wort, None)
+
+
+def _einrichtung_schritt_speichern(zustand, schritt, werte):
+    if schritt == 2:
+        profil = cv_editor.lade_profil()
+        for gruppe, keys in (("persoenlich", ("vorname", "nachname")),
+                             ("kontakt", ("email", "telefon", "ort")),
+                             ("beruf", ("gehaltswunsch",))):
+            for k in keys:
+                if k in werte:
+                    if not isinstance(werte[k], str):
+                        raise ValueError("Ungültiger Profiltext")
+                    profil[gruppe][k] = werte[k]
+        if "wunschrollen" in werte:
+            profil["beruf"]["wunschrollen"] = _einrichtung_liste(werte["wunschrollen"])
+        if "kurzprofil" in werte:
+            if not isinstance(werte["kurzprofil"], str):
+                raise ValueError("Ungültiges Kurzprofil")
+            profil["kurzprofil"] = werte["kurzprofil"]
+        cv_editor.speichere_profil(profil)
+    elif schritt == 3:
+        e = _einrichtung_einstellungen(zustand)
+        p = e["praeferenzen"]
+        for gruppe, key in (("titel", "titel"), ("ort", "orte")):
+            if key in werte:
+                _einrichtung_positiv(p, gruppe, _einrichtung_liste(werte[key]))
+        modelle = werte.get("arbeitsmodell", {})
+        if not isinstance(modelle, dict) or set(modelle) - {"Vor Ort", "Hybrid", "100 % Remote"}:
+            raise ValueError("Ungültiges Arbeitsmodell")
+        for modell, wert in modelle.items():
+            p["gruppen"]["arbeitsmodell"][modell] = wert
+            p["handwerte"].get("arbeitsmodell", {}).pop(modell, None)
+        if "umkreis_km" in werte:
+            p["umkreis_km"] = werte["umkreis_km"]
+        if "gehalt_wunsch" in werte:
+            p["gehalt"]["wunsch"] = werte["gehalt_wunsch"]
+        if "no_gos" in werte:
+            p["no_gos"] = _einrichtung_liste(werte["no_gos"])
+        p["aktiv"] = bool(p["aktiv"] or p["no_gos"] or p["firmen"] or p["gehalt"]["wunsch"]
+                           or p["gehalt"]["untergrenze"] or any(
+                               v != 0 for g in p["gruppen"].values() for v in g.values()))
+        e["praeferenzen"] = praeferenzen.pruefe_praeferenzen(p)
+        speichere_einstellungen(e)
+    elif schritt == 4:
+        e = _einrichtung_einstellungen(zustand)
+        profil = e["profil"]
+        if "suchbegriffe" in werte:
+            profil["suchbegriffe"] = _einrichtung_liste(werte["suchbegriffe"])
+        if "ort" in werte:
+            if not isinstance(werte["ort"], str):
+                raise ValueError("Ungültiger Suchort")
+            profil["ort"] = werte["ort"][:120].strip()
+        if "umkreis_km" in werte:
+            if type(werte["umkreis_km"]) is not int or not 0 <= werte["umkreis_km"] <= 500:
+                raise ValueError("Umkreis muss zwischen 0 und 500 km liegen")
+            profil["umkreis_km"] = werte["umkreis_km"]
+        if "remote_suche" in werte:
+            if type(werte["remote_suche"]) is not bool:
+                raise ValueError("Ungültiger Remote-Schalter")
+            profil["remote_suche"] = werte["remote_suche"]
+        if "quellen" in werte:
+            profil["quellen"] = _validiere(werte["quellen"], _job_scout().STANDARD_PROFIL["quellen"])
+        regeln = praeferenzen.erzeuge_regeln(e["praeferenzen"], e["score_regeln"])
+        remote_gesperrt = bool(praeferenzen.remote_ausschluesse(regeln))
+        if not any(aktiv and (q != "himalayas" or not remote_gesperrt) for q, aktiv in profil["quellen"].items()):
+            raise ValueError("Bitte mindestens eine verfügbare Suchquelle auswählen")
+        speichere_einstellungen(e)
+    elif schritt == 5:
+        e = _einrichtung_einstellungen(zustand)
+        if werte.get("modus") not in lokale_ki.MODI:
+            raise ValueError("Bitte einen KI-Modus wählen oder später entscheiden")
+        e["ki"]["modus"] = werte["modus"]
+        speichere_einstellungen(e)
+
+
+def einrichtung_aktion(daten):
+    aktion = daten.get("aktion")
+    pfad = LAUFZEIT_DIR / "einrichtung.json"
+    upload_pfad = LAUFZEIT_DIR / "einrichtung_cv.json"
+    if aktion == "cv_auslesen":
+        if not _einrichtung_import_lock.acquire(blocking=False):
+            raise ValueError("Ein Lebenslauf-Import läuft bereits")
+        try:
+            with _einrichtung_lock:
+                zustand = _einrichtung_zustand()
+                if einrichtung.schritt_pruefen(zustand, daten) != 5:
+                    raise ValueError("Wähle die KI erst in Schritt 5")
+                upload = einrichtung.lies(upload_pfad)
+                if not isinstance(upload, dict):
+                    raise ValueError("Bitte zuerst einen Lebenslauf auswählen")
+                modus = daten.get("modus")
+                if modus in ("aus", "handoff") or modus not in lokale_ki.MODI:
+                    raise ValueError("Für den direkten Import wird ein verfügbarer KI-Modus benötigt")
+                _einrichtung_schritt_speichern(zustand, 5, {"modus": modus})
+                zustand["entwuerfe"]["5"] = {"modus": modus}
+                einrichtung.speichere(pfad, zustand)
+            return cv_editor.importiere_pdfs({"dateien": [upload]})
+        finally:
+            _einrichtung_import_lock.release()
+    with _einrichtung_lock:
+        zustand = _einrichtung_zustand()
+        if aktion in ("cv_upload", "cv_entfernen"):
+            schritt = einrichtung.schritt_pruefen(zustand, daten)
+            if schritt not in (2, 5):
+                raise ValueError("Lebenslauf-Datei kann in Schritt 2 oder 5 bearbeitet werden")
+            if aktion == "cv_upload" and schritt == 2:
+                zustand["upload_name"] = einrichtung.upload_speichern(upload_pfad, daten)
+            elif aktion == "cv_entfernen":
+                upload_pfad.unlink(missing_ok=True)
+                zustand["upload_name"] = None
+            else:
+                raise ValueError("Bitte die Datei in Schritt 2 auswählen")
+            einrichtung.speichere(pfad, zustand)
+        else:
+            neu = einrichtung.fortschritt(_kopie(zustand), daten)
+            if (aktion in ("weiter", "ueberspringen", "pausieren") and zustand["schritt"] == 1
+                    and not zustand["bestandsnutzer"] and not (_gespeichert().get("ki") or {}).get("modus")):
+                _einrichtung_schritt_speichern(zustand, 5, {"modus": "aus"})
+            if aktion == "weiter":
+                _einrichtung_schritt_speichern(zustand, zustand["schritt"], daten.get("werte", {}))
+            elif aktion == "ueberspringen" and zustand["schritt"] == 5 and not zustand["bestandsnutzer"]:
+                _einrichtung_schritt_speichern(zustand, 5, {"modus": "aus"})
+            einrichtung.speichere(pfad, neu)
+            zustand = neu
+        return _einrichtung_antwort(zustand)
+
+
 def aktuelle_score_regeln() -> dict:
     js = _job_scout()
     with _einstellungen_lock:
@@ -1193,6 +1382,7 @@ STATISCH = {
     "/app.css": (APP_DIR / "app.css", "text/css; charset=utf-8"),
     "/app.js": (APP_DIR / "app.js", "application/javascript; charset=utf-8"),
     "/kalender.js": (APP_DIR / "kalender.js", "application/javascript; charset=utf-8"),
+    "/einrichtung.js": (APP_DIR / "einrichtung.js", "application/javascript; charset=utf-8"),
     "/praeferenzen.js": (APP_DIR / "praeferenzen.js", "application/javascript; charset=utf-8"),
     "/einstellungen.js": (APP_DIR / "einstellungen.js",
                           "application/javascript; charset=utf-8"),
@@ -1267,6 +1457,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path in STATISCH:
                 return self._datei(*STATISCH[url.path])
+            if url.path == "/api/einrichtung":
+                return self._json(einrichtung_api())
             if url.path == "/api/status":
                 return self._json(status_api())
             if url.path == "/api/jobs":
@@ -1413,6 +1605,8 @@ class Handler(BaseHTTPRequestHandler):
             if pfad == "/api/praeferenzen/vorschlaege":
                 eingabe = str(daten.get("eingabe", ""))[:120]
                 return self._json({"vorschlaege": begriffe.vorschlaege(eingabe)})
+            if pfad == "/api/einrichtung":
+                return self._json(einrichtung_aktion(daten))
             if pfad == "/api/einstellungen/suchprofil_abgleich":
                 return self._json(suchprofil_abgleich(daten))
             if pfad == "/api/einstellungen/scoring_pruefung":
