@@ -270,6 +270,13 @@ class SuchprofilAbgleichTest(unittest.TestCase):
         self.assertTrue(any(k["begriff"] == "zeitarbeit" for k in konflikt))
         self.assertFalse(any(k["suchbegriff"] in ("Lead Generation Manager", "Kundenberater") for k in konflikt))
 
+    def test_lange_lead_qualifizierungsbegriffe_und_echte_fuehrungsrolle(self):
+        regeln = p.erzeuge_regeln(p.standard(), js.STANDARD_SCORE_REGELN)
+        lang = "leadqualifi" * 10_000
+        konflikte = p.finde_konflikte({"suchbegriffe": [lang, "Lead QualifiLead", "Team Lead Lead Qualifizierung"]}, regeln)
+        self.assertEqual([k["suchbegriff"] for k in konflikte if k["begriff"] == "lead"],
+                         ["Team Lead Lead Qualifizierung"])
+
     def test_remote_regel_hart_und_negativ(self):
         for wert, erwartet in [("ausschluss", True), (-10, False), (20, False)]:
             with self.subTest(wert=wert):
