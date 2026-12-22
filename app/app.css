@@ -1069,3 +1069,13 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
 @media (max-width: 420px) { .prae-hinzufuegen { flex-wrap: wrap; } .prae-hinzufuegen input { flex-basis: 100%; } }
 .prae-fragebogen > summary { cursor: pointer; font-weight: 600; }
 .prae-fragebogen[open] > .card:not(summary) { margin-top: 12px; }
+
+/* Scoring-Prüflauf */
+#scoring-pruefung li { margin-block: 6px; }
+.prueflauf-stelle .zeile-titel { white-space: normal; overflow-wrap: anywhere; }
+.prueflauf-stelle select { max-width: 100%; }
+@media (max-width: 560px) {
+  .prueflauf-stelle { flex-wrap: wrap; }
+  .prueflauf-stelle .zeile-main { flex-basis: calc(100% - 70px); }
+  .prueflauf-stelle select { width: 100%; }
+}

@@ -683,7 +683,6 @@ def _pruefe_dublette(
 
 
 def _bewerte_vorschau(eintrag: dict, js, regeln: dict) -> tuple[int, list[str], list[str]]:
-    import jobscout_app as app
     j = js.Job(
         titel=eintrag.get("titel") or "Eigene Stelle",
         firma=eintrag.get("firma") or "",
@@ -694,13 +693,7 @@ def _bewerte_vorschau(eintrag: dict, js, regeln: dict) -> tuple[int, list[str], 
         remote=bool(eintrag.get("remote")),
         beschreibung=eintrag.get("text") or "",
     )
-    with app._score_lock:
-        alt = js.SCORE_REGELN
-        js.SCORE_REGELN = regeln
-        try:
-            js.score_job(j)
-        finally:
-            js.SCORE_REGELN = alt
+    js.score_job(j, regeln)
     warnungen = [g for g in j.score_gruende if g.startswith("Warnung:")]
     return j.score, j.score_gruende, warnungen
 
@@ -1009,19 +1002,16 @@ def speichere_stellen(daten: dict) -> dict:
     if neue_jobs:
         with app._score_lock:
             alt_db = js.DB_PFAD
-            alt_regeln = js.SCORE_REGELN
             js.DB_PFAD = str(BASIS / "jobs_gesehen.db")
-            js.SCORE_REGELN = regeln
             try:
                 # Vor dem Persistieren bewerten: markiere_neue_jobs schreibt den
                 # Score in die Gesehen-Datenbank, und skill_radar.lade_jobs()
                 # filtert dort nach Mindest-Score.
                 for j in neue_jobs:
-                    js.score_job(j)
+                    js.score_job(j, regeln)
                 js.markiere_neue_jobs(neue_jobs)
             finally:
                 js.DB_PFAD = alt_db
-                js.SCORE_REGELN = alt_regeln
         app.neu_bewerten({j.key for j in neue_jobs if j.neu})
 
     return {

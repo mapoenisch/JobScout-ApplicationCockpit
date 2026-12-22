@@ -284,6 +284,8 @@ class Job:
     stunden: int | None = None
     suchort: str = ""
     entfernung_km: float | None = None
+    score_treffer: dict = field(default_factory=dict, repr=False)
+    score_beitraege: dict = field(default_factory=dict, repr=False)
 
     @property
     def key(self) -> str:
@@ -834,10 +836,13 @@ _LEAD_FACHBEGRIFF = re.compile(
     r"qualifi\w*|nurturing|scoring)(?!\w)")
 
 
-def score_job(job: Job) -> Job:
-    """Bewertet einen Job nach den SCORE_REGELN (0–100, gekappt)."""
-    if SCORE_REGELN.get("praeferenzen", {}).get("aktiv"):
-        return praeferenzen.bewerte(job, SCORE_REGELN, trifft_ausschluss)
+def score_job(job: Job, regeln: dict | None = None) -> Job:
+    """Bewertet einen Job nach den angegebenen oder aktiven Regeln (0–100, gekappt)."""
+    regeln = SCORE_REGELN if regeln is None else regeln
+    job.score_treffer = {}
+    job.score_beitraege = {}
+    if regeln.get("praeferenzen", {}).get("aktiv"):
+        return praeferenzen.bewerte(job, regeln, trifft_ausschluss)
     titel_roh = f"{job.titel} {job.firma}"
     voll_roh = f"{titel_roh} {job.beschreibung}"
     titel_text = titel_roh.lower()
@@ -846,8 +851,9 @@ def score_job(job: Job) -> Job:
     gruende = []
 
     # Ausschlüsse zuerst (eigene Stellen erhalten nur eine Warnung)
-    for bad in SCORE_REGELN["blacklist"]:
+    for bad in regeln["blacklist"]:
         if trifft_ausschluss(bad, voll_text):
+            job.score_treffer["blacklist", bad] = "ausschluss"
             if job.behalten:
                 gruende.append(f"Ausschluss aufgehoben: '{bad}'")
                 continue
@@ -858,8 +864,9 @@ def score_job(job: Job) -> Job:
             job.score_gruende = [f"Ausschluss: '{bad}'"]
             return job
     firma_text = (job.firma or "").lower()
-    for bad in SCORE_REGELN.get("firmen_blacklist", []):
+    for bad in regeln.get("firmen_blacklist", []):
         if bad and bad.lower() in firma_text:
+            job.score_treffer["firmen_blacklist", bad] = "ausschluss"
             if job.behalten:
                 gruende.append(f"Firmensperre aufgehoben: '{bad}'")
                 continue
@@ -872,23 +879,27 @@ def score_job(job: Job) -> Job:
 
     # Titel-Keywords (nur der beste Treffer zählt, sonst stapeln sich Synonyme)
     titel_treffer = []
-    for kw, p in SCORE_REGELN["titel_keywords"].items():
+    for kw, p in regeln["titel_keywords"].items():
         gefunden = begriffe.trifft(kw, titel_roh)
         if gefunden:
             titel_treffer.append((kw, p, gefunden))
+            job.score_treffer["titel_keywords", kw] = p
     best = max(titel_treffer, key=lambda x: x[1], default=None)
     if best:
         punkte += best[1]
+        job.score_beitraege["titel_keywords", best[0]] = best[1]
         grund = f"Titel-Match '{best[0]}' (+{best[1]})"
         if best[2].strip().lower() != best[0].strip().lower():
             grund += f", gefunden als {best[2]}"
         gruende.append(grund)
 
     # Kontext-Keywords (stapeln sich; durchsuchen auch die Beschreibung)
-    for kw, p in SCORE_REGELN["text_keywords"].items():
+    for kw, p in regeln["text_keywords"].items():
         gefunden = begriffe.trifft(kw, voll_roh)
         if gefunden:
             punkte += p
+            job.score_treffer["text_keywords", kw] = p
+            job.score_beitraege["text_keywords", kw] = p
             grund = f"Keyword '{kw}' (+{p})"
             if gefunden.strip().lower() != kw.strip().lower():
                 grund += f", gefunden als {gefunden}"
@@ -897,38 +908,48 @@ def score_job(job: Job) -> Job:
     # Malus-Keywords (Abwertung, kein Ausschluss) -- verneinte Vorkommen wie
     # "keine Kaltakquise" oder "no cold calling" werden zum Bonus gedreht,
     # statt Stellen zu bestrafen, die explizit das Gegenteil versprechen.
-    for kw, p in SCORE_REGELN["malus_keywords"].items():
+    for kw, p in regeln["malus_keywords"].items():
         verneint = ist_verneint(kw, voll_text)
         if verneint is True:
             bonus = -p
             punkte += bonus
+            job.score_treffer["malus_keywords", kw] = bonus
+            job.score_beitraege["malus_keywords", kw] = bonus
             gruende.append(f"Verneint '{kw}' -> Bonus (+{bonus})")
         elif verneint is False:
             punkte += p
+            job.score_treffer["malus_keywords", kw] = p
+            job.score_beitraege["malus_keywords", kw] = p
             gruende.append(f"Malus '{kw}' ({p})")
 
     # Titel-Malus (nur wenn der Begriff im Stellentitel steht)
-    for kw, p in SCORE_REGELN["titel_malus_keywords"].items():
+    for kw, p in regeln["titel_malus_keywords"].items():
         text = (_LEAD_FACHBEGRIFF.sub(" ", titel_text) if kw == "lead"
                 else titel_text)
         if enthaelt_wort(kw, text):
             punkte += p
+            job.score_treffer["titel_malus_keywords", kw] = p
+            job.score_beitraege["titel_malus_keywords", kw] = p
             gruende.append(f"Titel-Malus '{kw}' ({p})")
 
     # Remote
     if (job.remote or enthaelt_wort("remote", voll_text)
             or "home office" in voll_text or "homeoffice" in voll_text):
-        punkte += SCORE_REGELN["remote_bonus"]
-        gruende.append(f"Remote (+{SCORE_REGELN['remote_bonus']})")
+        punkte += regeln["remote_bonus"]
+        job.score_treffer["bonus", "remote_bonus"] = regeln["remote_bonus"]
+        job.score_beitraege["bonus", "remote_bonus"] = regeln["remote_bonus"]
+        gruende.append(f"Remote (+{regeln['remote_bonus']})")
 
     # Standort (Leipzig, Leipziger Land, Halle, Schkeuditz & Umgebung -
     # zählt genauso viel wie Remote)
     ort_text = (job.ort or "").lower()
     lokal_treffer = next(
-        (o for o in SCORE_REGELN["lokale_orte"] if o in ort_text), None)
+        (o for o in regeln["lokale_orte"] if o in ort_text), None)
     if lokal_treffer:
-        punkte += SCORE_REGELN["lokal_bonus"]
-        gruende.append(f"Lokal: {lokal_treffer.title()} (+{SCORE_REGELN['lokal_bonus']})")
+        punkte += regeln["lokal_bonus"]
+        job.score_treffer["bonus", "lokal_bonus"] = regeln["lokal_bonus"]
+        job.score_beitraege["bonus", "lokal_bonus"] = regeln["lokal_bonus"]
+        gruende.append(f"Lokal: {lokal_treffer.title()} (+{regeln['lokal_bonus']})")
 
     # Frische
     try:
@@ -936,11 +957,13 @@ def score_job(job: Job) -> Job:
         if datum.tzinfo is None:  # Datum ohne Zeitzone -> als UTC werten
             datum = datum.replace(tzinfo=timezone.utc)
         alter_tage = (datetime.now(timezone.utc) - datum).days
-        if alter_tage <= SCORE_REGELN["frische_tage"]:
-            bonus = round(SCORE_REGELN["frische_bonus_max"]
-                          * (1 - alter_tage / SCORE_REGELN["frische_tage"]))
+        if alter_tage <= regeln["frische_tage"]:
+            bonus = round(regeln["frische_bonus_max"]
+                          * (1 - alter_tage / regeln["frische_tage"]))
             if bonus > 0:
                 punkte += bonus
+                job.score_treffer["bonus", "frische_bonus_max"] = bonus
+                job.score_beitraege["bonus", "frische_bonus_max"] = bonus
                 gruende.append(f"Neu ({alter_tage} Tage, +{bonus})")
     except (ValueError, AttributeError):
         pass
@@ -1109,6 +1132,12 @@ def main():
     schreibe_csv(relevant)
     schreibe_csv(aussortiert, AUSSORTIERT_PFAD)
     schreibe_html(relevant)
+
+    import scoring_pruefung
+    pruefung = scoring_pruefung.pruefe(bewertet, SCORE_REGELN, score_job)
+    print(f"\nScoring-Prüflauf: {len(pruefung['hinweise'])} Hinweise – Details in den Einstellungen.")
+    for hinweis in pruefung["hinweise"]:
+        print(f"  {hinweis['text']}")
 
     # Benachrichtigung bei neuen Top-Treffern
     schwelle = PROFIL.get("benachrichtigung_ab_score", 60)
