@@ -108,15 +108,23 @@ KP_TEXT_FORM = {"zeilen": [{"schlagwort": "", "fakt": "", "quelle": ""}], "verwo
 # ============================================================
 
 def _ordner(eid: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{10}", str(eid or "")):
+    kennung = str(eid or "")
+    if not re.fullmatch(r"[0-9a-f]{10}", kennung):
         raise ValueError("Entwurf nicht gefunden")
-    return cv.sicher_in(os.path.join(ORDNER, str(eid)), ORDNER)
+    if ORDNER.is_dir():
+        for ordner in ORDNER.iterdir():
+            if ordner.name == kennung and ordner.is_dir() and not ordner.is_symlink():
+                return cv.sicher_in(ordner, ORDNER)
+    raise FileNotFoundError("Entwurf nicht gefunden")
 
 
 def _bildname(wert, art: str) -> str:
     """Akzeptiert auch ältere absolute Pfade von macOS, Linux und Windows."""
     name = PureWindowsPath(wert).name if isinstance(wert, str) else ""
-    return name if name in (f"{art}.png", f"{art}.jpg") else ""
+    for erlaubt in (f"{art}.png", f"{art}.jpg"):
+        if name == erlaubt:
+            return erlaubt
+    return ""
 
 
 def _bildreferenzen(e: dict) -> None:
@@ -131,7 +139,11 @@ def _bildreferenzen(e: dict) -> None:
 
 
 def _lade(eid: str) -> dict:
-    pfad = cv.sicher_in(os.path.join(_ordner(eid), "entwurf.json"), ORDNER)
+    try:
+        ordner = _ordner(eid)
+    except FileNotFoundError as e:
+        raise ValueError("Entwurf nicht gefunden") from e
+    pfad = cv.sicher_in(ordner / "entwurf.json", ordner)
     if not pfad.exists():
         raise ValueError("Entwurf nicht gefunden")
     e = json.loads(pfad.read_text(encoding="utf-8"))
@@ -146,7 +158,6 @@ def _schreibe(e: dict):
     _bildreferenzen(e)
     e["geaendert"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     ordner = _ordner(e["id"])
-    ordner.mkdir(parents=True, exist_ok=True)
     tmp = ordner / "entwurf.json.tmp"
     tmp.write_text(json.dumps(e, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tmp.replace(ordner / "entwurf.json")
@@ -203,7 +214,8 @@ def anlegen(daten: dict) -> dict:
     modus = daten.get("modus")
     if modus not in MODI:
         raise ValueError("Unbekannter Modus")
-    e = {"id": _neue_id(), "modus": modus, "erstellt": date.today().isoformat(),
+    eid = _neue_id()
+    e = {"id": eid, "modus": modus, "erstellt": date.today().isoformat(),
          **cv.normalisiere({}, ENTWURF_FORM),
          "analyse": None, "fragen": [], "antworten": [], "runden": 0, "fragen_fertig": False,
          "kurzprofil": {"status": "offen", "stichpunkte": "", "vorschlaege": None, "auswahl": [],
@@ -212,6 +224,8 @@ def anlegen(daten: dict) -> dict:
          "foto": "", "unterschrift": "", "pdf_pfad": ""}
     e["persoenlich"]["verfuegbar_ab"] = True
     with _lock:
+        ORDNER.mkdir(parents=True, exist_ok=True)
+        cv.sicher_in(ORDNER / eid, ORDNER).mkdir()
         _schreibe(e)
     return {"ok": True, "entwurf": e}
 
@@ -234,8 +248,11 @@ def speichern(daten: dict) -> dict:
 
 
 def loeschen(daten: dict) -> dict:
-    ordner = _ordner(daten.get("id"))
     with _lock:
+        try:
+            ordner = _ordner(daten.get("id"))
+        except FileNotFoundError:
+            return {"ok": True}
         shutil.rmtree(ordner, ignore_errors=True)
     return {"ok": True}
 

@@ -80,6 +80,11 @@ class Felder(Grundlage):
     def test_ids_ungueltig_abgelehnt(self):
         with self.assertRaises(ValueError):
             fo._lade("../../etc")
+        unbekannt = "0000000000" if self.id != "0000000000" else "1111111111"
+        with self.assertRaises(ValueError):
+            fo._lade(unbekannt)
+        self.assertTrue(fo.loeschen({"id": unbekannt})["ok"])
+        self.assertFalse((fo.ORDNER / unbekannt).exists())
 
     def test_bildupload_speichert_portablen_dateinamen(self):
         fo._aendere(self.id, lambda e: e.update(cv=fo._rohfassung(e)))
