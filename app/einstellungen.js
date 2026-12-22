@@ -9,6 +9,8 @@ const EINST = {
   gespeichert: "",    // JSON-Stand der letzten Speicherung
   tab: "suchprofil",
   vorschau: null,
+  praeOffen: null,
+  legacyOffen: null,
   vorschauTimer: null,
   vorschauLaeuft: false,
   ki: null,          // Status von /api/ki/status (nur bei Bedarf geladen)
@@ -55,7 +57,7 @@ function einstGeaendert(pfad) {
     const pill = $(sel);
     if (pill) pill.hidden = !ungespeichert;
   });
-  if (pfad.startsWith("score_regeln")) planeScoringVorschau();
+  if (pfad.startsWith("score_regeln") || pfad.startsWith("praeferenzen")) planeScoringVorschau();
 }
 
 window.addEventListener("beforeunload", (e) => {
@@ -70,6 +72,7 @@ async function ladeEinstellungen(neu = false) {
   EINST.daten = {
     profil: e.profil,
     score_regeln: e.score_regeln,
+    praeferenzen: e.praeferenzen,
     skill_status: e.skill_status,
     bewerbung: e.bewerbung,
     ki: { modus: "claude", modell: "", custom_cmd: "", custom_interactive_cmd: "", ...(e.ki || {}) },
@@ -82,6 +85,8 @@ async function ladeEinstellungen(neu = false) {
 }
 
 async function speichereEinstellungen(neuBewerten) {
+  const gespeichert = JSON.parse(EINST.gespeichert || "{}");
+  neuBewerten = neuBewerten || JSON.stringify(gespeichert.praeferenzen) !== JSON.stringify(EINST.daten.praeferenzen);
   const ok = await sicher(() => api("/api/einstellungen", EINST.daten));
   if (!ok) return false;
   EINST.gespeichert = JSON.stringify(EINST.daten);
@@ -107,12 +112,13 @@ async function speichereEinstellungen(neuBewerten) {
   }
   EINST.freigabe = null;
   EINST.freigabeFehler = "";
+  EINST.vorschau = null;
   renderEinstellungen();
   return true;
 }
 
 async function setzeZurueck() {
-  if (!(await bestaetige("Alle Einstellungen auf die Standardwerte aus job_scout.py zurücksetzen?\nDie bisherige Datei bleibt als einstellungen.json.bak erhalten.", "Auf Standard zurücksetzen"))) return;
+  if (!(await bestaetige("Alle Einstellungen auf die Standardwerte aus job_scout.py zurücksetzen?\nDie bisherigen Dateien werden als .bak gesichert.", "Auf Standard zurücksetzen"))) return;
   const ok = await sicher(() => api("/api/einstellungen/zuruecksetzen", {}), "Auf Standard zurückgesetzt");
   if (!ok) return;
   await ladeEinstellungen(true);
@@ -126,6 +132,10 @@ async function setzeZurueck() {
   EINST.freigabe = null;
   EINST.freigabeFehler = "";
   EINST.vorschau = null;
+  EINST.praeOffen = null;
+  EINST.legacyOffen = null;
+  await sicher(() => api("/api/einstellungen/neu_bewerten", {}));
+  await ladeAlles();
   renderEinstellungen();
   return true;
 }
@@ -210,7 +220,7 @@ function zeichneTab() {
   const tabs = { suchprofil: tabSuchprofil, scoring: tabScoring, ausschluesse: tabAusschluesse, skills: tabSkills, bewerbung: tabBewerbung, ki: tabKi };
   ziel.innerHTML = tabs[EINST.tab]();
   verdrahte(ziel);
-  if (EINST.tab === "scoring") { zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
+  if (EINST.tab === "scoring") { verdrahtePraeferenzen(ziel); zeichneScoringVorschau(); if (!EINST.vorschau) planeScoringVorschau(0); }
   if (EINST.tab === "ki") {
     if (!EINST.freigabe && !EINST.freigabeFehler && !EINST.freigabeLaeuft) ladeFreigabe();
     if (EINST.ki?.download?.laeuft) planeKiStatus(1000);
@@ -293,6 +303,9 @@ function tabSuchprofil() {
 function tabScoring() {
   return `<div class="einst-grid">
     <div class="einst-spalte">
+      ${praeScoring()}
+      <details class="prae-legacy card" ${(EINST.legacyOffen ?? !EINST.daten.praeferenzen.aktiv) ? "open" : ""}><summary>Bisherige Scoring-Regeln</summary>
+      <p class="muted small">Diese Regeln gelten, wenn das persönliche Profil deaktiviert ist.</p>
       ${abschnitt("Rollen im Titel", "Punkte, wenn der Begriff im Stellentitel steht. Es zählt nur der beste Treffer, damit sich Synonyme wie „SDR“ und „Sales Development“ nicht stapeln.",
         gewichtTabelle("score_regeln.titel_keywords"), effektGross)}
       ${abschnitt("Keywords in der Anzeige", "Punkte für Begriffe in Titel oder Beschreibung. Diese Treffer stapeln sich. Kurze Begriffe wie „KI“ matchen nur als ganzes Wort.",
@@ -310,6 +323,7 @@ function tabScoring() {
         </div>
         <div class="vorschau-titel">Orte mit Lokal-Bonus</div>
         ${tagEditor("score_regeln.lokale_orte", "Ort hinzufügen – Enter")}`)}
+      </details>
     </div>
     <div class="einst-spalte sticky" id="vorschau-box"></div>
   </div>`;
@@ -317,6 +331,7 @@ function tabScoring() {
 
 function tabAusschluesse() {
   return `<div class="einst-spalte" style="max-width:920px">
+    ${EINST.daten.praeferenzen.aktiv ? `<div class="card"><p>Das persönliche Profil ist aktiv. Passe deine No-Gos unter <a href="#einstellungen?tab=scoring">Scoring-Engine</a> an.</p></div>` : ""}
     ${abschnitt("Ausschluss-Begriffe", "Taucht einer dieser Begriffe irgendwo in der Anzeige auf, wird die Stelle aussortiert. Wortanfänge zählen: „personaldienstleist“ trifft auch „Personaldienstleister“. Verneinungen wie „keine Zeitarbeit“ zählen nicht.",
       tagEditor("score_regeln.blacklist", "Begriff hinzufügen – Enter"), effektGross)}
     ${abschnitt("Gesperrte Firmen", "Stellen dieser Firmen tauchen nicht mehr auf. Es reicht ein Teil des Firmennamens.",
@@ -736,7 +751,7 @@ async function holeVorschau() {
   const box = $("#vorschau-box");
   if (box) box.style.opacity = ".6";
   try {
-    EINST.vorschau = await api("/api/einstellungen/vorschau", { score_regeln: EINST.daten.score_regeln });
+    EINST.vorschau = await api("/api/einstellungen/vorschau", { score_regeln: EINST.daten.score_regeln, praeferenzen: EINST.daten.praeferenzen });
   } catch (e) {
     toast(e.message, true);
   } finally {

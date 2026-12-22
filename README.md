@@ -555,10 +555,12 @@ Sechs Reiter:
 
 - **Suchprofil:** Suchbegriffe, Ort, Umkreis, bundesweite Remote-Suche,
   Quellen an/aus, Feintuning (BA-Details, Mitteilungs-Schwelle)
-- **Scoring-Engine:** Gewichtungen für Rollen im Titel, Keywords in der
-  Anzeige, Malus, Titel-Malus, Boni – mit **Live-Vorschau** der neuen
-  Top-Treffer, Auf- und Absteiger; „Speichern & neu bewerten“ ohne neuen
-  Suchlauf
+- **Scoring-Engine:** Persönliche Präferenzen für Rollen, Tätigkeiten, Branchen,
+  Arbeitsmodell, Ort, Arbeitszeit, Vertrag, Erfahrungsstufe und Gehalt bewerten.
+  Feinregler und Gruppenobergrenzen lassen sich einstellen. Die neue Bewertung
+  gilt nach Aktivierung und Speichern, inklusive **Live-Vorschau** und
+  Neubewertung ohne Suchlauf. Die bisherigen Rollen-, Keyword-, Malus- und
+  Bonusregeln sind weiterhin verfügbar.
 - **Ausschlüsse:** Ausschluss-Begriffe und gesperrte Firmen
 - **Skill-Profil** mit **Skill-Editor**
 
@@ -611,7 +613,8 @@ Sechs Reiter:
 
 | Datei / Ordner | Inhalt | Im Repo? |
 |---|---|---|
-| `einstellungen.json` | alle Einstellungen aus dem Cockpit, inkl. eigener Skills | ja |
+| `einstellungen.json` | Einstellungen aus dem Cockpit, inkl. eigener Skills | **nein** (`.gitignore`) |
+| `praeferenzen.json` | persönliches Scoring-Profil und manuelle Feinwerte | **nein** |
 | `profil.json` | persönliche Daten | **nein** (`.gitignore`) |
 | `lebenslauf.json` | Lebenslauf-Inhalte | **nein** |
 | `nachweise.json` | Zeugnisse & Nachweise | **nein** |
@@ -627,7 +630,8 @@ Sechs Reiter:
 Die Standardwerte für Profil und Scoring stehen am Anfang von `job_scout.py`
 (`PROFIL`, `SCORE_REGELN`) und `skill_radar.py` (`SKILL_KATALOG`,
 `MEIN_STATUS`). `einstellungen.json` überschreibt sie – auch bei Läufen ohne
-Cockpit.
+Cockpit. Ein aktiviertes persönliches Scoring-Profil wird aus `praeferenzen.json`
+übernommen.
 
 JobScout nutzt für die Stellensuche ausschließlich offizielle, öffentliche
 APIs – kein Scraping. Alle Daten bleiben lokal; die KI läuft über die lokale
@@ -687,7 +691,10 @@ optional Ollama mit Qwen3.5 4B (lokale KI)
 python3 -m unittest discover -s tests
 ```
 
-Die 227 Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
+GitHub Actions führt die Testsuite auf Linux und Windows mit Python 3.11 und
+3.12 aus. Auf macOS wird dieselbe Testsuite lokal ausgeführt.
+
+Die Unit-Tests laufen vollständig offline: Die Abfragen der BA-Remote-Suche
 werden simuliert (inkl. Fallback-Stub, falls `requests` in der aktiven
 Python-Umgebung nicht installiert ist), das lokale Modell wird in den
 KI-Tests durch Attrappen ersetzt, und der PDF-Export-Test nutzt Google

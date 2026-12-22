@@ -37,6 +37,7 @@ from pathlib import Path
 
 import begriffe
 import plattform
+import praeferenzen
 
 try:
     import requests  # type: ignore
@@ -250,6 +251,7 @@ def wende_einstellungen_an(daten: dict):
 
 
 wende_einstellungen_an(lade_einstellungen())
+SCORE_REGELN = praeferenzen.erzeuge_regeln(praeferenzen.lade_praeferenzen(), SCORE_REGELN)
 
 # ============================================================
 # 2. DATENMODELL
@@ -270,6 +272,18 @@ class Job:
     score: int = 0
     score_gruende: list = field(default_factory=list)
     behalten: bool = False  # Ausschluss im Cockpit aufgehoben
+    gehalt_min: int | None = None  # EUR brutto pro Jahr
+    gehalt_max: int | None = None
+    gehalt_geschaetzt: bool = False
+    arbeitsmodell: str = ""
+    arbeitszeit: str = ""
+    vertrag: str = ""
+    branche: str = ""
+    erfahrung: str = ""
+    buerotage: int | None = None
+    stunden: int | None = None
+    suchort: str = ""
+    entfernung_km: float | None = None
 
     @property
     def key(self) -> str:
@@ -341,6 +355,17 @@ def fetch_arbeitsagentur(was: str, wo: str | None, umkreis: int | None,
                 url=f"https://www.arbeitsagentur.de/jobsuche/jobdetail/{ref}",
                 quelle="Arbeitsagentur",
                 remote=nur_remote or bool(a.get("homeofficemoeglich")),
+                arbeitsmodell="100 % Remote" if nur_remote else "",
+                arbeitszeit=", ".join(label for label, schluessel in (
+                    ("Vollzeit", ("arbeitszeitVollzeit",)),
+                    ("Teilzeit", ("arbeitszeitTeilzeitAbend", "arbeitszeitTeilzeitFlexibel",
+                                  "arbeitszeitTeilzeitNachmittag", "arbeitszeitTeilzeitVormittag")),
+                ) if any(a.get(k) is True for k in schluessel)),
+                vertrag={"BEFRISTET": "Befristet", "UNBEFRISTET": "Unbefristet"}.get(
+                    a.get("vertragsdauer"), ""),
+                erfahrung="Quereinstieg" if a.get("quereinstiegGeeignet") is True else "",
+                suchort=wo or "",
+                entfernung_km=a.get("entfernung") if wo and type(a.get("entfernung")) in (int, float) else None,
             ))
     return jobs
 
@@ -382,6 +407,7 @@ def fetch_arbeitnow(max_seiten: int = 3) -> list[Job]:
                 remote=bool(a.get("remote")),
                 beschreibung=re.sub(r"<[^>]+>", " ",
                                     a.get("description", ""))[:3000],
+                **praeferenzen.jobtypen(a.get("job_types"), a.get("tags")),
             ))
     return jobs
 
@@ -448,6 +474,7 @@ def fetch_adzuna(was: str, wo: str | None, umkreis_km: int | None,
                 url=a.get("redirect_url", ""),
                 quelle="Adzuna",
                 beschreibung=a.get("description", "")[:3000],
+                **praeferenzen.adzuna_merkmale(a),
             ))
     return jobs
 
@@ -504,6 +531,7 @@ def fetch_himalayas(was: str, land: str | None = "Germany",
                 beschreibung=re.sub(
                     r"<[^>]+>", " ",
                     a.get("description") or a.get("excerpt") or "")[:3000],
+                **praeferenzen.himalayas_merkmale(a),
             ))
 
         if len(eintraege) < params["limit"]:
@@ -549,6 +577,7 @@ def lade_linkedin_datei(pfad: str = LINKEDIN_TREFFER_PFAD) -> list[Job]:
             quelle="LinkedIn",
             remote=bool(a.get("remote")),
             beschreibung=a.get("beschreibung", ""),
+            **praeferenzen.lese_merkmale(a),
         )
         for a in eintraege
     ]
@@ -627,6 +656,7 @@ def lade_eigene(pfad: str | Path = EIGENE_PFAD) -> list[Job]:
             quelle="Eigene",
             remote=bool(item.get("remote")),
             beschreibung=str(item.get("beschreibung") or item.get("text") or ""),
+            **praeferenzen.lese_merkmale(item),
         ))
     return jobs
 
@@ -806,6 +836,8 @@ _LEAD_FACHBEGRIFF = re.compile(
 
 def score_job(job: Job) -> Job:
     """Bewertet einen Job nach den SCORE_REGELN (0–100, gekappt)."""
+    if SCORE_REGELN.get("praeferenzen", {}).get("aktiv"):
+        return praeferenzen.bewerte(job, SCORE_REGELN, trifft_ausschluss)
     titel_roh = f"{job.titel} {job.firma}"
     voll_roh = f"{titel_roh} {job.beschreibung}"
     titel_text = titel_roh.lower()
@@ -927,13 +959,14 @@ def schreibe_csv(jobs: list[Job], pfad: str = "jobs_ranked.csv"):
     with open(pfad, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(["Neu", "Score", "Titel", "Firma", "Ort", "Remote",
-                    "Veröffentlicht", "Gründe", "Link", "Quelle", "Text"])
+                    "Veröffentlicht", "Gründe", "Link", "Quelle", "Text", "Merkmale"])
         for j in jobs:
             w.writerow(["NEU" if j.neu else "", j.score, j.titel, j.firma,
                         j.ort, "ja" if j.remote else "?",
                         j.veroeffentlicht[:10],
                         " | ".join(j.score_gruende), j.url, j.quelle,
-                        "ja" if j.beschreibung else "nein"])
+                        "ja" if j.beschreibung else "nein",
+                        json.dumps(praeferenzen.job_merkmale(j), ensure_ascii=False)])
     print(f"  CSV geschrieben: {pfad}")
 
 
@@ -1001,7 +1034,11 @@ def main():
                 for job in fetch_arbeitsagentur(begriff, wo=None,
                                                 umkreis=None,
                                                 nur_remote=True):
-                    alle.setdefault(job.key, job)
+                    vorhanden = alle.setdefault(job.key, job)
+                    if (SCORE_REGELN.get("praeferenzen", {}).get("aktiv")
+                            and vorhanden.url == job.url and vorhanden.quelle == job.quelle):
+                        vorhanden.remote = True
+                        vorhanden.arbeitsmodell = "100 % Remote"
 
         if q.get("adzuna"):
             print(f"[Adzuna] Suche: '{begriff}'...")

@@ -2,11 +2,11 @@
 
 > **Gesamtplan:** [Plan-Multi-Agent-und-Cross-Platform.md](Plan-Multi-Agent-und-Cross-Platform.md) · **Aufwand:** Mittel · **Abhängigkeiten:** A1, A2, B1, B2, B3
 
-**Ziel:** Alle sichtbaren Texte und Einstellungen im Cockpit agenten- und plattformneutral machen, den Freigabe-Check auf die neuen Modi und Betriebssysteme umstellen, eine GitHub-Actions-Testmatrix (`ubuntu`/`macos`/`windows`) ergänzen und die Dokumentation für macOS, Windows, Linux sowie alle unterstützten Agenten abschließen.
+**Ziel:** Alle sichtbaren Texte und Einstellungen im Cockpit agenten- und plattformneutral machen, den Freigabe-Check auf die neuen Modi und Betriebssysteme umstellen, eine GitHub-Actions-Testmatrix (`ubuntu`/`windows`) und lokale macOS-Prüfung ergänzen und die Dokumentation für macOS, Windows, Linux sowie alle unterstützten Agenten abschließen.
 
 ## Betroffene Dateien
 
-- **Erstellen:** `.github/workflows/tests.yml` (CI-Matrix für `ubuntu-latest`, `macos-latest`, `windows-latest` mit Python 3.11 & 3.12, führt `python -m unittest discover -s tests -v` aus — ohne Ollama/Downloads/Agenten-CLIs!)
+- **Erstellen:** `.github/workflows/tests.yml` (CI-Matrix für `ubuntu-latest` und `windows-latest` mit Python 3.11 & 3.12, führt `python -m unittest discover -s tests -v` aus — ohne Ollama/Downloads/Agenten-CLIs!)
 - **Ändern:** `freigabe.py` & `tests/test_freigabe.py`
   - Prüft aktiven Agenten aus `ki_provider.agent_info()` statt nur `claude` / `lokal` / `aus`.
   - Meldet bei `handoff` klar „Prompt-Übergabe bereit (Antigravity / IDE-Agenten)“.
@@ -35,7 +35,7 @@
   - `/api/status` liefert zusätzlich `os: plattform.os_name()` und `agenten: ki_provider.alle_agenten_status()`.
   - Kein automatischer Status-Start oder Download beim Öffnen von Einstellungen → KI.
 - [ ] **Step 3: GitHub-Actions-CI-Matrix anlegen (`.github/workflows/tests.yml`)**
-  - Matrix: `os: [ubuntu-latest, macos-latest, windows-latest]`, `python-version: ["3.11", "3.12"]`.
+  - Matrix: `os: [ubuntu-latest, windows-latest]`, `python-version: ["3.11", "3.12"]`.
   - Einziger Schritt nach Checkout/Setup: `python -m unittest discover -s tests -v`.
   - Tests, die optionale System-Tools voraussetzen (z. B. `test_cv_formulieren.py` mit Chrome), sind bereits mit `skipUnless` geschützt.
 - [ ] **Step 4: Dokumentation aktualisieren (`README.md`, `docs/Installationsguide.md`)**
@@ -52,4 +52,6 @@
 - Im Cockpit lassen sich `claude`, `codex`, `opencode`, `gemini`, `custom`, `handoff`, `lokal` und `aus` auswählen und prüfen.
 - Bei `handoff` (Antigravity & Co.) und auf Linux ohne GUI-Terminal erscheint der Übergabe-Dialog mit kopierbarem Prompt und Dateipfad.
 - `freigabe.py` nennt keine macOS-spezifischen `brew`/Xcode-Anweisungen mehr auf Windows oder Linux.
-- Die GitHub-Actions-Matrix läuft auf `ubuntu-latest`, `macos-latest` und `windows-latest` grün.
+- Die GitHub-Actions-Matrix läuft auf `ubuntu-latest` und `windows-latest` grün. Die vollständige Testsuite besteht zusätzlich lokal auf macOS.
+
+Die ursprünglich mit C1 eingeführten macOS-Runner wurden im Rahmen von T3 (PR #38) aus der automatischen Matrix entfernt, weil GitHub beide macOS-Jobs vor Testbeginn abgebrochen hatte.

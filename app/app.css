@@ -1054,3 +1054,18 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
   .kalender-termin .small { font-size: 10px; }
   .kalender-card { padding: 12px; }
 }
+
+/* Persönliche Scoring-Präferenzen */
+.prae-gruppe { display: grid; gap: 12px; }
+.prae-zeile { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.prae-begriff, .prae-hinzufuegen { display: flex; align-items: center; gap: 8px; justify-content: space-between; min-width: 0; }
+.prae-begriff b { overflow-wrap: anywhere; }
+.prae-hinzufuegen input { flex: 1; min-width: 0; }
+.prae-fein summary, .prae-legacy summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.prae-fein[open] { display: grid; gap: 8px; }
+.prae-fein input[type=range] { width: 100%; accent-color: var(--accent); }
+.prae-fein output { color: var(--text); font-weight: 600; }
+.prae-legacy[open] > .card { margin-top: 12px; }
+@media (max-width: 420px) { .prae-hinzufuegen { flex-wrap: wrap; } .prae-hinzufuegen input { flex-basis: 100%; } }
+.prae-fragebogen > summary { cursor: pointer; font-weight: 600; }
+.prae-fragebogen[open] > .card:not(summary) { margin-top: 12px; }
