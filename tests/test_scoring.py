@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import job_scout as js  # noqa: E402
 import jobscout_app as app  # noqa: E402
+import plattform
 
 REGELN = json.loads(json.dumps(js.STANDARD_SCORE_REGELN))
 
@@ -121,7 +122,13 @@ class ImOrdner(MitStandardregeln):
             p = mock.patch.object(app, name, wert)
             p.start()
             self.addCleanup(p.stop)
-        for ziel, name, wert in ((app, "_job_scout", lambda: js),
+        for ziel, name, wert in ((plattform, "arbeits_ordner", lambda: self.ordner),
+                                 (js, "DB_PFAD", str(self.ordner / "jobs_gesehen.db")),
+                                 (js, "AUSSORTIERT_PFAD", str(self.ordner / "jobs_aussortiert.csv")),
+                                 (js, "BEHALTEN_PFAD", str(self.ordner / "jobs_behalten.json")),
+                                 (js, "EIGENE_PFAD", str(self.ordner / "eigene_stellen.json")),
+                                 (js, "LINKEDIN_TREFFER_PFAD", str(self.ordner / "linkedin_treffer.json")),
+                                 (app, "_job_scout", lambda: js),
                                  (app, "_gespeichert", lambda: {}),
                                  (js.time, "sleep", lambda s: None),
                                  (js, "macos_benachrichtigung", mock.Mock())):

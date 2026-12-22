@@ -3,6 +3,7 @@
 
 Start:  python3 tests/test_cv_formulieren.py
 """
+import base64
 import json
 import shutil
 import sys
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import cv_editor as cv  # noqa: E402
 import cv_formulieren as fo  # noqa: E402
+import datenverwaltung  # noqa: E402
 
 ANZEIGE = "Wir suchen einen Inside Sales Manager (m/w/d) mit CRM-Erfahrung und Kundenkontakt. " * 3
 GETRENNT = ["Fehler vor Buchung erkannt", "Ca. 30 Stammkunden betreut"]
@@ -78,6 +80,20 @@ class Felder(Grundlage):
     def test_ids_ungueltig_abgelehnt(self):
         with self.assertRaises(ValueError):
             fo._lade("../../etc")
+        unbekannt = "0000000000" if self.id != "0000000000" else "1111111111"
+        with self.assertRaises(ValueError):
+            fo._lade(unbekannt)
+        self.assertTrue(fo.loeschen({"id": unbekannt})["ok"])
+        self.assertFalse((fo.ORDNER / unbekannt).exists())
+
+    def test_bildupload_speichert_portablen_dateinamen(self):
+        fo._aendere(self.id, lambda e: e.update(cv=fo._rohfassung(e)))
+        bild = b"\x89PNG-Testbild"
+        e = fo.bild_hochladen({"id": self.id, "art": "foto",
+                                "b64": base64.b64encode(bild).decode()})["entwurf"]
+        self.assertEqual(e["foto"], "foto.png")
+        self.assertEqual(e["cv"]["person"]["foto"], "foto.png")
+        self.assertEqual((fo._ordner(self.id) / e["foto"]).read_bytes(), bild)
 
     def test_import_aus_editor_aendert_profil_und_editor_nicht(self):
         cv.speichere_lebenslauf({"erfahrung": [{"rolle": "Rolle", "firma": "F", "punkte": ["a", "b"]}]})
@@ -248,6 +264,64 @@ class Formulieren(Grundlage):
 
 
 class Render(Grundlage):
+    def test_migrierter_entwurf_rendert_bilder_aus_neuem_ordner(self):
+        self.fertig_bis_formulieren()
+        foto, signatur = b"\x89PNG-Foto", b"\xff\xd8\xff-Signatur"
+        for art, bild in (("foto", foto), ("unterschrift", signatur)):
+            fo.bild_hochladen({"id": self.id, "art": art,
+                               "b64": base64.b64encode(bild).decode()})
+        fo._aendere(self.id, lambda e: e.update(cv=fo._rohfassung(e)))
+
+        # Ein alter Entwurf enthält die absoluten Pfade an beiden Stellen.
+        alt = fo._ordner(self.id)
+        entwurf_pfad = alt / "entwurf.json"
+        e = json.loads(entwurf_pfad.read_text(encoding="utf-8"))
+        e["foto"] = e["cv"]["person"]["foto"] = str(alt / "foto.png")
+        e["unterschrift"] = e["cv"]["abschluss"]["unterschrift"] = (
+            f"C:\\JobScout\\formulieren\\{self.id}\\unterschrift.jpg")
+        entwurf_pfad.write_text(json.dumps(e), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ziel = Path(tmp).resolve() / "daten"
+            datenverwaltung.migriere(self.tmp, ziel)
+            # Die Originale blieben beim Umzug erhalten. Danach fehlen sie
+            # absichtlich, damit der Test keinen Zugriff auf sie toleriert.
+            self.assertEqual((alt / "foto.png").read_bytes(), foto)
+            (alt / "foto.png").unlink()
+            (alt / "unterschrift.jpg").unlink()
+            neu = ziel / "formulieren" / self.id
+
+            def renderer(cmd, **kwargs):
+                c = json.loads(Path(cmd[2]).read_text(encoding="utf-8"))
+                for pfad, name, bild in ((c["person"]["foto"], "foto.png", foto),
+                                        (c["abschluss"]["unterschrift"], "unterschrift.jpg", signatur)):
+                    self.assertEqual(Path(pfad), neu / name)
+                    self.assertEqual(Path(pfad).read_bytes(), bild)
+                html = fo._renderer_modul().baue_html(c)
+                self.assertIn(f'class="foto" src="data:image/png;base64,{base64.b64encode(foto).decode()}"', html)
+                self.assertIn(f'class="unterschrift" src="data:image/jpeg;base64,{base64.b64encode(signatur).decode()}"', html)
+                pdf = Path(cmd[4]) / "Test.pdf"
+                pdf.write_bytes(b"%PDF-Test")
+                return mock.Mock(returncode=0, stdout=json.dumps({
+                    "seiten": 1, "warnungen": [], "pdf": str(pdf)}).encode())
+
+            with mock.patch.multiple(fo, ORDNER=ziel / "formulieren",
+                                     GESPERRTE_DATEI=ziel / "formulieren" / "gesperrte_claims.json"), \
+                    mock.patch.multiple(cv, BASIS=ziel, PROFIL_PFAD=ziel / "profil.json",
+                                        BEWERBUNGEN_DIR=ziel / "bewerbungen"), \
+                    mock.patch.object(cv, "_chrome", return_value="chrome"), \
+                    mock.patch.object(fo.subprocess, "run", side_effect=renderer) as lauf, \
+                    mock.patch.object(fo, "_frage", return_value={"bericht": "OK", "verstoesse": []}):
+                self.assertTrue(fo.vorschau({"id": self.id})["ok"])
+                self.assertTrue(fo.pruefen({"id": self.id})["ok"])
+                self.assertTrue(fo.pdf_speichern({"id": self.id})["ok"])
+                self.assertEqual(lauf.call_count, 3)
+                e = json.loads((neu / "entwurf.json").read_text(encoding="utf-8"))
+                self.assertEqual(e["foto"], "foto.png")
+                self.assertEqual(e["unterschrift"], "unterschrift.jpg")
+                self.assertEqual(e["cv"]["person"]["foto"], "foto.png")
+                self.assertEqual(e["cv"]["abschluss"]["unterschrift"], "unterschrift.jpg")
+
     @unittest.skipUnless(cv._chrome(), "Chrome fehlt")
     def test_rohfassung_und_pdf_ablage_ueberschreiben_nichts(self):
         self.fertig_bis_formulieren()

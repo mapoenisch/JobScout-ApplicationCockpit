@@ -16,7 +16,7 @@ import ki_provider
 import lokale_ki
 import plattform
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 
 MODUS_NAMEN = {
     "claude": "Claude Code",

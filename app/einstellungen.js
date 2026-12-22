@@ -195,6 +195,7 @@ async function renderEinstellungen() {
       <button type="button" class="btn btn-primary" id="einst-speichern-unten">Speichern</button>
     </div>
     <section class="card einr-einstellungen"><div class="abschnitt-kopf"><h2>Einrichtung &amp; Bereichshinweise</h2></div><p class="small muted">Rufe den Assistenten erneut auf oder blende die kurzen Hinweise beim ersten Öffnen eines Bereichs ein.</p><div class="einr-aktionen"><button type="button" class="btn" id="einr-neustart">Einrichtungsassistent erneut starten</button><label class="check"><input type="checkbox" id="einr-touren-aktiv" ${EINR.stand?.touren_aktiv ? "checked" : ""}>Automatische Bereichshinweise</label></div></section>
+    <section class="card einr-einstellungen" id="datensicherung"><div class="abschnitt-kopf"><h2>Datensicherung</h2></div><p class="small muted">Sichere deine Bewerbungen, Lebensläufe, Einstellungen und Stellen lokal. Beende vorher laufende externe Workflows.</p><div id="datensicherung-inhalt" aria-live="polite">Sicherungen werden geladen …</div></section>
     <p class="muted small" style="margin-top:14px">Verwendete Fremdbausteine (alle MIT): <b>interview-coach-skill</b> von Noam Segal · <b>career-ops</b> von Santiago Fernández de Valderrama · <b>ai-job-search</b> von Mads Lorentzen. Details in <code>THIRD_PARTY_NOTICES.md</code>.</p>`;
   $("#einst-status-unten").hidden = !istUngespeichert();
   $("#einst-reset-unten").onclick = setzeZurueck;
@@ -205,6 +206,7 @@ async function renderEinstellungen() {
     try { EINR.stand = await api("/api/einrichtung", {aktion:"touren_aktiv", aktiv:e.target.checked}); }
     catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); }
   };
+  ladeDatensicherung();
   const tabs = $$(".tab");
   const aktiviereTab = (id, fokus = false) => {
     EINST.tab = id;
@@ -235,6 +237,34 @@ async function renderEinstellungen() {
     if (e.target.dataset.bool) einstSet(e.target.dataset.bool, e.target.checked);
   });
   zeichneTab();
+}
+
+async function ladeDatensicherung() {
+  const bereich = $("#datensicherung-inhalt");
+  if (!bereich) return;
+  const daten = await sicher(() => api("/api/datensicherung"));
+  if (!bereich.isConnected) return;
+  if (!daten) { bereich.textContent = "Sicherungen konnten nicht geladen werden."; return; }
+  bereich.innerHTML = `<p class="small muted" style="overflow-wrap:anywhere">Datenordner: ${esc(daten.datenordner)}</p>
+    <div class="einr-aktionen"><button class="btn" type="button" id="daten-sichern">Daten sichern</button>
+    <label>Sicherung <select id="daten-auswahl" ${daten.sicherungen.length ? "" : "disabled"}>
+      ${daten.sicherungen.length ? daten.sicherungen.map(s => `<option value="${esc(s.id)}">${esc(s.zeit.replace("T", " "))} · ${esc(s.grund)} · ${Number(s.dateien)} Dateien</option>`).join("") : '<option>Keine Sicherung vorhanden</option>'}
+    </select></label><button class="btn" type="button" id="daten-wiederherstellen" ${daten.sicherungen.length ? "" : "disabled"}>Daten wiederherstellen</button></div>`;
+  const sichern = bereich.querySelector("#daten-sichern");
+  const wiederherstellen = bereich.querySelector("#daten-wiederherstellen");
+  const auswahl = bereich.querySelector("#daten-auswahl");
+  async function aktion(d) {
+    sichern.disabled = wiederherstellen.disabled = auswahl.disabled = true;
+    const r = await sicher(() => api("/api/datensicherung", d), d.aktion === "sichern" ? "Daten gesichert" : "Daten wiederhergestellt");
+    if (r && d.aktion === "wiederherstellen") { location.reload(); return; }
+    if (bereich.isConnected) await ladeDatensicherung();
+  }
+  sichern.onclick = () => aktion({aktion: "sichern"});
+  wiederherstellen.onclick = async () => {
+    const id = auswahl.value;
+    const ok = await bestaetige("Der gespeicherte Datenstand ersetzt deine aktuellen Daten. Vorher wird eine zusätzliche Sicherung erstellt. Ungespeicherte Eingaben gehen verloren. Beende externe Workflows vor der Wiederherstellung.", "Daten wiederherstellen", "Wiederherstellen");
+    if (ok) await aktion({aktion: "wiederherstellen", id, bestaetigt: true});
+  };
 }
 
 function zeichneTab() {

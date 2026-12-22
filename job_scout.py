@@ -85,9 +85,9 @@ except ModuleNotFoundError:
     requests = _UrllibRequestsFallback()
 
 
-def lade_env(pfad: str = ".env"):
+def lade_env(pfad: str | Path | None = None):
     """Liest KEY=VALUE-Zeilen aus einer .env-Datei in os.environ."""
-    p = Path(pfad)
+    p = Path(pfad) if pfad is not None else plattform.arbeits_ordner() / ".env"
     if not p.exists():
         return
     for zeile in p.read_text(encoding="utf-8").splitlines():
@@ -96,8 +96,6 @@ def lade_env(pfad: str = ".env"):
             k, _, v = zeile.partition("=")
             os.environ.setdefault(k.strip(), v.strip())
 
-
-lade_env()
 
 # ============================================================
 # 1. KONFIGURATION – hier dein Profil anpassen
@@ -227,7 +225,7 @@ SCORE_REGELN = {
 # nur die Schlüssel, die sie enthält.
 # ------------------------------------------------------------
 
-EINSTELLUNGEN_PFAD = Path(__file__).resolve().parent / "einstellungen.json"
+EINSTELLUNGEN_PFAD = plattform.arbeits_ordner() / "einstellungen.json"
 STANDARD_PROFIL = json.loads(json.dumps(PROFIL))
 STANDARD_SCORE_REGELN = json.loads(json.dumps(SCORE_REGELN))
 
@@ -433,6 +431,7 @@ def fetch_adzuna(was: str, wo: str | None, umkreis_km: int | None,
     Beides gibt es nach Registrierung unter developer.adzuna.com
     (Dashboard -> API Access Details).
     """
+    lade_env()
     app_id = os.environ.get("ADZUNA_APP_ID")
     app_key = os.environ.get("ADZUNA_APP_KEY")
     if not app_id or not app_key:
@@ -550,10 +549,10 @@ def fetch_himalayas(was: str, land: str | None = "Germany",
 # 3e. FETCHER – LinkedIn (manuell, via linkedin_bridge.py)
 # ============================================================
 
-LINKEDIN_TREFFER_PFAD = "linkedin_treffer.json"
+LINKEDIN_TREFFER_PFAD = str(plattform.arbeits_ordner() / "linkedin_treffer.json")
 
 
-def lade_linkedin_datei(pfad: str = LINKEDIN_TREFFER_PFAD) -> list[Job]:
+def lade_linkedin_datei(pfad: str | Path | None = None) -> list[Job]:
     """Liest LinkedIn-Treffer ein, die Claude zuvor manuell über den
     LinkedIn-MCP geholt und via linkedin_bridge.py in eine JSON-Datei
     geschrieben hat (siehe linkedin_bridge.py für den Ablauf).
@@ -563,6 +562,7 @@ def lade_linkedin_datei(pfad: str = LINKEDIN_TREFFER_PFAD) -> list[Job]:
     späterer, rein automatischer Lauf (z.B. der launchd-Zeitplan) keine
     veralteten LinkedIn-Daten nochmal verwendet.
     """
+    pfad = pfad if pfad is not None else LINKEDIN_TREFFER_PFAD
     p = Path(pfad)
     if not p.exists():
         return []
@@ -633,14 +633,15 @@ def lade_ba_beschreibung(job: Job) -> bool:
 # 3f. GESEHEN-SPEICHER – SQLite merkt sich jede Stelle
 # ============================================================
 
-DB_PFAD = "jobs_gesehen.db"
-AUSSORTIERT_PFAD = "jobs_aussortiert.csv"
-BEHALTEN_PFAD = "jobs_behalten.json"
-EIGENE_PFAD = "eigene_stellen.json"
+DB_PFAD = str(plattform.arbeits_ordner() / "jobs_gesehen.db")
+AUSSORTIERT_PFAD = str(plattform.arbeits_ordner() / "jobs_aussortiert.csv")
+BEHALTEN_PFAD = str(plattform.arbeits_ordner() / "jobs_behalten.json")
+EIGENE_PFAD = str(plattform.arbeits_ordner() / "eigene_stellen.json")
 
 
-def lade_eigene(pfad: str | Path = EIGENE_PFAD) -> list[Job]:
+def lade_eigene(pfad: str | Path | None = None) -> list[Job]:
     """Lädt manuell aufgenommene eigene Stellen (bleiben bei Suchläufen erhalten)."""
+    pfad = pfad if pfad is not None else EIGENE_PFAD
     try:
         daten = json.loads(Path(pfad).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -668,8 +669,9 @@ def lade_eigene(pfad: str | Path = EIGENE_PFAD) -> list[Job]:
     return jobs
 
 
-def lade_behalten(pfad: str | Path = BEHALTEN_PFAD) -> set[str]:
+def lade_behalten(pfad: str | Path | None = None) -> set[str]:
     """Schlüssel der Stellen, die trotz Ausschluss in der Liste bleiben sollen."""
+    pfad = pfad if pfad is not None else BEHALTEN_PFAD
     try:
         daten = json.loads(Path(pfad).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -955,7 +957,8 @@ def score_job(job: Job, regeln: dict | None = None) -> Job:
 # ============================================================
 
 
-def schreibe_csv(jobs: list[Job], pfad: str = "jobs_ranked.csv"):
+def schreibe_csv(jobs: list[Job], pfad: str | Path | None = None):
+    pfad = pfad if pfad is not None else plattform.arbeits_ordner() / "jobs_ranked.csv"
     with open(pfad, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(["Neu", "Score", "Titel", "Firma", "Ort", "Remote",
@@ -970,7 +973,8 @@ def schreibe_csv(jobs: list[Job], pfad: str = "jobs_ranked.csv"):
     print(f"  CSV geschrieben: {pfad}")
 
 
-def schreibe_html(jobs: list[Job], pfad: str = "jobs_report.html"):
+def schreibe_html(jobs: list[Job], pfad: str | Path | None = None):
+    pfad = pfad if pfad is not None else plattform.arbeits_ordner() / "jobs_report.html"
     zeilen = []
     for j in jobs:
         farbe = "#1D9E75" if j.score >= 60 else "#BA7517" if j.score >= 35 else "#888"
@@ -1018,6 +1022,8 @@ def schreibe_html(jobs: list[Job], pfad: str = "jobs_report.html"):
 
 
 def main():
+    plattform.arbeits_ordner().mkdir(parents=True, exist_ok=True)
+    lade_env()
     print("Job Scout startet...\n")
     alle: dict[str, Job] = {ej.key: ej for ej in lade_eigene()}
     q = PROFIL["quellen"]

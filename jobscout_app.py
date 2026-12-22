@@ -32,6 +32,7 @@ import sqlite3
 import time
 import types
 import webbrowser
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -40,6 +41,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import analyse
 import cv_editor
 import cv_formulieren
+import datenverwaltung
 import einrichtung
 import freigabe
 import interview_coach
@@ -60,8 +62,9 @@ import unterlagen
 # 1. KONFIGURATION
 # ============================================================
 
-BASIS = Path(__file__).resolve().parent
-APP_DIR = BASIS / "app"
+BASIS = plattform.arbeits_ordner()
+PROGRAMM_DIR = plattform.programm_ordner()
+APP_DIR = PROGRAMM_DIR / "app"
 LAUFZEIT_DIR = BASIS / ".cockpit"          # Logs + generierte Prompts
 PORT = int(os.environ.get("JOBSCOUT_PORT", "8765"))
 
@@ -79,12 +82,49 @@ FOLLOWUP_TAGE = 12          # Standard, im Cockpit unter Einstellungen änderbar
 
 def _find_python_scout() -> str:
     """Bevorzugt eine lokale .venv im Projektordner, sonst das laufende Python."""
-    return plattform.finde_python_venv(BASIS)
+    return plattform.finde_python_venv(PROGRAMM_DIR)
 
 
 PYTHON_SCOUT = _find_python_scout()
 
 _tracker_lock = threading.Lock()
+_daten_condition = threading.Condition()
+_daten_aktiv = 0
+_daten_exklusiv = False
+
+
+@contextmanager
+def datenzugriff(exklusiv=False):
+    """Sichern und Wiederherstellen benötigen ruhende Cockpit-Daten."""
+    global _daten_aktiv, _daten_exklusiv
+    with _daten_condition:
+        _daten_condition.wait_for(lambda: not _daten_exklusiv)
+        if exklusiv:
+            _daten_exklusiv = True
+            _daten_condition.wait_for(lambda: _daten_aktiv == 0)
+        else:
+            _daten_aktiv += 1
+    try:
+        yield
+    finally:
+        with _daten_condition:
+            if exklusiv:
+                _daten_exklusiv = False
+            else:
+                _daten_aktiv -= 1
+            _daten_condition.notify_all()
+
+
+def datensicherung_aktion(daten):
+    if any(info["proc"].poll() is None for info in _laufend.values()):
+        raise ValueError("Bitte laufende Suche oder Skill-Radar zuerst beenden.")
+    if daten.get("aktion") == "sichern":
+        return {"ok": True, **datenverwaltung.sichern(BASIS)}
+    if daten.get("aktion") == "wiederherstellen" and daten.get("bestaetigt") is True:
+        ergebnis = datenverwaltung.wiederherstellen(BASIS, daten.get("id", ""))
+        begriffe.aktualisiere()
+        return ergebnis
+    raise ValueError("Unbekannte oder nicht bestätigte Sicherungsaktion.")
 
 
 # ============================================================
@@ -271,10 +311,10 @@ def status_api() -> dict:
 
 TASKS = {
     "scout": {"titel": "Job-Scraping (job_scout.py)",
-              "cmd": [PYTHON_SCOUT, str(BASIS / "job_scout.py")],
+              "cmd": [PYTHON_SCOUT, str(PROGRAMM_DIR / "job_scout.py")],
               "log": LAUF_LOG},
     "radar": {"titel": "Skill-Radar (skill_radar.py)",
-              "cmd": [PYTHON_SCOUT, str(BASIS / "skill_radar.py")],
+              "cmd": [PYTHON_SCOUT, str(PROGRAMM_DIR / "skill_radar.py")],
               "log": LAUFZEIT_DIR / "skill_radar.log"},
 }
 _laufend: dict[str, dict] = {}
@@ -306,11 +346,12 @@ def starte_task(name: str) -> dict:
     info = _laufend.get(name)
     if info and info["proc"].poll() is None:
         return {"ok": True, "hinweis": "Läuft bereits"}
-    LAUFZEIT_DIR.mkdir(exist_ok=True)
+    LAUFZEIT_DIR.mkdir(parents=True, exist_ok=True)
     t = TASKS[name]
     with open(t["log"], "w", encoding="utf-8") as log:
         proc = subprocess.Popen(t["cmd"], cwd=BASIS, stdout=log,
-                                stderr=subprocess.STDOUT)
+                                stderr=subprocess.STDOUT,
+                                env={**os.environ, "JOBSCOUT_DATA_DIR": str(BASIS)})
     _laufend[name] = {"proc": proc,
                       "gestartet": datetime.now().strftime("%H:%M:%S")}
     return {"ok": True}
@@ -331,7 +372,13 @@ def oeffne_agent_im_terminal(
     """Schreibt den Prompt sicher nach .cockpit/ und startet den gewählten
     Agenten im Terminal – oder liefert im Übergabe-/Headless-Modus die
     Prompt-Datei (bzw. einen kopierbaren Befehl) zurück."""
-    LAUFZEIT_DIR.mkdir(exist_ok=True)
+    LAUFZEIT_DIR.mkdir(parents=True, exist_ok=True)
+    if BASIS != PROGRAMM_DIR:
+        prompt = (f"Aktiver Datenordner: {BASIS}\nProgrammordner: {PROGRAMM_DIR}\n"
+                  "Lies Skills, Skripte und Vorlagen im Programmordner. "
+                  "Lies und schreibe Bewerbungsdaten ausschließlich im aktiven Datenordner. "
+                  "Setze beim Aufruf von JobScout-Skripten JOBSCOUT_DATA_DIR auf diesen Datenordner.\n\n"
+                  + prompt)
     # Kennung ist Teil des Dateinamens: auf harmlose Zeichen begrenzen.
     kennung = (re.sub(r"[^A-Za-z0-9_-]+", "_", kennung or "").strip("_")[:40]
                or "prompt")
@@ -382,7 +429,7 @@ oeffne_claude_im_terminal = oeffne_agent_im_terminal
 
 
 def prompt_bewerbung(stellen: list[dict]) -> str:
-    basis = (BASIS / "prompt_bewerbungs_workflow.txt").read_text(
+    basis = (PROGRAMM_DIR / "prompt_bewerbungs_workflow.txt").read_text(
         encoding="utf-8")
     liste = "\n".join(
         f"{i}. {s.get('titel', '')} – {s.get('firma', '')} "
@@ -403,11 +450,11 @@ def prompt_bewerbung(stellen: list[dict]) -> str:
 
 WORKFLOWS = {
     "bewerbung_komplett": ("Bewerbungs-Workflow (mit Auswahl im Terminal)",
-                           lambda d: (BASIS / "prompt_bewerbungs_workflow.txt")
+                           lambda d: (PROGRAMM_DIR / "prompt_bewerbungs_workflow.txt")
                            .read_text(encoding="utf-8")
                            + bewerbungs_zusatz(mit_auswahl=True)),
     "skill_gap": ("Skill-Gap-Analyse + Kurssuche",
-                  lambda d: (BASIS / "prompt_skill_gap_analyse.txt")
+                  lambda d: (PROGRAMM_DIR / "prompt_skill_gap_analyse.txt")
                   .read_text(encoding="utf-8")),
 }
 
@@ -806,8 +853,8 @@ def _job_scout():
         import requests  # noqa: F401
     except ImportError:
         sys.modules.setdefault("requests", types.ModuleType("requests"))
-    if str(BASIS) not in sys.path:
-        sys.path.insert(0, str(BASIS))
+    if str(PROGRAMM_DIR) not in sys.path:
+        sys.path.insert(0, str(PROGRAMM_DIR))
     import job_scout
     return job_scout
 
@@ -1451,6 +1498,10 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- GET ---
     def do_GET(self):
+        with datenzugriff():
+            self._get()
+
+    def _get(self):
         if not self._host_ok():
             return self._json({"fehler": "Host nicht erlaubt"}, 403)
         url = urlparse(self.path)
@@ -1485,6 +1536,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(freigabe.pruefe())
             if url.path == "/api/einstellungen":
                 return self._json(einstellungen_api())
+            if url.path == "/api/datensicherung":
+                return self._json({"datenordner": str(BASIS),
+                                   "sicherungen": datenverwaltung.liste(BASIS)})
             if url.path == "/api/ki/status":
                 return self._json(lokale_ki.status())
             if url.path == "/api/agent/status":
@@ -1545,6 +1599,10 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- POST ---
     def do_POST(self):
+        with datenzugriff(exklusiv=urlparse(self.path).path == "/api/datensicherung"):
+            self._post()
+
+    def _post(self):
         if not self._host_ok() or self.headers.get("X-JobScout") != "1":
             return self._json({"fehler": "Nicht erlaubt"}, 403)
         laenge = int(self.headers.get("Content-Length") or 0)
@@ -1574,6 +1632,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(starte_task(daten.get("name", "")))
             if pfad == "/api/einstellungen":
                 return self._json(speichere_einstellungen(daten))
+            if pfad == "/api/datensicherung":
+                return self._json(datensicherung_aktion(daten))
             if pfad == "/api/ki/status":
                 return self._json(lokale_ki.status())
             if pfad == "/api/ki/start":
@@ -1684,7 +1744,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    LAUFZEIT_DIR.mkdir(exist_ok=True)
+    BASIS.mkdir(parents=True, exist_ok=True)
+    if version := os.environ.get("JOBSCOUT_APP_VERSION"):
+        datenverwaltung.vor_versionswechsel(BASIS, version)
+    LAUFZEIT_DIR.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = f"http://127.0.0.1:{PORT}"
     print(f"JobScout Cockpit läuft auf {url}  (Strg+C beendet)")
@@ -1693,7 +1756,8 @@ def main():
     def kalender_loop():
         while True:
             try:
-                kalender_pruefen()
+                with datenzugriff():
+                    kalender_pruefen()
             except Exception as exc:
                 print(f"Kalenderprüfung fehlgeschlagen: {exc}", file=sys.stderr)
             time.sleep(60)

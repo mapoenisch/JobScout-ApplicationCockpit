@@ -22,9 +22,11 @@ import re
 import threading
 from datetime import datetime
 from pathlib import Path
+
+import plattform
 from pipeline_status import STATUSWERTE, GESPRAECHSSTUFEN
 
-BASIS = Path(__file__).resolve().parent
+BASIS = plattform.arbeits_ordner()
 LOG_PFAD = BASIS / "pipeline_status_log.csv"
 JOBS_PFAD = BASIS / "jobs_ranked.csv"
 TRACKER_PFAD = BASIS / "bewerbungen_tracker.csv"

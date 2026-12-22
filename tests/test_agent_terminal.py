@@ -24,6 +24,7 @@ class AgentTerminalTest(unittest.TestCase):
         self.laufzeit = self.basis / ".cockpit"
         self.patches = [
             patch.object(jobscout_app, "BASIS", self.basis),
+            patch.object(jobscout_app, "PROGRAMM_DIR", self.basis),
             patch.object(jobscout_app, "LAUFZEIT_DIR", self.laufzeit),
         ]
         for p in self.patches:

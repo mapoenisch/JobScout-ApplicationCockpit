@@ -33,6 +33,9 @@ def starte(workflow: str = "bewerbung", modus: str | None = None) -> dict:
         raise FileNotFoundError(f"Prompt-Datei nicht gefunden: {prompt_datei.name}")
 
     prompt = prompt_datei.read_text(encoding="utf-8")
+    if plattform.arbeits_ordner() != BASIS:
+        from jobscout_app import oeffne_agent_im_terminal
+        return oeffne_agent_im_terminal(prompt, workflow, modus)
     rel_datei = prompt_datei.relative_to(BASIS).as_posix()
     aktiv = modus if modus in ki_provider.MODI else ki_provider.aktiver_modus()
 

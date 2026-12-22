@@ -8,8 +8,9 @@ import tempfile
 from pathlib import Path
 
 import begriffe
+import plattform
 
-PFAD = Path(__file__).resolve().parent / "praeferenzen.json"
+PFAD = plattform.arbeits_ordner() / "praeferenzen.json"
 GRUPPEN = {
     "titel": 35, "taetigkeiten": 25, "branche": 10,
     "arbeitsmodell": 12, "ort": 8, "arbeitszeit": 10,
