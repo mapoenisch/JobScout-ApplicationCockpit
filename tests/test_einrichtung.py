@@ -87,6 +87,22 @@ class EinrichtungTest(unittest.TestCase):
         self.assertFalse(e["profil"]["remote_suche"])
         self.assertTrue(self.aktion("ueberspringen", 6)["abgeschlossen"])
 
+    def test_gespeicherte_schritte_bleiben_beim_erneuten_ueberspringen_erledigt(self):
+        self.aktion("weiter", 1)
+        self.aktion("ueberspringen", 2)
+        self.aktion("weiter", 3, {"titel": ["Pflege"], "orte": ["Berlin"], "umkreis_km": 50})
+        self.aktion("weiter", 4, {"suchbegriffe": ["Pflegefachkraft"], "ort": "Hamburg", "umkreis_km": 90})
+        self.aktion("zurueck", 5)
+        self.aktion("zurueck", 4)
+        s = self.aktion("ueberspringen", 3)
+        self.assertEqual(s["schritte"]["3"], "erledigt")
+        s = self.aktion("ueberspringen", 4)
+        self.assertEqual(s["schritte"]["4"], "erledigt")
+        self.assertEqual(s["vorbereitung"], 3)
+        profil = app.einstellungen_api()["profil"]
+        self.assertEqual((profil["suchbegriffe"], profil["ort"], profil["umkreis_km"]),
+                         (["Pflegefachkraft"], "Hamburg", 90))
+
     def test_upload_bleibt_lokal_bis_ki_auswahl(self):
         self.aktion("weiter", 1)
         with patch.object(cv_editor, "importiere_pdfs", return_value={"profil": {}, "lebenslauf": {}}) as auslesen:

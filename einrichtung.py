@@ -118,7 +118,8 @@ def fortschritt(zustand, daten):
         elif aktion == "zurueck":
             zustand["schritt"] = max(1, schritt - 1)
         elif aktion in ("weiter", "ueberspringen"):
-            zustand["schritte"][str(schritt)] = "erledigt" if aktion == "weiter" else "uebersprungen"
+            if aktion == "weiter" or zustand["schritte"].get(str(schritt)) != "erledigt":
+                zustand["schritte"][str(schritt)] = "erledigt" if aktion == "weiter" else "uebersprungen"
             zustand["entwuerfe"].pop(str(schritt), None)
             if schritt < SCHRITTE:
                 zustand["schritt"] = schritt + 1

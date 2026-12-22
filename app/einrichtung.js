@@ -65,15 +65,19 @@ function einrVorgaben(schritt) {
       const v = pra.gruppen.arbeitsmodell[m] ?? 0;
       return [m, v === "ausschluss" ? v : (pra.handwerte.arbeitsmodell?.[m] ?? v)];
     }));
-    return { titel: einrPositiv(pra,"titel").length ? einrPositiv(pra,"titel") : p.beruf.wunschrollen,
-      orte: einrPositiv(pra,"ort").length ? einrPositiv(pra,"ort") : (p.kontakt.ort ? [p.kontakt.ort] : []),
-      arbeitsmodell: modelle, umkreis_km: pra.umkreis_km, gehalt_wunsch: pra.gehalt.wunsch || einrJahresgehalt(p.beruf.gehaltswunsch),
+    const gespeichert = EINR.stand.schritte["3"] === "erledigt";
+    const rollen = einrPositiv(pra,"titel"), orte = einrPositiv(pra,"ort");
+    return { titel: gespeichert || rollen.length ? rollen : p.beruf.wunschrollen,
+      orte: gespeichert || orte.length ? orte : (p.kontakt.ort ? [p.kontakt.ort] : []),
+      arbeitsmodell: modelle, umkreis_km: pra.umkreis_km,
+      gehalt_wunsch: gespeichert ? pra.gehalt.wunsch : (pra.gehalt.wunsch || einrJahresgehalt(p.beruf.gehaltswunsch)),
       no_gos: pra.no_gos };
   }
   if (schritt === 4) {
     const rollen = pra.aktiv ? einrPositiv(pra,"titel") : p.beruf.wunschrollen;
     const orte = pra.aktiv ? einrPositiv(pra,"ort") : [];
-    const uebnehmen = !EINR.stand.bestandsnutzer || EINR.stand.schritte["3"] === "erledigt";
+    const uebnehmen = EINR.stand.schritte["4"] !== "erledigt" &&
+      (!EINR.stand.bestandsnutzer || EINR.stand.schritte["3"] === "erledigt");
     return {suchbegriffe: uebnehmen && rollen.length ? rollen : e.profil.suchbegriffe,
       ort: uebnehmen ? (orte[0] || p.kontakt.ort || e.profil.ort) : e.profil.ort,
       umkreis_km: uebnehmen && pra.aktiv ? pra.umkreis_km : e.profil.umkreis_km,
