@@ -21,10 +21,12 @@ Header "X-JobScout: 1" von localhost an (Schutz gegen Fremd-Webseiten).
 from __future__ import annotations
 
 import csv
+import errno
 import io
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -311,10 +313,10 @@ def status_api() -> dict:
 
 TASKS = {
     "scout": {"titel": "Job-Scraping (job_scout.py)",
-              "cmd": [PYTHON_SCOUT, str(PROGRAMM_DIR / "job_scout.py")],
+              "cmd": plattform.python_kommando("scout", PROGRAMM_DIR / "job_scout.py", PYTHON_SCOUT),
               "log": LAUF_LOG},
     "radar": {"titel": "Skill-Radar (skill_radar.py)",
-              "cmd": [PYTHON_SCOUT, str(PROGRAMM_DIR / "skill_radar.py")],
+              "cmd": plattform.python_kommando("radar", PROGRAMM_DIR / "skill_radar.py", PYTHON_SCOUT),
               "log": LAUFZEIT_DIR / "skill_radar.log"},
 }
 _laufend: dict[str, dict] = {}
@@ -351,7 +353,8 @@ def starte_task(name: str) -> dict:
     with open(t["log"], "w", encoding="utf-8") as log:
         proc = subprocess.Popen(t["cmd"], cwd=BASIS, stdout=log,
                                 stderr=subprocess.STDOUT,
-                                env={**os.environ, "JOBSCOUT_DATA_DIR": str(BASIS)})
+                                env={**os.environ, "JOBSCOUT_DATA_DIR": str(BASIS), "PYTHONIOENCODING": "utf-8"},
+                                **plattform.worker_optionen())
     _laufend[name] = {"proc": proc,
                       "gestartet": datetime.now().strftime("%H:%M:%S")}
     return {"ok": True}
@@ -1743,30 +1746,66 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"fehler": str(e)}, 400)
 
 
-def main():
+class CockpitServer(ThreadingHTTPServer):
+    """Beim Schließen dürfen bereits laufende Anfragen fertig schreiben."""
+
+    daemon_threads = False
+    allow_reuse_port = False
+
+    def server_bind(self):
+        if plattform.os_name() == "windows":
+            self.allow_reuse_address = False
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def server_erstellen(port=PORT, *, freier_port=False, version=None):
     BASIS.mkdir(parents=True, exist_ok=True)
-    if version := os.environ.get("JOBSCOUT_APP_VERSION"):
+    if version:
         datenverwaltung.vor_versionswechsel(BASIS, version)
     LAUFZEIT_DIR.mkdir(parents=True, exist_ok=True)
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    url = f"http://127.0.0.1:{PORT}"
+    try:
+        return CockpitServer(("127.0.0.1", port), Handler)
+    except OSError as exc:
+        belegt = exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) in (10048, 10013)
+        if not freier_port or not belegt:
+            raise
+        return CockpitServer(("127.0.0.1", 0), Handler)
+
+
+def kalender_loop(stop):
+    while not stop.is_set():
+        try:
+            with datenzugriff():
+                kalender_pruefen()
+        except Exception as exc:
+            print(f"Kalenderprüfung fehlgeschlagen: {exc}", file=sys.stderr)
+        stop.wait(60)
+
+
+def tasks_abwarten():
+    for info in list(_laufend.values()):
+        info["proc"].wait()
+
+
+def main():
+    server = server_erstellen(version=os.environ.get("JOBSCOUT_APP_VERSION"))
+    url = f"http://127.0.0.1:{server.server_port}"
     print(f"JobScout Cockpit läuft auf {url}  (Strg+C beendet)")
     if "--kein-browser" not in sys.argv:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    def kalender_loop():
-        while True:
-            try:
-                with datenzugriff():
-                    kalender_pruefen()
-            except Exception as exc:
-                print(f"Kalenderprüfung fehlgeschlagen: {exc}", file=sys.stderr)
-            time.sleep(60)
+    stop = threading.Event()
+    kalender = threading.Thread(target=kalender_loop, args=(stop,), daemon=True)
+    kalender.start()
 
-    threading.Thread(target=kalender_loop, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nBeendet.")
+    finally:
+        stop.set()
+        server.server_close()
+        kalender.join()
 
 
 if __name__ == "__main__":

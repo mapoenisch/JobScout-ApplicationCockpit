@@ -24,12 +24,13 @@ from datetime import date, datetime
 from pathlib import Path
 
 import plattform
+import skill_gap
 from pipeline_status import STATUSWERTE as STATUS_REIHENFOLGE
 
 BASIS = plattform.arbeits_ordner()
 TRACKER = BASIS / "bewerbungen_tracker.csv"
 JOBS = BASIS / "jobs_ranked.csv"
-KURSE = BASIS / "skill_gap_kurse.csv"
+KURSE = skill_gap.katalog_pfad()
 DB = BASIS / "jobs_gesehen.db"
 
 BEISPIEL_MARKER = ("zeile löschen", "beispielzeile")

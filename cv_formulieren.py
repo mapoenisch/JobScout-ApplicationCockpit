@@ -981,7 +981,7 @@ def _render(c: dict, ziel: Path, keywords: list[str] | None = None, *, eid: str)
             c[gruppe].pop(art, None)
     jpfad = ziel / "lebenslauf.json"
     jpfad.write_text(json.dumps(c, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    befehl = [sys.executable, str(RENDERER), str(jpfad), "--out", str(ziel)]
+    befehl = [*plattform.python_kommando("render-cv", RENDERER), str(jpfad), "--out", str(ziel)]
     if keywords:
         kpfad = ziel / "keywords.txt"
         kpfad.write_text("\n".join(keywords) + "\n", encoding="utf-8")
@@ -989,7 +989,8 @@ def _render(c: dict, ziel: Path, keywords: list[str] | None = None, *, eid: str)
     # UTF-8 auch auf Windows erzwingen – sonst kommt stdout in der
     # Konsolen-Codepage (z. B. cp1252) und das JSON ist nicht dekodierbar.
     umgebung = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    r = subprocess.run(befehl, capture_output=True, timeout=240, env=umgebung)
+    r = subprocess.run(befehl, capture_output=True, timeout=240, env=umgebung,
+                       **plattform.worker_optionen())
     if r.returncode != 0:
         raise RuntimeError("Rendern fehlgeschlagen: " + r.stderr.decode("utf-8", "replace")[-300:])
     return json.loads(r.stdout.decode("utf-8"))

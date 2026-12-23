@@ -15,6 +15,7 @@ import cv_editor
 import ki_provider
 import lokale_ki
 import plattform
+import skill_gap
 
 BASIS = plattform.arbeits_ordner()
 
@@ -33,9 +34,9 @@ STATUS_RANG = {"fehlt": 0, "hinweis": 1, "ok": 2}
 
 
 def _punkt(gruppe: str, name: str, status: str, detail: str,
-           naechster: str = "") -> dict:
+           naechster: str = "", install_link: str = "") -> dict:
     return {"gruppe": gruppe, "name": name, "status": status,
-            "detail": detail, "naechster": naechster}
+            "detail": detail, "naechster": naechster, "install_link": install_link}
 
 
 def _install_hinweis(werkzeug: str, os_typ: str | None = None) -> str:
@@ -175,20 +176,22 @@ def pruefe_fakten(fakten: dict) -> dict:
 
     werkzeuge = [
         ("Chrome / Chromium (PDF-Export)", wt.get("chrome"),
-         "optional für Text-PDFs, nötig für Mappe", _install_hinweis("chrome", os_typ)),
+         "optional für Text-PDFs, nötig für Mappe", _install_hinweis("chrome", os_typ),
+         "https://www.google.com/chrome/"),
         ("Poppler / pdftotext", wt.get("pdftotext"),
-         "nötig für mehrseitige PDF-Texte", _install_hinweis("poppler", os_typ)),
+         "nötig für mehrseitige PDF-Texte", _install_hinweis("poppler", os_typ),
+         "https://poppler.freedesktop.org/"),
         ("Texterkennung (OCR)", wt.get("ocr"),
-         ocr_zweck, ocr_naechster),
+         ocr_zweck, ocr_naechster, "https://tesseract-ocr.github.io/tessdoc/Installation.html"),
         ("Word / LibreOffice", wt.get("word") or wt.get("libreoffice"),
-         word_zweck, _install_hinweis("libreoffice", os_typ)),
+         word_zweck, _install_hinweis("libreoffice", os_typ), "https://www.libreoffice.org/download/download-libreoffice/"),
     ]
-    for name, da, zweck, naechster in werkzeuge:
+    for name, da, zweck, naechster, install_link in werkzeuge:
         if da:
             punkte.append(_punkt("Werkzeuge", name, "ok", f"Vorhanden ({zweck})."))
         else:
             punkte.append(_punkt("Werkzeuge", name, "hinweis",
-                                 f"Fehlt ({zweck}).", naechster))
+                                 f"Fehlt ({zweck}).", naechster, install_link))
 
     if ist_cli:
         cli_label = agent_name if agent_name.endswith("CLI") else f"{agent_name} CLI"
@@ -201,8 +204,14 @@ def pruefe_fakten(fakten: dict) -> dict:
                 if modus == "custom"
                 else f"{agent_name} ist nicht installiert."
             )
+            agent_links = {
+                "claude": "https://code.claude.com/docs/en/setup",
+                "codex": "https://developers.openai.com/codex/cli/",
+                "opencode": "https://opencode.ai/docs/",
+                "gemini": "https://geminicli.com/docs/get-started/installation/",
+            }
             punkte.append(_punkt("Werkzeuge", cli_label, "fehlt",
-                                 cli_detail, _fehlt_cli_naechster()))
+                                 cli_detail, _fehlt_cli_naechster(), agent_links.get(modus, "")))
     elif modus == "handoff":
         punkte.append(_punkt("Werkzeuge", "Agenten-CLI", "hinweis",
                              "Im Übergabe-Modus nicht nötig (Antigravity / IDE-Agenten)."))
@@ -301,7 +310,7 @@ def umgebung() -> dict:
             "profil": cv_editor.PROFIL_PFAD.exists(),
             "lebenslauf": cv_editor.LEBENSLAUF_PFAD.exists(),
             "tracker": (BASIS / "bewerbungen_tracker.csv").exists(),
-            "kurskatalog": (BASIS / "skill_gap_kurse.csv").exists(),
+            "kurskatalog": skill_gap.katalog_pfad().is_file(),
         },
     }
 

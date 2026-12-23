@@ -27,6 +27,7 @@ import lokale_ki
 
 BASIS = plattform.arbeits_ordner()
 KURSE_PFAD = BASIS / "skill_gap_kurse.csv"
+STANDARD_KURSE_PFAD = plattform.programm_ordner() / "skill_gap_kurse.csv"
 EMPFEHLUNG_PRAEFIX = "kurs_empfehlungen_"
 
 MAX_LUECKEN = 8
@@ -123,9 +124,14 @@ def _kurs(eintrag: dict, herkunft: str) -> dict | None:
     return out
 
 
+def katalog_pfad() -> Path:
+    """Ein eigener Katalog hat Vorrang vor der mitgelieferten Ressource."""
+    return KURSE_PFAD if KURSE_PFAD.exists() else STANDARD_KURSE_PFAD
+
+
 def lade_katalog(pfad: Path | str | None = None) -> list[dict]:
-    """Liest die Kurs-Katalog-CSV. Fehlende Datei = leerer Katalog."""
-    pfad = Path(pfad) if pfad else KURSE_PFAD
+    """Liest den eigenen oder den mitgelieferten Kurskatalog."""
+    pfad = Path(pfad) if pfad else katalog_pfad()
     if not pfad.exists():
         return []
     with open(pfad, encoding="utf-8-sig", newline="") as f:

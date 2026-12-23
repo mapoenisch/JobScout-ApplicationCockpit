@@ -213,6 +213,37 @@ def finde_python_venv(basis: Path) -> str:
     return sys.executable
 
 
+def python_kommando(modus: str, skript: Path, python: str = sys.executable) -> list[str]:
+    """Interne CLI-Aufrufe auch ohne separat installiertes Python ermöglichen."""
+    if not getattr(sys, "frozen", False):
+        return [python, str(skript)]
+    if modus not in ("scout", "radar", "render-cv"):
+        raise ValueError("Unbekannte interne Aufgabe")
+    exe = Path(sys.executable)
+    if os_name() == "windows":
+        exe = exe.with_name("JobScoutWorker.exe")
+    return [str(exe), "--worker", modus]
+
+
+def worker_optionen() -> dict:
+    if getattr(sys, "frozen", False) and os_name() == "windows":
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {}
+
+
+def desktop_fehler(nachricht: str):
+    """Fehlermeldung auch beim Start per Doppelklick sichtbar machen."""
+    if os_name() == "windows":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, nachricht, "JobScout", 0x10)
+    elif os_name() == "macos":
+        subprocess.run(["osascript", "-e", 'on run argv', "-e",
+                        'display alert "JobScout" message (item 1 of argv)',
+                        "-e", "end run", nachricht], check=False)
+    else:
+        print(nachricht, file=sys.stderr)
+
+
 def pfad_in(pfad: str | Path, *basen: str | Path) -> Path:
     """Kanonischer Pfad, der innerhalb einer der Basen liegen muss.
 

@@ -65,8 +65,13 @@ Alle Änderungen stehen in den
 
 > **Neu hier?** Im **[bebilderten Installationsguide (macOS)](docs/Installationsguide.md)** findest du jeden Schritt vom GitHub-Download bis zur ersten Stellensuche mit markierten Screenshots.
 
-JobScout läuft auf deinem Rechner und öffnet sich im Browser. Für den Start auf
-macOS brauchst du Python 3 und einen Browser. Claude Code, LinkedIn und
+JobScout läuft auf deinem Rechner. Für macOS (Apple Silicon) und Windows gibt es
+einen Desktop-Build mit eingebettetem Python und eigenem Fenster. Die Pakete
+werden im GitHub-Actions-Workflow **Desktop-Pakete** erstellt. Hinweise zum
+[Desktop-Build, zur Datenübernahme und Installation](docs/auftraege/T10-Desktop-App.md).
+
+Alternativ öffnet sich JobScout beim Start aus dem Projektordner im Browser.
+Für diesen Start brauchst du Python 3 und einen Browser. Claude Code, LinkedIn und
 Adzuna-Zugangsdaten kannst du später für die jeweiligen Zusatzfunktionen
 einrichten.
 

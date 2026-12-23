@@ -1,0 +1,52 @@
+name: Desktop-Pakete
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            paket: JobScout.dmg
+            name: macOS-arm64
+          - os: windows-latest
+            paket: JobScout-Setup.exe
+            name: Windows-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      JOBSCOUT_BUILD_VERSION: 3.0+${{ github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build-Werkzeuge einrichten
+        run: python -m pip install -r desktop/requirements-build.txt
+      - name: Inno Setup einrichten
+        if: runner.os == 'Windows'
+        run: choco install innosetup -y --no-progress
+      - name: App bauen, prüfen und paketieren
+        run: python desktop/build.py --smoke-test --paket
+      - name: Windows-Installer in temporärem Ordner prüfen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ziel = Join-Path $env:RUNNER_TEMP 'JobScout-Installation'
+          $setup = Start-Process -FilePath 'dist/desktop/JobScout-Setup.exe' -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$ziel`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installer fehlgeschlagen: $($setup.ExitCode)" }
+          & (Join-Path $ziel 'JobScoutWorker.exe') --smoke-test
+          if ($LASTEXITCODE -ne 0) { throw "Installierte Anwendung fehlgeschlagen: $LASTEXITCODE" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JobScout-${{ matrix.name }}
+          path: dist/desktop/${{ matrix.paket }}
+          if-no-files-found: error

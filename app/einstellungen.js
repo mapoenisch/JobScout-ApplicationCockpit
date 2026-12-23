@@ -629,7 +629,7 @@ function freigabeHtml() {
       <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--paper-muted)">${esc(g)}</h3>
       ${f.punkte.filter((p) => p.gruppe === g).map((p) => `
         <div class="skill-zeile"><span>${esc(p.name)}</span>${chip(p.status)}</div>
-        <div class="muted small" style="margin:-4px 0 8px">${esc(p.detail)}${p.naechster ? ` <b>Nächster Schritt:</b> ${esc(p.naechster)}` : ""}</div>`).join("")}
+        <div class="muted small" style="margin:-4px 0 8px">${esc(p.detail)}${p.naechster ? ` <b>Nächster Schritt:</b> ${esc(p.naechster)}` : ""}${p.install_link ? ` <a href="${safeUrl(p.install_link)}" target="_blank" rel="noopener">Installation ${ICON.ext}</a>` : ""}</div>`).join("")}
     </div>`).join("")}
     <div style="margin-top:10px"><button type="button" class="btn" id="fr-pruefen">${ICON.refresh}Erneut prüfen</button></div>`;
 }
