@@ -38,6 +38,7 @@ class SkillGapTest(unittest.TestCase):
         self.patches = [
             mock.patch.object(skill_gap, "BASIS", self.d),
             mock.patch.object(skill_gap, "KURSE_PFAD", self.katalog),
+            mock.patch.object(skill_gap, "STANDARD_KURSE_PFAD", self.d / "standard.csv"),
         ]
         for p in self.patches:
             p.start()
@@ -62,6 +63,20 @@ class SkillGapTest(unittest.TestCase):
         with mock.patch.object(skill_gap, "KURSE_PFAD",
                                self.d / "gibt-es-nicht.csv"):
             self.assertEqual(skill_gap.lade_katalog(), [])
+
+    def test_standardkatalog_wenn_nutzerkatalog_fehlt(self):
+        skill_gap.STANDARD_KURSE_PFAD.write_text(KATALOG, encoding="utf-8")
+        self.katalog.unlink()
+        self.assertEqual(len(skill_gap.lade_katalog()), 2)
+        self.assertFalse(self.katalog.exists())
+        self.assertEqual(skill_gap.lade_katalog(self.katalog), [])
+
+    def test_eigener_katalog_hat_vorrang_auch_wenn_leer(self):
+        skill_gap.STANDARD_KURSE_PFAD.write_text(KATALOG, encoding="utf-8")
+        self.katalog.write_text(KATALOG.replace("SAP Grundlagen", "Eigener Kurs"), encoding="utf-8")
+        self.assertEqual(skill_gap.lade_katalog()[0]["kurs"], "Eigener Kurs")
+        self.katalog.write_text("", encoding="utf-8")
+        self.assertEqual(skill_gap.lade_katalog(), [])
 
     def test_hits_parsen_und_ungueltigen_link_verwerfen(self):
         hits = skill_gap.parse_hits(

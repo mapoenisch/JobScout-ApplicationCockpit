@@ -9,7 +9,7 @@ windows = sys.platform == "win32"
 macos = sys.platform == "darwin"
 
 # Nur versionierte Programmressourcen. Insbesondere keine lokalen PDFs,
-# Bewerbungen, Zugangsdaten, CSV-Dateien oder Laufzeitordner aus dem Checkout.
+# Bewerbungen, Zugangsdaten, Nutzerdaten-CSV oder Laufzeitordner aus dem Checkout.
 tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode("utf-8").split("\0")
 datas = []
 for name in filter(None, tracked):
@@ -17,7 +17,7 @@ for name in filter(None, tracked):
     if (p.parts[0] in {"app", "skills", "daten", "assets"}
             or (len(p.parts) == 1 and (p.suffix == ".py" or name in {
                 "ocr.swift", "prompt_bewerbungs_workflow.txt", "prompt_skill_gap_analyse.txt",
-                "THIRD_PARTY_NOTICES.md"}))):
+                "THIRD_PARTY_NOTICES.md", "skill_gap_kurse.csv"}))):
         datas.append((str(root / p), str(p.parent)))
 datas.append((os.environ["JOBSCOUT_VERSION_FILE"], "."))
 

@@ -15,6 +15,7 @@ import cv_editor
 import ki_provider
 import lokale_ki
 import plattform
+import skill_gap
 
 BASIS = plattform.arbeits_ordner()
 
@@ -309,7 +310,7 @@ def umgebung() -> dict:
             "profil": cv_editor.PROFIL_PFAD.exists(),
             "lebenslauf": cv_editor.LEBENSLAUF_PFAD.exists(),
             "tracker": (BASIS / "bewerbungen_tracker.csv").exists(),
-            "kurskatalog": (BASIS / "skill_gap_kurse.csv").exists(),
+            "kurskatalog": skill_gap.katalog_pfad().is_file(),
         },
     }
 

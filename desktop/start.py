@@ -170,13 +170,20 @@ def smoke_test() -> int:
             with urllib.request.urlopen(url + "/api/jobs", timeout=15) as antwort:
                 jobs = json.load(antwort)["jobs"]
             assert any(job["firma"] == "Testfirma" for job in jobs), jobs
+            # Eine frische Desktop-Installation hat einen mitgelieferten
+            # Kurskatalog, auch ohne kopierte Daten aus einem Checkout.
+            mitgeliefert = plattform.programm_ordner() / "skill_gap_kurse.csv"
+            assert mitgeliefert.is_file()
+            with urllib.request.urlopen(url + "/api/skill_gap", timeout=15) as antwort:
+                assert json.load(antwort)["katalog_anzahl"] > 0
+            assert not (basis / "skill_gap_kurse.csv").exists()
             from cv_formulieren import RENDERER, SKILL_DIR
             befehl = plattform.python_kommando("render-cv", RENDERER)
             render = subprocess.run([*befehl, str(SKILL_DIR / "assets" / "beispiel_lebenslauf.json"),
                                      "--out", str(basis), "--html-only"], capture_output=True,
                                     check=True, timeout=60, **plattform.worker_optionen())
             assert Path(json.loads(render.stdout)["html"]).is_file()
-    print("Desktop-Smoke-Test erfolgreich (Server, Suche, Radar, CV-Renderer).")
+    print("Desktop-Smoke-Test erfolgreich (Server, Suche, Radar, Kurskatalog, CV-Renderer).")
     return 0
 
 

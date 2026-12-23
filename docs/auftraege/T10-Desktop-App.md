@@ -9,6 +9,7 @@ Grundlage ist der [Gesamtplan](../Plan-Einrichtung-Scoring-Desktop.md#t10-deskto
 3. Der Freigabe-Check unter Einstellungen → KI verlinkt die Installation fehlender Zusatzprogramme und des ausgewählten CLI-Agenten. Externe Links öffnen sich im Standardbrowser.
 4. GitHub Actions baut und prüft das Programm auf macOS (Apple Silicon) und Windows (x64) und stellt eine DMG-Datei bzw. einen Inno-Setup-Installer als Workflow-Artefakt bereit. Der Build übernimmt ausschließlich versionierte Programmressourcen. Die Python-Abhängigkeiten für die Desktop-Oberfläche und Paketierung werden separat installiert.
 5. Vor dem Start einer neuen Build-Version nutzt JobScout die bereits in T9 eingeführte Datensicherung.
+6. Der versionierte Kurskatalog steht als Programmressource auch auf einer frischen Installation bereit. Ein eigener `skill_gap_kurse.csv` im Datenordner hat Vorrang, auch wenn er leer ist.
 
 ## Installation und Datenübernahme
 
@@ -39,6 +40,6 @@ Windows benötigt zusätzlich Inno Setup 6. Dateien entstehen unter `dist/deskto
 ## Prüfung und Abnahme
 
 - Lokale Unittests prüfen unter anderem Zweitstart/Sperren, Portkollisionen und die gebündelte Worker-Befehlsbildung.
-- Der Smoke-Test startet den tatsächlich gepackten Server mit temporären Daten, prüft Oberfläche und API, startet Suche und Radar über die API und rendert einen Lebenslauf als HTML. Er verwendet eine synthetische eigene Stelle und deaktiviert die Internetquellen. Der Windows-Build prüft diesen Pfad zusätzlich nach Ausführung des Installers.
+- Der Smoke-Test startet den tatsächlich gepackten Server mit temporären Daten, prüft Oberfläche und API, startet Suche und Radar über die API, prüft den mitgelieferten Kurskatalog und rendert einen Lebenslauf als HTML. Er verwendet eine synthetische eigene Stelle und deaktiviert die Internetquellen. Der Windows-Build prüft diesen Pfad zusätzlich nach Ausführung des Installers.
 - Auf dem Mac wurde das gepackte Fenster mit dem Einrichtungsassistenten geöffnet. Ein zweiter Start blieb beim vorhandenen Server. Die DMG-Datei wurde lokal erstellt.
 - Die abschließende Geräteabnahme mit einer heruntergeladenen Installation auf einem Windows-PC ohne separat installiertes Python bleibt erforderlich. Ein echter Suchlauf mit externen Quellen gehört zur Geräteabnahme.
