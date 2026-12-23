@@ -36,6 +36,15 @@ jobs:
         run: choco install innosetup -y --no-progress
       - name: App bauen, prüfen und paketieren
         run: python desktop/build.py --smoke-test --paket
+      - name: Windows-Installer in temporärem Ordner prüfen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ziel = Join-Path $env:RUNNER_TEMP 'JobScout-Installation'
+          $setup = Start-Process -FilePath 'dist/desktop/JobScout-Setup.exe' -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$ziel`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installer fehlgeschlagen: $($setup.ExitCode)" }
+          & (Join-Path $ziel 'JobScoutWorker.exe') --smoke-test
+          if ($LASTEXITCODE -ne 0) { throw "Installierte Anwendung fehlgeschlagen: $LASTEXITCODE" }
       - uses: actions/upload-artifact@v4
         with:
           name: JobScout-${{ matrix.name }}

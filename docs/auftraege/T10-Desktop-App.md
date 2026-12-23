@@ -39,6 +39,6 @@ Windows benötigt zusätzlich Inno Setup 6. Dateien entstehen unter `dist/deskto
 ## Prüfung und Abnahme
 
 - Lokale Unittests prüfen unter anderem Zweitstart/Sperren, Portkollisionen und die gebündelte Worker-Befehlsbildung.
-- Der Smoke-Test startet den tatsächlich gepackten Server mit temporären Daten, prüft Oberfläche und API, startet Suche und Radar über die API und rendert einen Lebenslauf als HTML. Er verwendet eine synthetische eigene Stelle und deaktiviert die Internetquellen.
+- Der Smoke-Test startet den tatsächlich gepackten Server mit temporären Daten, prüft Oberfläche und API, startet Suche und Radar über die API und rendert einen Lebenslauf als HTML. Er verwendet eine synthetische eigene Stelle und deaktiviert die Internetquellen. Der Windows-Build prüft diesen Pfad zusätzlich nach Ausführung des Installers.
 - Auf dem Mac wurde das gepackte Fenster mit dem Einrichtungsassistenten geöffnet. Ein zweiter Start blieb beim vorhandenen Server. Die DMG-Datei wurde lokal erstellt.
 - Die abschließende Geräteabnahme mit einer heruntergeladenen Installation auf einem Windows-PC ohne separat installiertes Python bleibt erforderlich. Ein echter Suchlauf mit externen Quellen gehört zur Geräteabnahme.
