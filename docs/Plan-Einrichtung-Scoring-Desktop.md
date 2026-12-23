@@ -290,6 +290,8 @@ Heute liegen deine Daten im Programmordner. Bei einer Desktop-App würde ein Upd
 
 ### T10: Desktop-App ohne Terminal
 
+**Status:** umgesetzt auf `codex/t10-desktop-app`. Build, Bedienung und ausstehende Geräteabnahme: [Teilauftrag T10](auftraege/T10-Desktop-App.md).
+
 **Dateien:** neu `desktop/` (Starter, Build-Skripte, Symbol), `.github/workflows/release.yml`; `jobscout_app.py`, `plattform.py`, `freigabe.py`
 
 | Weg | Ergebnis | Bewertung |

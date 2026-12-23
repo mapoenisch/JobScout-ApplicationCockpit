@@ -1,0 +1,211 @@
+"""JobScout im eigenen Fenster und interne Aufrufe der mitgelieferten CLI."""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import urllib.request
+from pathlib import Path
+
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import plattform
+
+
+class Einzelinstanz:
+    """Betriebssystemseitige Sperre, die auch nach einem Absturz frei wird."""
+
+    def __init__(self, basis: Path):
+        basis.mkdir(parents=True, exist_ok=True)
+        self.sperre = plattform.pfad_in(basis / ".jobscout-desktop.lock", basis)
+        self.aktivierung = plattform.pfad_in(basis / ".jobscout-desktop.focus", basis)
+        if not self.aktivierung.exists():
+            self.aktivierung.touch()
+        self.letzte_aktivierung = self.aktivierung.stat().st_mtime_ns
+        self.datei = None
+
+    def __enter__(self):
+        self.datei = self.sperre.open("a+b")
+        self.datei.seek(0)
+        try:
+            if plattform.os_name() == "windows":
+                import msvcrt
+                msvcrt.locking(self.datei.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.datei.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.datei.close()
+            self.datei = None
+            self.aktivierung.touch()
+            return False
+        return True
+
+    def __exit__(self, *exc):
+        if self.datei is not None:
+            self.datei.close()
+
+    def fokus_angefordert(self):
+        aktuell = self.aktivierung.stat().st_mtime_ns
+        angefordert = aktuell != self.letzte_aktivierung
+        self.letzte_aktivierung = aktuell
+        return angefordert
+
+
+def worker(modus: str, argumente: list[str]) -> int:
+    # Die Aufrufer erhalten weiterhin UTF-8-JSON bzw. Aufgabenprotokolle.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", line_buffering=True)
+    sys.argv = [modus, *argumente]
+    if modus == "scout":
+        import job_scout
+        job_scout.main()
+    elif modus == "radar":
+        import skill_radar
+        skill_radar.main()
+    elif modus == "render-cv":
+        from cv_formulieren import RENDERER
+        runpy.run_path(str(RENDERER), run_name="__main__")
+    else:
+        raise ValueError(f"Unbekannte Aufgabe: {modus}")
+    return 0
+
+
+def version() -> str:
+    marker = plattform.programm_ordner() / "desktop-version.txt"
+    return marker.read_text(encoding="utf-8").strip() if marker.is_file() else "entwicklung"
+
+
+@contextlib.contextmanager
+def cockpit():
+    import jobscout_app as app
+
+    server = app.server_erstellen(freier_port=True, version=version())
+    stop = threading.Event()
+    kalender = threading.Thread(target=app.kalender_loop, args=(stop,))
+    server_thread = threading.Thread(target=server.serve_forever)
+    kalender.start()
+    server_thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        stop.set()
+        server.shutdown()
+        server_thread.join()
+        server.server_close()
+        kalender.join()
+        app.tasks_abwarten()
+
+
+def fenster_starten(einzelinstanz):
+    import webview
+
+    stop = threading.Event()
+    webview.settings["ALLOW_DOWNLOADS"] = True
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    with cockpit() as url:
+        window = webview.create_window("JobScout", url, width=1280, height=850,
+                                      min_size=(820, 600), text_select=True)
+        minimiert = threading.Event()
+        window.events.minimized += minimiert.set
+        window.events.restored += minimiert.clear
+
+        def auf_aktivierung_warten():
+            while not stop.wait(0.3):
+                if einzelinstanz.fokus_angefordert():
+                    if minimiert.is_set():
+                        window.restore()
+                    window.show()
+
+        try:
+            webview.start(auf_aktivierung_warten,
+                          gui="edgechromium" if plattform.os_name() == "windows" else None,
+                          private_mode=False,
+                          storage_path=str(plattform.arbeits_ordner() / ".jobscout-webview"))
+        finally:
+            stop.set()
+
+
+def smoke_test() -> int:
+    """Prüft die gepackten Ressourcen und Worker ohne persönliche Daten oder Netzsuche."""
+    with tempfile.TemporaryDirectory(prefix="jobscout-smoke-") as tmp:
+        basis = Path(tmp)
+        os.environ["JOBSCOUT_DATA_DIR"] = tmp
+        (basis / "einstellungen.json").write_text(json.dumps({"profil": {
+            "benachrichtigung_ab_score": 1000,
+            "quellen": {name: False for name in ("arbeitsagentur", "arbeitnow", "adzuna", "himalayas")}
+        }}), encoding="utf-8")
+        (basis / "eigene_stellen.json").write_text(json.dumps([{
+            "titel": "Inside Sales", "firma": "Testfirma", "ort": "Leipzig",
+            "beschreibung": "SaaS, Salesforce, Inbound, Bestandskunden und CRM.",
+        }]), encoding="utf-8")
+        with cockpit() as url:
+            for pfad, gesucht in (("/", "JobScout"), ("/app.js", "api/"), ("/api/jobs", "jobs")):
+                with urllib.request.urlopen(url + pfad, timeout=15) as antwort:
+                    assert gesucht in antwort.read().decode("utf-8")
+            for name in ("scout", "radar"):
+                anfrage = urllib.request.Request(url + "/api/task", data=json.dumps({"name": name}).encode(),
+                                                 headers={"X-JobScout": "1", "Content-Type": "application/json"})
+                with urllib.request.urlopen(anfrage, timeout=15) as antwort:
+                    assert json.load(antwort)["ok"]
+                frist = time.monotonic() + 60
+                while True:
+                    with urllib.request.urlopen(url + "/api/task?name=" + name, timeout=15) as antwort:
+                        task = json.load(antwort)
+                    if task["status"] != "läuft" or time.monotonic() >= frist:
+                        break
+                    time.sleep(0.1)
+                assert task["status"] == "fertig", task
+            assert (basis / "jobs_ranked.csv").is_file()
+            assert (basis / "skill_report.html").is_file()
+            with urllib.request.urlopen(url + "/api/jobs", timeout=15) as antwort:
+                jobs = json.load(antwort)["jobs"]
+            assert any(job["firma"] == "Testfirma" for job in jobs), jobs
+            from cv_formulieren import RENDERER, SKILL_DIR
+            befehl = plattform.python_kommando("render-cv", RENDERER)
+            render = subprocess.run([*befehl, str(SKILL_DIR / "assets" / "beispiel_lebenslauf.json"),
+                                     "--out", str(basis), "--html-only"], capture_output=True,
+                                    check=True, timeout=60, **plattform.worker_optionen())
+            assert Path(json.loads(render.stdout)["html"]).is_file()
+    print("Desktop-Smoke-Test erfolgreich (Server, Suche, Radar, CV-Renderer).")
+    return 0
+
+
+def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--worker":
+        return worker(sys.argv[2], sys.argv[3:])
+    if sys.argv[1:] == ["--smoke-test"]:
+        return smoke_test()
+    os.environ.setdefault("JOBSCOUT_DATA_DIR", str(plattform.daten_ordner()))
+    os.environ.update(plattform.erweitere_env())
+    basis = plattform.arbeits_ordner()
+    instanz = Einzelinstanz(basis)
+    with instanz as erste:
+        if not erste:
+            return 0
+        # Windowed-Builds haben unter Windows keine Konsole. Fehler werden
+        # im Datenordner protokolliert, auch wenn Start oder GUI scheitern.
+        log = plattform.pfad_in(basis / ".cockpit" / "server.log", basis)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8", buffering=1) as ausgabe:
+            with contextlib.redirect_stdout(ausgabe), contextlib.redirect_stderr(ausgabe):
+                try:
+                    fenster_starten(instanz)
+                except Exception:
+                    traceback.print_exc()
+                    plattform.desktop_fehler(f"JobScout konnte nicht starten. Details: {log}")
+                    return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

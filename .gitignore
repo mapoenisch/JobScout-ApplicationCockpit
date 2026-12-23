@@ -68,3 +68,7 @@ einstellungen.json
 .wiederherstellen-*/
 .jobscout-umzug-*/
 linkedin_treffer.json
+
+# Desktop-Build-Ausgaben
+/build/
+/dist/
