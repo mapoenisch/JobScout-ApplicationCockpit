@@ -1,4 +1,5 @@
 """Prüfungen der getrennten Datenbasis und lokalen Sicherungen."""
+import json
 import os
 import sqlite3
 import subprocess
@@ -170,6 +171,54 @@ class TrackerUmstiegTest(unittest.TestCase):
             dv.sichern(quelle)
             tracker.unlink()
             self.assertTrue(dv.tracker_unsicher(quelle))
+
+    def test_unvollstaendiges_manifest_wird_verstaendlich_gemeldet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            basis = Path(tmp)
+            tracker = basis / "bewerbungen_tracker.csv"
+            tracker.write_text("Firma;Position\nTest;Einkauf\n", encoding="utf-8")
+            kennung = dv.sichern(basis)["id"]
+            manifest = basis / dv.SICHERUNGEN / kennung / "manifest.json"
+            daten = json.loads(manifest.read_text(encoding="utf-8"))
+            del daten["inhalt"]
+            manifest.write_text(json.dumps(daten), encoding="utf-8")
+            tracker.unlink()
+            self.assertTrue(dv.tracker_unsicher(basis))
+            with self.assertRaisesRegex(ValueError, "unvollständig.*" + kennung):
+                dv.wiederherstellen(basis, kennung)
+            self.assertEqual([s["id"] for s in dv.liste(basis)], [kennung])
+
+    def test_beschaedigter_tracker_laesst_sich_ueber_die_api_wiederherstellen(self):
+        code = """
+import json, threading, urllib.request
+import jobscout_app as app, datenverwaltung as dv
+from http.server import ThreadingHTTPServer
+app.speichere_tracker([{"Firma": "Test", "Position": "Einkauf"}])
+gut = app.TRACKER_PFAD.read_bytes()
+kennung = dv.sichern(app.BASIS)["id"]
+app.TRACKER_PFAD.write_bytes(b"Firma;Position\\nM\\xfcller;Einkauf\\n")
+server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+def abruf(daten=None):
+    anfrage = urllib.request.Request(
+        f"http://127.0.0.1:{server.server_port}/api/datensicherung",
+        data=None if daten is None else json.dumps(daten).encode(),
+        headers={"Content-Type": "application/json", "X-JobScout": "1"})
+    with urllib.request.urlopen(anfrage) as antwort:
+        return json.load(antwort)
+stand = abruf()
+assert stand["eintraege"] is None, stand
+assert [s["id"] for s in stand["sicherungen"]] == [kennung], stand
+abruf({"aktion": "wiederherstellen", "id": kennung, "bestaetigt": True})
+assert app.TRACKER_PFAD.read_bytes() == gut
+assert abruf()["eintraege"] == 1
+server.shutdown()
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            lauf = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parents[1],
+                                  env={**os.environ, "JOBSCOUT_DATA_DIR": tmp},
+                                  capture_output=True, text=True)
+            self.assertEqual(lauf.returncode, 0, lauf.stderr)
 
     def test_git_update_mit_und_ohne_lokale_aenderung(self):
         def git(pfad, *args, check=True):

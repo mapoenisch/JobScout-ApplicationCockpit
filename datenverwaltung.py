@@ -212,6 +212,10 @@ def wiederherstellen(basis: Path, kennung: str) -> dict:
     paket = _paket(basis, kennung)
     manifest = _manifest(paket)
     quelle = paket / "daten"
+    if "inhalt" not in manifest:
+        raise ValueError("Die Sicherung ist unvollständig und nicht prüfbar. Andere Sicherung "
+                         "wählen oder benötigte Dateien von Hand kopieren aus: "
+                         f"{SICHERUNGEN}/{kennung}/daten")
     if _inhalt(quelle) != manifest["inhalt"]:
         raise ValueError("Die Sicherung ist beschädigt.")
     # Vor jeder Wiederherstellung den aktuellen Stand unabhängig sichern.
@@ -287,7 +291,8 @@ def update_ziel(quelle: Path) -> Path:
 def tracker_unsicher(basis: Path) -> bool:
     if (basis / "bewerbungen_tracker.csv").exists():
         return False
-    return any("bewerbungen_tracker.csv" in _manifest(_paket(basis, s["id"]))["inhalt"]
+    # Die Datei selbst prüfen, damit auch ein unvollständiges Manifest warnt.
+    return any((_paket(basis, s["id"]) / "daten" / "bewerbungen_tracker.csv").is_file()
                for s in liste(basis))
 
 
