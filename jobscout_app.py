@@ -156,11 +156,12 @@ def lade_tracker() -> list[dict]:
 
 def speichere_tracker(rows: list[dict]):
     puffer = io.StringIO()
-    w = csv.DictWriter(puffer, fieldnames=TRACKER_FELDER, delimiter=";",
+    felder = TRACKER_FELDER + (["Analyse-ID"] if any(r.get("Analyse-ID") for r in rows) else [])
+    w = csv.DictWriter(puffer, fieldnames=felder, delimiter=";",
                        extrasaction="ignore", lineterminator="\r\n")
     w.writeheader()
     for r in rows:
-        w.writerow({k: r.get(k, "") for k in TRACKER_FELDER})
+        w.writerow({k: r.get(k, "") for k in felder})
     tmp = TRACKER_PFAD.with_suffix(".csv.tmp")
     with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
         f.write(puffer.getvalue())
@@ -565,11 +566,20 @@ def tracker_aktion(daten: dict) -> dict:
                 "Ergebnis": (daten.get("Ergebnis") or "").strip(),
                 "Notizen": (daten.get("Notizen") or "").strip(),
             }
+            fall_id = daten.get("fall_id")
+            if fall_id:
+                if not isinstance(fall_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", fall_id):
+                    raise ValueError("Ungültige Fallkennung")
+                link = neu_eintrag["Link"]
+                for zeile in rows:
+                    if zeile.get("Analyse-ID") == fall_id or (link and zeile.get("Link") == link):
+                        return {"ok": True, "eintrag": zeile, "vorhanden": True, "id": zeile["id"]}
+                neu_eintrag["Analyse-ID"] = fall_id
             rows.append(neu_eintrag)
             speichere_tracker(rows)
             pipeline_log.log_uebergang(firma, neu_eintrag["Position"], "neu", status,
                                        link=neu_eintrag.get("Link", ""))
-            return {"ok": True, "eintrag": neu_eintrag,
+            return {"ok": True, "eintrag": neu_eintrag, "id": len(rows) - 1,
                     "followup_tage": followup_tage()}
 
         idx = int(daten.get("id", -1))

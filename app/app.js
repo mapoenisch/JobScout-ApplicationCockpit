@@ -1806,6 +1806,7 @@ function karteAktionenHtml(r) {
     ${statusAuswahlHtml(r)}
     ${r.dokumente.length ? `<button class="btn btn-sm" data-docs="${r.id}" aria-label="Unterlagen (${r.dokumente.length})">${ICON.doc}${r.dokumente.length}</button>` : ""}
     ${r.Link ? `<a class="btn btn-sm" href="${safeUrl(r.Link)}" target="_blank" rel="noopener" aria-label="Anzeige für ${esc(r.Firma)} öffnen" title="Anzeige">${ICON.ext}</a>` : ""}
+    ${r["Analyse-ID"] ? `<a class="btn btn-sm" href="#analyse?fall=${encodeURIComponent(r["Analyse-ID"])}">Zur Stelle</a>` : ""}
     <button class="btn btn-sm" data-kalender-bewerbung="${r.id}">Termin</button>
     <button class="btn btn-sm" data-bearbeiten="${r.id}">Bearbeiten</button>`;
 }
@@ -1867,9 +1868,10 @@ function inTagenAb(iso, n) {
   return isoDatum(d);
 }
 
-function eintragDialog(r) {
+function eintragDialog(r, vorschlag = null) {
   const neu = !r;
   r = r || { Firma: "", Position: "", Link: "", Status: "vorbereitet", Notizen: "", Ergebnis: "", "Beworben am": "", "Follow-up am": "" };
+  if (neu && vorschlag) Object.assign(r, vorschlag);
   const werte = state.statuswerte;
   const zeigeDatenInitial = !neu || r.Status !== "vorbereitet";
   const fuLabel = r.Status === "follow-up" ? "Follow-up / Kontakt am" : "Wiedervorlage (Follow-up ab)";
@@ -1933,9 +1935,18 @@ function eintragDialog(r) {
     $("#speichern", d).addEventListener("click", async () => {
       if (!form.reportValidity()) return;
       const daten = Object.fromEntries(new FormData(form));
-      const ok = await trackerUpdate(neu ? { aktion: "neu", ...daten } : { aktion: "update", id: r.id, ...daten },
-        neu ? "Bewerbung angelegt" : "Gespeichert");
-      if (ok) d.close();
+      const knopf = $("#speichern", d);
+      if (knopf.disabled) return;
+      knopf.disabled = true;
+      try {
+        if (neu && vorschlag) daten.fall_id = vorschlag.fall_id;
+        const ok = await trackerUpdate(neu ? { aktion: "neu", ...daten } : { aktion: "update", id: r.id, ...daten },
+          neu ? "Bewerbung angelegt" : "Gespeichert");
+        if (ok && knopf.isConnected) {
+          d.close();
+          if (vorschlag && location.hash.startsWith("#analyse?")) location.hash = "#pipeline?id=" + ok.id;
+        }
+      } finally { knopf.disabled = false; }
     });
     $("#loeschen", d)?.addEventListener("click", async () => {
       if (!(await bestaetige(`Eintrag „${r.Firma}“ wirklich aus dem Tracker löschen? Die Dokumente bleiben erhalten.`, "Eintrag löschen", "Löschen"))) return;
