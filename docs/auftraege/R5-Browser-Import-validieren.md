@@ -10,6 +10,8 @@ Unter „Stellen → Text einfügen“ kann man bereits Text und Metadaten einge
 
 Teal und Huntr beschreiben das Übernehmen einer geöffneten Anzeige in ihren Tracker. Bei unterstützten Seiten sind Felder vorbelegt und vor dem Speichern korrigierbar. Der Vergleich betrifft die Erfassung, weitere Abofunktionen spielen für den Test keine Rolle. Dokumentationsstand 24.12.2026, Bedienung der Wettbewerber anhand ihrer Anleitungen beurteilt. [Teal Job Search Companion](https://help.tealhq.com/en/articles/9524956-teal-job-search-companion-bookmark-jobs) und [Huntr Job Clipper](https://help.huntr.co/en/articles/11479680-saving-jobs-to-huntr)
 
+[Lokale Studie starten, moderieren und auswerten](../../tests/importstudie/README.md). Der technische Probelauf mit sechs Anzeigen ist abgeschlossen. Die fünf Nutzertests stehen aus.
+
 ## A. Kleiner Vergleich vor der Entwicklung
 
 1. Fünf Personen einbeziehen, die regelmäßig außerhalb von JobScout Stellen speichern. Vorab erfragen, wie viele eigene Anzeigen sie zuletzt übernommen haben, welche Browser sie verwenden und bei welchen Feldern sie nacharbeiten.
