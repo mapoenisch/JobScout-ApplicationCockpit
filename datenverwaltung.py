@@ -103,6 +103,8 @@ def _statistik(inhalt: dict) -> dict:
 
 def migriere(quelle: Path, ziel: Path) -> dict:
     """Kopiert in einen neuen Datenordner. Die Quelle bleibt erhalten."""
+    if not quelle.is_dir():
+        raise ValueError("Der Quellordner fehlt.")
     quelle, ziel = quelle.resolve(), ziel.resolve()
     if quelle == ziel or quelle in ziel.parents or ziel in quelle.parents:
         raise ValueError("Quell- und Zielordner müssen getrennt sein.")
@@ -253,13 +255,31 @@ def vor_versionswechsel(basis: Path, version: str) -> dict | None:
     return info
 
 
+def update_ziel(quelle: Path) -> Path:
+    return quelle.resolve().parent / (quelle.resolve().name + "-Sicherung-" +
+                                      datetime.now().strftime("%Y%m%d-%H%M%S"))
+
+
+def tracker_unsicher(basis: Path) -> bool:
+    if (basis / "bewerbungen_tracker.csv").exists():
+        return False
+    return any("bewerbungen_tracker.csv" in _manifest(_paket(basis, s["id"]))["inhalt"]
+               for s in liste(basis))
+
+
 def main():
     parser = argparse.ArgumentParser(description="JobScout-Daten bei beendetem Cockpit kopieren.")
-    parser.add_argument("aktion", choices=["umziehen"])
+    parser.add_argument("aktion", choices=["umziehen", "update-kopie"])
     parser.add_argument("--quelle", type=Path, default=plattform.programm_ordner())
-    parser.add_argument("--ziel", type=Path, default=plattform.daten_ordner())
+    parser.add_argument("--ziel", type=Path, default=None)
     args = parser.parse_args()
-    print(json.dumps(migriere(args.quelle, args.ziel), ensure_ascii=False))
+    ziel = args.ziel or (update_ziel(args.quelle) if args.aktion == "update-kopie"
+                         else plattform.daten_ordner())
+    try:
+        ergebnis = migriere(args.quelle, ziel)
+    except (OSError, ValueError) as exc:
+        parser.error(f"Kopie fehlgeschlagen: {exc}. Vor dem Update ein neues, beschreibbares Ziel wählen.")
+    print(json.dumps({**ergebnis, "ziel": str(ziel.resolve())}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

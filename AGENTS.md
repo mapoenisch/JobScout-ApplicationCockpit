@@ -28,6 +28,13 @@ JobScout ist ein lokales Bewerbungs-Cockpit auf Basis reiner Python-3.10+-Standa
    - Keine fest codierten Benutzerpfade (z. B. `/Users/...`) in Skripten oder Code.
    - Plattform-Aufrufe (Terminal, Datei öffnen, Tool-Suche) über `plattform.py` kapseln.
 
+## Tracker vor Versionswechseln
+
+Die CSV ist im Altbestand versioniert. Vor Updates den Übergang in
+[Auftrag R1](docs/auftraege/R1-Tracker-Datenschutz.md) beachten. Nur synthetische
+Daten in temporären Ordnern testen. Entfernen aus dem Git-Index und Ändern der
+Historie brauchen jeweils eine eigene Freigabe.
+
 ## Workflows & Tests
 
 - Agenten-Workflow starten (plattformübergreifend):

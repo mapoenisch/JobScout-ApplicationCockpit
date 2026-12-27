@@ -25,6 +25,9 @@ __pycache__/
 skill_report.html
 einstellungen.json.tmp
 
+/bewerbungen_tracker.csv
+/bewerbungen_tracker.csv.tmp
+
 # Persönliche Stammdaten aus dem Cockpit
 profil.json
 lebenslauf.json

@@ -539,6 +539,8 @@ def tracker_aktion(daten: dict) -> dict:
     with _tracker_lock:
         rows = lade_tracker()
         if aktion == "neu":
+            if datenverwaltung.tracker_unsicher(TRACKER_PFAD.parent):
+                raise ValueError("Tracker fehlt. Unter Einstellungen → Datensicherung zuerst die Sicherung prüfen und wiederherstellen.")
             firma = (daten.get("Firma") or "").strip()
             if not firma:
                 raise ValueError("Firma fehlt")
@@ -1541,6 +1543,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(einstellungen_api())
             if url.path == "/api/datensicherung":
                 return self._json({"datenordner": str(BASIS),
+                                   "projektstart": BASIS == plattform.programm_ordner(),
+                                   "eintraege": len(lade_tracker()),
+                                   "update_ziel": str(datenverwaltung.update_ziel(BASIS)),
                                    "sicherungen": datenverwaltung.liste(BASIS)})
             if url.path == "/api/ki/status":
                 return self._json(lokale_ki.status())

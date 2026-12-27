@@ -152,3 +152,62 @@ class DatensicherungTest(unittest.TestCase):
             dv.wiederherstellen(self.basis, info["id"])
         self.assertEqual(dv._inhalt(self.basis), vorher)
         self.assertEqual(len(dv.liste(self.basis)), 2)
+
+
+class TrackerUmstiegTest(unittest.TestCase):
+    def test_tracker_uebergang(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            quelle = Path(tmp) / "Projekt"
+            quelle.mkdir()
+            tracker = quelle / "bewerbungen_tracker.csv"
+            self.assertFalse(dv.tracker_unsicher(quelle))
+            tracker.write_text('Firma;Notizen\nTest;"Grüße; Test\nZeile 2"\n', encoding="utf-8-sig")
+            kopie = dv.update_ziel(quelle)
+            dv.migriere(quelle, kopie)
+            self.assertEqual((kopie / tracker.name).read_bytes(), tracker.read_bytes())
+            with self.assertRaises(ValueError):
+                dv.migriere(quelle, kopie)
+            dv.sichern(quelle)
+            tracker.unlink()
+            self.assertTrue(dv.tracker_unsicher(quelle))
+
+    def test_git_update_mit_und_ohne_lokale_aenderung(self):
+        def git(pfad, *args, check=True):
+            return subprocess.run(["git", "-C", str(pfad), *args], check=check,
+                                  capture_output=True, text=True).returncode
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "alt"
+            repo.mkdir()
+            git(repo, "init", "-b", "master")
+            name = "bewerbungen_tracker.csv"
+            (repo / name).write_text("Firma;Position\nTest;Einkauf\n")
+            git(repo, "add", name)
+            git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "-m", "Altstand")
+            for art in ("sauber", "bearbeitet"):
+                git(repo, "clone", "--local", str(repo), str(repo.parent / art))
+            (repo / ".gitignore").write_bytes((Path(__file__).parents[1] / ".gitignore").read_bytes())
+            git(repo, "rm", "--cached", name)
+            git(repo, "add", ".gitignore")
+            git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "-m", "Umstellung")
+            for art in ("sauber", "bearbeitet"):
+                alt = repo.parent / art
+                if art == "bearbeitet":
+                    (alt / name).write_text("Firma;Position\nTest;Logistik\n")
+                vor = (alt / name).read_bytes()
+                ziel = dv.update_ziel(alt)
+                dv.migriere(alt, ziel)
+                code = git(alt, "pull", "--ff-only", check=False)
+                self.assertEqual((ziel / name).read_bytes(), vor)
+                if art == "bearbeitet":
+                    self.assertNotEqual(code, 0)
+                    self.assertEqual((alt / name).read_bytes(), vor)
+                else:
+                    self.assertEqual(code, 0)
+                    self.assertFalse((alt / name).exists())
+                    (alt / name).write_bytes(vor)
+                    git(alt, "check-ignore", name, name + ".tmp")
+                    self.assertEqual(subprocess.check_output(
+                        ["git", "-C", str(alt), "status", "--short"]), b"")

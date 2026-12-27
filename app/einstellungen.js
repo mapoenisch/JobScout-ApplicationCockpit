@@ -246,6 +246,7 @@ async function ladeDatensicherung() {
   if (!bereich.isConnected) return;
   if (!daten) { bereich.textContent = "Sicherungen konnten nicht geladen werden."; return; }
   bereich.innerHTML = `<p class="small muted" style="overflow-wrap:anywhere">Datenordner: ${esc(daten.datenordner)}</p>
+    ${daten.projektstart ? `<p class="hinweis">Projektstart · ${daten.eintraege} Bewerbungen. Vor dem Git-Update JobScout und externe Abläufe beenden. Im Projektordner mit <code>python3 datenverwaltung.py update-kopie</code> eine geprüfte Kopie außerhalb anlegen. Ziel mit aktueller Uhrzeit: ${esc(daten.update_ziel)}. Erst nach erfolgreicher Prüfung aktualisieren.</p>` : ""}
     <div class="einr-aktionen"><button class="btn" type="button" id="daten-sichern">Daten sichern</button>
     <label>Sicherung <select id="daten-auswahl" ${daten.sicherungen.length ? "" : "disabled"}>
       ${daten.sicherungen.length ? daten.sicherungen.map(s => `<option value="${esc(s.id)}">${esc(s.zeit.replace("T", " "))} · ${esc(s.grund)} · ${Number(s.dateien)} Dateien</option>`).join("") : '<option>Keine Sicherung vorhanden</option>'}
