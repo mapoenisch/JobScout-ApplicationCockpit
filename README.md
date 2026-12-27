@@ -131,6 +131,12 @@ kopieren. Eine spätere Entfernung der CSV aus Git kann sie beim Update löschen
 Bei lokalen Konflikten den alten Checkout behalten und die neue Version getrennt
 starten. Wähle die geprüfte Kopie über `JOBSCOUT_DATA_DIR` oder die Datenübernahme
 der Desktop-App. Bei zwei Beständen prüfe beide getrennt und wähle den richtigen.
+**Vor dem Wechsel auf eine ältere Version:** Sobald die CSV aus Git entfernt ist,
+überschreibt `git checkout` oder `git switch` auf einen älteren Stand den lokalen
+Tracker **ohne Warnung** mit der alten Fassung. Neuere Einträge gehen dabei verloren.
+Lege deshalb auch vor jedem Zurückwechseln eine `update-kopie` an oder starte die
+ältere Version in einem getrennten Ordner.
+
 Frühere Commits können weiterhin Tracker-Inhalte enthalten. Bis zur getrennten
 Freigabe der Entfernung bleibt die bisherige CSV versioniert. Vor einem Commit
 die vorgemerkten Dateien kontrollieren und nur Programmdateien aufnehmen.
