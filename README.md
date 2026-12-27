@@ -117,6 +117,12 @@ geöffnet, solange du das Cockpit nutzt. Mit **Ctrl+C** beendest du den Server.
 
 ### Datenordner und Sicherungen
 
+In der Desktop-App kannst du beim ersten Start **Vorhandene Daten übernehmen**
+wählen. Unter **Einstellungen → Datensicherung** lässt sich die Auswahl für den
+nächsten Start erneut öffnen. Die App kopiert den gewählten alten Ordner geprüft
+in einen neuen Bestand und zeigt dir den aktiven Pfad. [Desktop-Anleitung](docs/auftraege/T10-Desktop-App.md)
+
+
 **Vor einem Git-Update beim Start aus dem Projekt:** Beende JobScout und externe
 Workflows. Führe im bisherigen Projektordner `python3 datenverwaltung.py update-kopie`
 aus (Windows: `py -3 datenverwaltung.py update-kopie`). Dies kopiert die aktiven

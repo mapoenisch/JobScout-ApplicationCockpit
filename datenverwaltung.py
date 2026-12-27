@@ -101,6 +101,30 @@ def _statistik(inhalt: dict) -> dict:
     return {"dateien": len(dateien), "bytes": sum(v["bytes"] for v in dateien)}
 
 
+def vorschau(quelle: Path, ziel: Path) -> dict:
+    """Nur bekannte Daten zählen. Die Prüfsummen werden erst beim Kopieren berechnet."""
+    if not quelle.is_dir():
+        raise ValueError("Bitte den bisherigen JobScout-Datenordner auswählen.")
+    quelle, ziel = quelle.resolve(), ziel.resolve()
+    if quelle == ziel or quelle in ziel.parents or ziel in quelle.parents:
+        raise ValueError("Quell- und Zielordner müssen getrennt sein.")
+    if ziel.exists():
+        raise ValueError("Das Ziel ist belegt. Bitte einen anderen Ordner wählen.")
+    anzahl = umfang = 0
+    for pfad in _eintraege(quelle):
+        for datei in (pfad.rglob("*") if pfad.is_dir() else [pfad]):
+            if datei.is_symlink():
+                raise ValueError("Die Auswahl enthält Verknüpfungen.")
+            if datei.is_file():
+                anzahl += 1
+                umfang += datei.stat().st_size
+    if not anzahl:
+        raise ValueError("Keine JobScout-Daten gefunden. Bitte die Auswahl prüfen.")
+    if shutil.disk_usage(ziel.parent).free < umfang:
+        raise ValueError("Zu wenig Speicherplatz für die Übernahme.")
+    return {"dateien": anzahl, "bytes": umfang}
+
+
 def migriere(quelle: Path, ziel: Path) -> dict:
     """Kopiert in einen neuen Datenordner. Die Quelle bleibt erhalten."""
     if not quelle.is_dir():
