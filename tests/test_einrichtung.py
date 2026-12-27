@@ -1,3 +1,4 @@
+import json
 """Abnahme des Einrichtungsassistenten, der Bereichstouren und des Suchlaufs."""
 import base64
 import tempfile
@@ -36,6 +37,43 @@ class EinrichtungTest(unittest.TestCase):
         if schritt is not None:
             daten.update(schritt=schritt, werte=werte or {})
         return app.einrichtung_aktion(daten)
+
+    def test_ohne_angaben_bleibt_suche_neutral(self):
+        self.aktion("weiter", 1)
+        self.aktion("weiter", 2, {"wunschrollen": ["Einkauf"]})
+        for schritt in (3, 4, 5):
+            self.aktion("ueberspringen", schritt)
+        e = app.einstellungen_api()
+        self.assertEqual(e["profil"]["suchbegriffe"], [])
+        self.assertEqual(e["profil"]["ort"], "")
+        self.assertFalse(e["score_regeln"]["titel_keywords"])
+        with self.assertRaisesRegex(ValueError, "Suchprofil"):
+            app.starte_task("scout")
+        self.assertTrue(js.suchhinweis({**e["profil"], "suchbegriffe": ["Einkauf"]}))
+        self.assertFalse(js.suchhinweis({**e["profil"], "suchbegriffe": ["Einkauf"], "remote_suche": True}))
+
+    def test_altbestand_und_reset(self):
+        gespeicherte_werte = {"profil": {"suchbegriffe": ["Bestand"], "ort": "Bremen"}}
+        app.EINSTELLUNGEN_PFAD.write_text(json.dumps(gespeicherte_werte))
+        e = app.einstellungen_api()
+        self.assertEqual(e["profil"]["suchbegriffe"], ["Bestand"])
+        self.assertEqual(e["profil"]["ort"], "Bremen")
+        self.assertEqual(e["score_regeln"], js.STANDARD_SCORE_REGELN)
+        self.assertEqual(json.loads(app.EINSTELLUNGEN_PFAD.read_text()), gespeicherte_werte)
+        app.setze_einstellungen_zurueck()
+        self.assertEqual(app.einstellungen_api()["profil"]["suchbegriffe"], [])
+        self.assertEqual(app.einstellungen_api()["score_regeln"]["titel_keywords"], {})
+
+    def test_drei_berufsfelder_ohne_fremde_boni(self):
+        for rolle in ("Einkauf", "Pflege", "Vertrieb"):
+            e = app.einstellungen_api()
+            e["profil"].update(suchbegriffe=[rolle], ort="Berlin")
+            app.speichere_einstellungen(e)
+            regeln = app.aktuelle_score_regeln()
+            for titel in (rolle, rolle + " (m/w/d)", "Anderes Fach", "Inside Sales"):
+                job = js.Job(titel, "Beispiel", "Leipzig", "", "", "Eigene")
+                js.score_job(job, regeln)
+                self.assertEqual(job.score, 25 if titel.startswith(rolle) else 0)
 
     def test_bestandsnutzer_und_leerer_start(self):
         self.assertTrue(app.einrichtung_api()["anzeigen"])

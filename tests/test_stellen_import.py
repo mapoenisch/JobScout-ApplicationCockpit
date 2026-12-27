@@ -103,7 +103,7 @@ class IsoliertTestCase(unittest.TestCase):
             (js, "LINKEDIN_TREFFER_PFAD", str(self.ordner / "linkedin_treffer.json")),
             (js, "SCORE_REGELN", json.loads(json.dumps(REGELN))),
             (app, "_job_scout", lambda: js),
-            (app, "_gespeichert", lambda: {}),
+            (app, "_gespeichert", lambda: {"score_regeln": REGELN}),
             (js.time, "sleep", lambda s: None),
             (js, "macos_benachrichtigung", mock.Mock()),
         ):
@@ -197,7 +197,7 @@ class MetadatenErkennungTest(IsoliertTestCase):
         self.assertEqual(meta["datum"], "2026-12-15")
         self.assertTrue(meta["remote"])
 
-    def test_regeln_erkennen_unstrukturierte_anzeige_und_heutiges_datum_als_fallback(self):
+    def test_regeln_erkennen_unstrukturierte_anzeige_ohne_veroeffentlichungsdatum(self):
         text = (
             "Senior Kundenbetreuer (w/m/d)\n"
             "Sonnenschein Consulting GmbH\n"
@@ -208,7 +208,7 @@ class MetadatenErkennungTest(IsoliertTestCase):
         self.assertEqual(meta["titel"], "Senior Kundenbetreuer (w/m/d)")
         self.assertEqual(meta["firma"], "Sonnenschein Consulting GmbH")
         self.assertIn("Berlin", meta["ort"])
-        self.assertEqual(meta["datum"], date.today().isoformat())
+        self.assertEqual(meta["datum"], "")
 
     def test_ki_verfeinerung_uebernimmt_bessere_felder_und_schuetzt_daten(self):
         rohtext = (
@@ -327,7 +327,7 @@ class PersistenzUndIntegrationTest(IsoliertTestCase):
             veroeffentlicht="2026-12-21", url="https://example.test/api-job",
             quelle="Arbeitnow", beschreibung="SaaS CRM B2B",
         )
-        profil = {**js.PROFIL, "suchbegriffe": [], "ba_details_top_n": 0,
+        profil = {**js.PROFIL, "suchbegriffe": ["Test"], "ort": "Berlin", "ba_details_top_n": 0,
                   "quellen": {"arbeitnow": True}}
         with mock.patch.object(js, "PROFIL", profil), \
              mock.patch.object(js, "fetch_arbeitnow", lambda: [api_job]), \

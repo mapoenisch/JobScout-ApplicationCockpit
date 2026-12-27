@@ -808,7 +808,7 @@ function stellenImportDialog(modus = "dateien") {
           <label class="feld">Titel (optional)<input type="text" id="si-t-titel" placeholder="Wird sonst automatisch erkannt"></label>
           <label class="feld">Firma (optional)<input type="text" id="si-t-firma"></label>
           <label class="feld">Ort (optional)<input type="text" id="si-t-ort"></label>
-          <label class="feld">Datum (optional)<input type="date" id="si-t-datum"></label>
+          <label class="feld">Veröffentlicht am (optional)<input type="date" id="si-t-datum"></label>
         </div>
         <label class="feld">Anzeigentext<textarea id="si-t-text" rows="8" placeholder="Text der Stellenanzeige hier einfügen …"></textarea></label>
         <div style="text-align:right;margin-top:8px"><button type="button" class="btn btn-primary" id="si-t-ok">Erkennen &amp; prüfen</button></div>`;
@@ -887,6 +887,9 @@ async function stellenImportVorbereiten({ dateien, textPayload }, d) {
 
 function siWarnungenHtml(e) {
   const teile = [];
+  if (!e.datum && e.erfasst_am) {
+    teile.push(`<p class="small muted">Erfasst am ${esc(e.erfasst_am)} · Veröffentlichung unbekannt. Kein Aktualitätsbonus.</p>`);
+  }
   if (e.dublette?.vorhanden) {
     teile.push(`<div class="hinweis" style="margin:0">${ICON.bell}<div><b>Mögliche Dublette:</b> ${esc(e.dublette.grund)}</div></div>`);
   }
@@ -935,7 +938,7 @@ function zeichneStellenImportPruefung(erg) {
             <label class="feld">Titel *<input type="text" data-si-feld="titel" data-si-i="${i}" value="${esc(e.titel)}"></label>
             <label class="feld">Firma<input type="text" data-si-feld="firma" data-si-i="${i}" value="${esc(e.firma)}"></label>
             <label class="feld">Ort<input type="text" data-si-feld="ort" data-si-i="${i}" value="${esc(e.ort)}"></label>
-            <label class="feld">Datum<input type="date" data-si-feld="datum" data-si-i="${i}" value="${esc(e.datum)}"></label>
+            <label class="feld">Veröffentlicht am (falls bekannt)<input type="date" data-si-feld="datum" data-si-i="${i}" value="${esc(e.datum)}"></label>
             <label class="feld si-voll">Link (optional)<input type="url" data-si-feld="link" data-si-i="${i}" value="${esc(e.link)}" placeholder="https://…"></label>
           </div>
           <label class="toggle"><input type="checkbox" data-si-feld="remote" data-si-i="${i}" ${e.remote ? "checked" : ""}>Remote / Homeoffice</label>
@@ -1126,6 +1129,7 @@ function jobZeile(j) {
       <div class="zeile-meta">
         <span>${esc(j.firma)}</span><span>${esc(j.ort)}</span>
         ${j.neu ? '<span class="chip neu">neu</span>' : ""}
+        ${j.gruende?.some(g => g.startsWith("Vorläufige Bewertung")) ? '<a href="#einstellungen" class="chip info">Vorläufig · Suchprofil ergänzen</a>' : ""}
         ${j.remote ? '<span class="chip info">Remote</span>' : ""}
         ${j.im_tracker ? '<span class="chip warn">schon im Tracker</span>' : ""}
         <span class="chip">${esc(j.quelle)}</span>
@@ -2582,7 +2586,15 @@ async function starteTask(name) {
   } catch (e) {
     state.tasks[name] = { ...(state.tasks[name] || {}), status: `fehler (${e.message})` };
     aktualisiereTaskUI(name);
-    if (name === "scout") einrichtungSuchfortschritt();
+    if (name === "scout") {
+      einrichtungSuchfortschritt();
+      if (e.message.includes("Suchprofil")) {
+        if (location.hash.startsWith("#einrichtung")) {
+          const box = $("#einr-suchfortschritt");
+          if (box) box.textContent = e.message + " Gehe zurück zu „Suchprofil“.";
+        } else location.hash = "#einstellungen";
+      }
+    }
     toast(e.message, true);
     return;
   }

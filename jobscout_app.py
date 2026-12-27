@@ -350,6 +350,11 @@ def _task_info(name: str) -> dict:
 def starte_task(name: str) -> dict:
     if name not in TASKS:
         raise ValueError("Unbekannte Aufgabe")
+    if name == "scout":
+        profil = einstellungen_api()["profil"]
+        hinweis = _job_scout().suchhinweis(profil) if any(profil["quellen"].values()) or not _job_scout().lade_eigene() else ""
+        if hinweis:
+            raise ValueError(hinweis)
     info = _laufend.get(name)
     if info and info["proc"].poll() is None:
         return {"ok": True, "hinweis": "Läuft bereits"}
@@ -980,17 +985,18 @@ def einstellungen_api() -> dict:
     js, sr = _job_scout(), _skill_radar()
     with _einstellungen_lock:
         g = _gespeichert()
+        startprofil, startregeln = js.startwerte(g, BASIS)
         profil = praeferenzen.lade_praeferenzen(BASIS / "praeferenzen.json")
     return {
-        "profil": _mische(js.STANDARD_PROFIL, g.get("profil")),
-        "score_regeln": _mische(js.STANDARD_SCORE_REGELN, g.get("score_regeln")),
+        "profil": _mische(startprofil, g.get("profil")),
+        "score_regeln": _mische(startregeln, g.get("score_regeln")),
         "praeferenzen": profil,
         "skill_status": _mische(sr.STANDARD_STATUS, g.get("skill_status")),
         "bewerbung": _mische(BEWERBUNG_STANDARD, g.get("bewerbung")),
         "ki": _mische(KI_STANDARD, g.get("ki")),
         "standard": {
-            "profil": js.STANDARD_PROFIL,
-            "score_regeln": js.STANDARD_SCORE_REGELN,
+            "profil": js.startwerte({})[0],
+            "score_regeln": js.startwerte({})[1],
             "praeferenzen": praeferenzen.standard(),
             "skill_status": sr.STANDARD_STATUS,
             "bewerbung": BEWERBUNG_STANDARD,
@@ -1009,10 +1015,11 @@ def _pruefe_einstellungen(daten: dict) -> dict:
     eigen = _pruefe_katalog(daten.get("skill_katalog_eigen") or {},
                             sr.STANDARD_KATALOG)
     alle_skills = {s for v in sr.mische_katalog(eigen).values() for s in v}
+    js_profil, js_regeln = js.startwerte(_gespeichert(), BASIS)
     out = {
-        "profil": _validiere(daten.get("profil", {}), js.STANDARD_PROFIL),
+        "profil": _validiere(daten.get("profil", {}), js_profil),
         "score_regeln": _validiere(daten.get("score_regeln", {}),
-                                   js.STANDARD_SCORE_REGELN),
+                                   js_regeln),
         "skill_status": _validiere(daten.get("skill_status", {}),
                                    sr.STANDARD_STATUS),
         "bewerbung": _validiere(daten.get("bewerbung", {}), BEWERBUNG_STANDARD),
@@ -1021,10 +1028,6 @@ def _pruefe_einstellungen(daten: dict) -> dict:
     for k in ("vorhanden", "weiterbildung"):
         out["skill_status"][k] = [s for s in out["skill_status"][k]
                                   if s in alle_skills]
-    if not out["profil"]["suchbegriffe"]:
-        raise ValueError("Mindestens ein Suchbegriff wird gebraucht")
-    if not out["score_regeln"]["titel_keywords"]:
-        raise ValueError("Mindestens ein Rollen-Keyword wird gebraucht")
     if out["score_regeln"]["frische_tage"] < 1:
         raise ValueError("Frische-Zeitraum muss mindestens 1 Tag sein")
     b = out["bewerbung"]
@@ -1075,6 +1078,15 @@ def _pruefe_katalog(eigen, standard: dict) -> dict:
 
 def speichere_einstellungen(daten: dict) -> dict:
     sauber = _pruefe_einstellungen(daten)
+    # Nur die automatisch erzeugten Titelwerte nachführen. Benutzergewichte behalten.
+    bisher = _gespeichert()
+    vorher = (bisher.get("profil") or {}).get("suchbegriffe", [])
+    automatisch = {wort.lower(): 25 for wort in vorher}
+    if (not sauber["score_regeln"]["text_keywords"] and
+            sauber["score_regeln"]["titel_keywords"] == automatisch):
+        sauber["score_regeln"]["titel_keywords"] = {
+            wort.lower(): 25 for wort in sauber["profil"]["suchbegriffe"]
+        }
     profil = (praeferenzen.pruefe_praeferenzen(daten["praeferenzen"])
               if "praeferenzen" in daten else None)
     with _einstellungen_lock:
@@ -1100,6 +1112,11 @@ def setze_einstellungen_zurueck() -> dict:
         pfad = BASIS / "praeferenzen.json"
         if pfad.exists():
             os.replace(pfad, pfad.with_suffix(".json.bak"))
+        # Ein expliziter Reset gilt auch bei bestehenden Suchergebnissen.
+        profil, regeln = _job_scout().startwerte({})
+        tmp = EINSTELLUNGEN_PFAD.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps({"profil": profil, "score_regeln": regeln}), encoding="utf-8")
+        os.replace(tmp, EINSTELLUNGEN_PFAD)
     return {"ok": True}
 
 
@@ -1235,6 +1252,9 @@ def _einrichtung_schritt_speichern(zustand, schritt, werte):
             profil["remote_suche"] = werte["remote_suche"]
         if "quellen" in werte:
             profil["quellen"] = _validiere(werte["quellen"], _job_scout().STANDARD_PROFIL["quellen"])
+        hinweis = _job_scout().suchhinweis(profil)
+        if hinweis:
+            raise ValueError(hinweis)
         regeln = praeferenzen.erzeuge_regeln(e["praeferenzen"], e["score_regeln"])
         remote_gesperrt = bool(praeferenzen.remote_ausschluesse(regeln))
         if not any(aktiv and (q != "himalayas" or not remote_gesperrt) for q, aktiv in profil["quellen"].items()):
@@ -1303,7 +1323,8 @@ def einrichtung_aktion(daten):
 def aktuelle_score_regeln() -> dict:
     js = _job_scout()
     with _einstellungen_lock:
-        legacy = _mische(js.STANDARD_SCORE_REGELN, _gespeichert().get("score_regeln"))
+        g = _gespeichert()
+        legacy = _mische(js.startwerte(g, BASIS)[1], g.get("score_regeln"))
         profil = praeferenzen.lade_praeferenzen(BASIS / "praeferenzen.json")
     return praeferenzen.erzeuge_regeln(profil, legacy)
 
