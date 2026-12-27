@@ -6,11 +6,26 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "desktop"
 DIST = ROOT / "dist" / "desktop"
+
+
+def erstelle_dmg(staging: Path, dmg: Path):
+    """Gelegentlich belegt der macOS-Runner das virtuelle Laufwerk noch kurz."""
+    for versuch in range(4):
+        r = subprocess.run(["hdiutil", "create", "-ov", "-volname", "JobScout",
+                            "-srcfolder", str(staging), "-format", "UDZO", str(dmg)],
+                           stderr=subprocess.PIPE, text=True, timeout=300, env={**os.environ, "LC_ALL": "C"})
+        if not r.returncode:
+            return
+        print(r.stderr, file=sys.stderr)
+        if "resource busy" not in r.stderr.lower() or versuch == 3:
+            r.check_returncode()
+        time.sleep(2 ** versuch)
 
 
 def signieren(pfad: Path):
@@ -73,8 +88,7 @@ def main():
             staging.mkdir()
             subprocess.run(["ditto", str(DIST / "JobScout.app"), str(staging / "JobScout.app")], check=True)
             (staging / "Applications").symlink_to("/Applications", target_is_directory=True)
-            subprocess.run(["hdiutil", "create", "-ov", "-volname", "JobScout", "-srcfolder", str(staging),
-                            "-format", "UDZO", str(dmg)], check=True)
+            erstelle_dmg(staging, dmg)
             if args.freigabekandidat:
                 signieren(dmg)
                 subprocess.run(["xcrun", "notarytool", "submit", str(dmg), "--keychain-profile",

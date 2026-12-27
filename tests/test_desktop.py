@@ -19,6 +19,13 @@ class DesktopTest(unittest.TestCase):
                 self.assertTrue(startet)
                 with Einzelinstanz(basis) as zweitstart:
                     self.assertFalse(zweitstart)
+                # Simuliert eine grobe Systemuhr wie auf den Windows-Runnern.
+                import os
+                os.utime(erste.aktivierung, ns=(1000000000, 1000000000))
+                self.assertTrue(erste.fokus_angefordert())
+                with Einzelinstanz(basis) as dritter_start:
+                    self.assertFalse(dritter_start)
+                os.utime(erste.aktivierung, ns=(1000000000, 1000000000))
                 self.assertTrue(erste.fokus_angefordert())
                 self.assertFalse(erste.fokus_angefordert())
             with Einzelinstanz(basis) as startet:
@@ -124,3 +131,17 @@ class DatenwahlTest(unittest.TestCase):
             self.assertEqual(start.datenwahl(basis), ziel)
             self.assertEqual((ziel / "bewerbungen_tracker.csv").read_bytes(),
                              (quelle / "bewerbungen_tracker.csv").read_bytes())
+
+    def test_paketbau_wiederholt_nur_belegtes_laufwerk(self):
+        import subprocess
+        from desktop import build
+        belegt = subprocess.CompletedProcess(["hdiutil"], 1, stderr="Resource busy")
+        fertig = subprocess.CompletedProcess(["hdiutil"], 0)
+        fehler = subprocess.CompletedProcess(["hdiutil"], 1, stderr="No space left")
+        with patch.object(build.subprocess, "run", side_effect=[belegt, fertig, fehler]) as run, \
+                patch.object(build.time, "sleep") as pause, patch("sys.stderr"):
+            build.erstelle_dmg(Path("Test"), Path("Test.dmg"))
+            pause.assert_called_once_with(1)
+            with self.assertRaises(subprocess.CalledProcessError):
+                build.erstelle_dmg(Path("Test"), Path("Test.dmg"))
+            self.assertEqual(run.call_count, 3)
