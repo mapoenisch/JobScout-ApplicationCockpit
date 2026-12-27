@@ -158,6 +158,15 @@ def lade_tracker() -> list[dict]:
     return rows
 
 
+def tracker_anzahl() -> int | None:
+    """Anzahl für die Anzeige. None bei unlesbarem Tracker, damit die
+    Sicherungen trotzdem erreichbar bleiben."""
+    try:
+        return len(lade_tracker())
+    except (OSError, ValueError, csv.Error):
+        return None
+
+
 def speichere_tracker(rows: list[dict]):
     puffer = io.StringIO()
     felder = TRACKER_FELDER + (["Analyse-ID"] if any(r.get("Analyse-ID") for r in rows) else [])
@@ -1580,7 +1589,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"datenordner": str(BASIS),
                                    "projektstart": BASIS == plattform.programm_ordner(),
                                    "desktop": bool(os.environ.get("JOBSCOUT_DESKTOP_BASIS")),
-                                   "eintraege": len(lade_tracker()),
+                                   "eintraege": tracker_anzahl(),
                                    "update_ziel": str(datenverwaltung.update_ziel(BASIS)),
                                    "sicherungen": datenverwaltung.liste(BASIS)})
             if url.path == "/api/ki/status":

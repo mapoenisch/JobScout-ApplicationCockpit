@@ -38,3 +38,5 @@
 | Build-Inhalt und Git-Index prüfen | Keine aktive Tracker-Datei im Paket oder im neuen Index, synthetische Tests lauffähig |
 
 Tests in [Tracker](../../tests/test_tracker_aktion.py) und [Datenverwaltung](../../tests/test_datenverwaltung.py) ergänzen. Den Git-Übergang in einem temporären Repository mit zwei Versionen nachstellen. Bei einem Fehler den vorherigen Datenordner wieder auswählen oder die geprüfte Kopie in einen **leeren** Ordner zurückspielen. Eine Rückkehr zur vorherigen Programmversion darf keine persönlichen Daten wieder in Git aufnehmen.
+
+**Warnung zum Zurückwechseln:** Nach der Entfernung aus dem Git-Index ist die CSV eine ignorierte Datei. Ein Wechsel auf einen älteren Commit, der sie noch enthält, überschreibt den lokalen Tracker ohne Rückfrage. Vor jedem Zurückwechseln `update-kopie` ausführen oder die ältere Version in einem getrennten Ordner starten.
