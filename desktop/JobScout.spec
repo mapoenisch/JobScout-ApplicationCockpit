@@ -27,7 +27,8 @@ analysis = Analysis([str(root / "desktop" / "start.py")], pathex=[str(root)],
 pyz = PYZ(analysis.pure)
 icon = str(root / "assets" / ("JobScout.icns" if macos else "JobScout-icon.png"))
 app = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name="JobScout",
-          console=False, icon=icon, upx=False)
+          console=False, icon=icon, upx=False,
+          codesign_identity=os.environ.get("JOBSCOUT_MAC_ID") if macos else None)
 executables = [app]
 if windows:
     # Das fensterlose Programm kann unter Windows keine stdout-Pipes bedienen.
@@ -40,4 +41,5 @@ if macos:
     bundle = BUNDLE(collection, name="JobScout.app", icon=icon,
                     bundle_identifier="com.jobscout.cockpit",
                     version=os.environ["JOBSCOUT_BUNDLE_VERSION"],
+                    codesign_identity=os.environ.get("JOBSCOUT_MAC_ID"),
                     info_plist={"NSHighResolutionCapable": True})

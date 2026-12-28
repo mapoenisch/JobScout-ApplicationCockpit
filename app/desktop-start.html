@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>JobScout einrichten</title>
+<style>
+  body { margin:0; color:#192e26; background:#f3f4f1; font:16px/1.5 system-ui,sans-serif }
+  main { max-width:620px; margin:clamp(35px,10vh,120px) auto; padding:0 40px }
+  header { color:#2f5d50; font-weight:700; border-bottom:1px solid #bec9c3; padding-bottom:14px }
+  h1 { font-size:clamp(26px,4vw,36px); letter-spacing:-.03em; line-height:1.15; margin:32px 0 16px }
+  p { overflow-wrap:anywhere; white-space:pre-line }
+  footer { display:flex; flex-wrap:wrap; gap:12px; margin:26px 0 }
+  button { font:inherit; font-weight:600; padding:10px 16px; border:1px solid #647c72; background:white;
+           border-radius:8px; color:#24483e; cursor:pointer }
+  #bestaende button { display:block; max-width:100%; overflow-wrap:anywhere; margin:10px 0; text-align:left }
+  footer button:first-child { color:white; background:#2f5d50 }
+  button:focus-visible { outline:3px solid #3b3366; outline-offset:3px }
+  button:disabled { opacity:.65; cursor:wait }
+  #meldung { color:#933628 }
+</style>
+<main>
+<header>JobScout</header>
+<h1>Mit welchen Daten möchtest du beginnen?</h1>
+<p id="info" role="status">Datenordner wird geprüft …</p>
+<p id="meldung" role="alert"></p>
+<footer><button id="weiter" disabled>Weiter</button><button id="import" disabled>Vorhandene Daten übernehmen</button></footer>
+<section id="bestaende" aria-label="Andere Datenordner"></section>
+</main>
+</html>

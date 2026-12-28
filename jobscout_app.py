@@ -120,6 +120,10 @@ def datenzugriff(exklusiv=False):
 def datensicherung_aktion(daten):
     if any(info["proc"].poll() is None for info in _laufend.values()):
         raise ValueError("Bitte laufende Suche oder Skill-Radar zuerst beenden.")
+    if daten.get("aktion") == "umzug" and os.environ.get("JOBSCOUT_DESKTOP_BASIS"):
+        start = Path(os.environ["JOBSCOUT_DESKTOP_BASIS"])
+        plattform.pfad_in(start / ".umzug-anfordern", start).touch()
+        return {"ok": True}
     if daten.get("aktion") == "sichern":
         return {"ok": True, **datenverwaltung.sichern(BASIS)}
     if daten.get("aktion") == "wiederherstellen" and daten.get("bestaetigt") is True:
@@ -1563,6 +1567,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/datensicherung":
                 return self._json({"datenordner": str(BASIS),
                                    "projektstart": BASIS == plattform.programm_ordner(),
+                                   "desktop": bool(os.environ.get("JOBSCOUT_DESKTOP_BASIS")),
                                    "eintraege": tracker_anzahl(),
                                    "update_ziel": str(datenverwaltung.update_ziel(BASIS)),
                                    "sicherungen": datenverwaltung.liste(BASIS)})

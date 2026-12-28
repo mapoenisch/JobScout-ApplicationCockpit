@@ -19,6 +19,13 @@ class DesktopTest(unittest.TestCase):
                 self.assertTrue(startet)
                 with Einzelinstanz(basis) as zweitstart:
                     self.assertFalse(zweitstart)
+                # Simuliert eine grobe Systemuhr wie auf den Windows-Runnern.
+                import os
+                os.utime(erste.aktivierung, ns=(1000000000, 1000000000))
+                self.assertTrue(erste.fokus_angefordert())
+                with Einzelinstanz(basis) as dritter_start:
+                    self.assertFalse(dritter_start)
+                os.utime(erste.aktivierung, ns=(1000000000, 1000000000))
                 self.assertTrue(erste.fokus_angefordert())
                 self.assertFalse(erste.fokus_angefordert())
             with Einzelinstanz(basis) as startet:
@@ -57,3 +64,84 @@ class DesktopTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DatenwahlTest(unittest.TestCase):
+    def test_import_neustart_und_rueckweg(self):
+        from desktop import start
+        with tempfile.TemporaryDirectory() as tmp:
+            basis, quelle = Path(tmp) / "Desktop", Path(tmp) / "Alt"
+            basis.mkdir()
+            quelle.mkdir()
+            (basis / "profil.json").write_text('{"name": "Bisher"}')
+            (quelle / "bewerbungen_tracker.csv").write_text("Firma;Position\nTest;Einkauf\n")
+            (quelle / "termine.json").write_text("[]")
+            self.assertIsNone(start.uebernahme(basis, basis, quelle, lambda _: False))
+            self.assertEqual(start.datenwahl(basis), basis)
+            with patch.object(start.datenverwaltung, "migriere", side_effect=OSError("Voll")):
+                with self.assertRaises(OSError):
+                    start.uebernahme(basis, basis, quelle, lambda _: True)
+            self.assertEqual(start.datenwahl(basis), basis)
+            ziel = start.uebernahme(basis, basis, quelle, lambda text: "2 Dateien" in text)
+            self.assertEqual((ziel / "termine.json").read_text(), "[]")
+            start.merke_ordner(basis, ziel)
+            self.assertEqual(start.datenwahl(basis), ziel)
+            self.assertTrue(start.datenverwaltung.liste(basis))
+            start.merke_ordner(basis, basis)
+            self.assertEqual(start.datenwahl(basis), basis)
+            self.assertTrue((quelle / "bewerbungen_tracker.csv").exists())
+            self.assertTrue((basis / "profil.json").exists())
+            with self.assertRaises(ValueError):
+                start.bestand(basis, "../test")
+
+    def test_leere_fremdordner_und_zu_wenig_platz(self):
+        from desktop import start
+        with tempfile.TemporaryDirectory() as tmp:
+            basis, quelle = Path(tmp) / "App", Path(tmp) / "Fremd"
+            basis.mkdir()
+            quelle.mkdir()
+            (quelle / "fremd.pdf").write_bytes(b"Test")
+            with self.assertRaises(ValueError):
+                start.uebernahme(basis, basis, quelle, lambda _: True)
+            (quelle / "profil.json").write_text("{}")
+            with patch("shutil.disk_usage") as platz:
+                platz.return_value.free = 0
+                with self.assertRaisesRegex(ValueError, "Speicherplatz"):
+                    start.uebernahme(basis, basis, quelle, lambda _: True)
+            self.assertEqual(list(basis.iterdir()), [])
+
+    def test_startdialog_aktiviert_erst_nach_zweiter_bestaetigung(self):
+        import threading
+        from unittest.mock import Mock
+        from desktop import start
+        with tempfile.TemporaryDirectory() as tmp:
+            basis, quelle = Path(tmp) / "Neu", Path(tmp) / "Alt"
+            basis.mkdir()
+            quelle.mkdir()
+            (quelle / "bewerbungen_tracker.csv").write_text("Firma;Position\nTest;Verkauf\n")
+            fenster = Mock()
+            fenster.create_file_dialog.return_value = [str(quelle)]
+            fenster.evaluate_js.side_effect = lambda js: "import" if js.startswith("document.body.dataset") else None
+            def bestaetigen(titel, inhalt):
+                self.assertEqual(start.datenwahl(basis), basis)
+                return True
+            fenster.create_confirmation_dialog.side_effect = bestaetigen
+            ziel = start.auswahlfenster(fenster, Mock(), basis, basis, threading.Event())
+            self.assertEqual(fenster.create_confirmation_dialog.call_count, 2)
+            self.assertEqual(start.datenwahl(basis), ziel)
+            self.assertEqual((ziel / "bewerbungen_tracker.csv").read_bytes(),
+                             (quelle / "bewerbungen_tracker.csv").read_bytes())
+
+    def test_paketbau_wiederholt_nur_belegtes_laufwerk(self):
+        import subprocess
+        from desktop import build
+        belegt = subprocess.CompletedProcess(["hdiutil"], 1, stderr="Resource busy")
+        fertig = subprocess.CompletedProcess(["hdiutil"], 0)
+        fehler = subprocess.CompletedProcess(["hdiutil"], 1, stderr="No space left")
+        with patch.object(build.subprocess, "run", side_effect=[belegt, fertig, fehler]) as run, \
+                patch.object(build.time, "sleep") as pause, patch("sys.stderr"):
+            build.erstelle_dmg(Path("Test"), Path("Test.dmg"))
+            pause.assert_called_once_with(1)
+            with self.assertRaises(subprocess.CalledProcessError):
+                build.erstelle_dmg(Path("Test"), Path("Test.dmg"))
+            self.assertEqual(run.call_count, 3)

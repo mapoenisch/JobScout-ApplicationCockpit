@@ -438,8 +438,10 @@ class HttpEndpunkteTest(IsoliertTestCase):
         port = srv.server_address[1]
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
-        self.addCleanup(srv.shutdown)
+        # unittest führt Cleanups in umgekehrter Reihenfolge aus.
         self.addCleanup(srv.server_close)
+        self.addCleanup(t.join)
+        self.addCleanup(srv.shutdown)
 
         def post(pfad, daten):
             req = urllib.request.Request(
