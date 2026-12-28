@@ -20,6 +20,19 @@ class TrackerAktionTest(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_doppelklick_und_neusortierung_behalten_status(self):
+        with patch.object(app, "TRACKER_PFAD", Path(self._tmp.name) / "test.csv"):
+            daten = {"aktion": "neu", "Firma": "Test", "Position": "Einkauf",
+                     "fall_id": "test1", "Status": "beworben", "Notizen": "A;B"}
+            app.tracker_aktion(daten)
+            app.tracker_aktion({**daten, "fall_id": "test2", "Link": "https://example.org/b"})
+            app.speichere_tracker(list(reversed(app.lade_tracker())))
+            r = app.tracker_aktion({**daten, "Status": "vorbereitet"})
+            self.assertEqual(r["id"], 1)
+            self.assertEqual(len(app.lade_tracker()), 2)
+            self.assertEqual(r["eintrag"]["Status"], "beworben")
+            self.assertEqual(r["eintrag"]["Notizen"], "A;B")
+
     def test_neu_beworben_respektiert_versanddatum(self):
         with tempfile.TemporaryDirectory() as tmp:
             tracker = Path(tmp) / "bewerbungen_tracker.csv"
