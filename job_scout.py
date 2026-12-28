@@ -230,6 +230,34 @@ STANDARD_PROFIL = json.loads(json.dumps(PROFIL))
 STANDARD_SCORE_REGELN = json.loads(json.dumps(SCORE_REGELN))
 
 
+def startwerte(daten: dict, basis: Path | None = None):
+    """Erhalte bisherige Teilprofile. Leere Installationen verwenden neutrale Regeln."""
+    alt = basis is not None and (
+        "profil" in daten or "score_regeln" in daten or any(
+            (basis / name).is_file() for name in
+            ("jobs_ranked.csv", "jobs_gesehen.db", "praeferenzen.json",
+             "profil.json", "lebenslauf.json")
+        )
+    )
+    if alt:
+        return STANDARD_PROFIL, STANDARD_SCORE_REGELN
+    profil = {**STANDARD_PROFIL, "suchbegriffe": [], "ort": "", "remote_suche": False}
+    regeln = {**STANDARD_SCORE_REGELN, "titel_keywords": {}, "text_keywords": {},
+              "malus_keywords": {}, "titel_malus_keywords": {}, "blacklist": [],
+              "lokale_orte": [], "lokal_bonus": 0, "remote_bonus": 0}
+    return profil, regeln
+
+
+def suchhinweis(profil: dict) -> str:
+    if not any(profil["quellen"].values()):
+        return "Aktiviere im Suchprofil mindestens eine Quelle für die externe Suche."
+    if not any(w.strip() for w in profil["suchbegriffe"]):
+        return "Bitte unter Einstellungen → Suchprofil mindestens eine Wunschrolle eintragen."
+    if not profil["ort"].strip() and not profil["remote_suche"]:
+        return "Trage im Suchprofil einen Suchort ein oder wähle ausdrücklich die überregionale Suche."
+    return ""
+
+
 def lade_einstellungen(pfad: Path = EINSTELLUNGEN_PFAD) -> dict:
     if not pfad.exists():
         return {}
@@ -248,7 +276,14 @@ def wende_einstellungen_an(daten: dict):
                 ziel[k] = v
 
 
-wende_einstellungen_an(lade_einstellungen())
+def initialisiere_suche():
+    daten = lade_einstellungen()
+    profil, regeln = startwerte(daten, EINSTELLUNGEN_PFAD.parent)
+    wende_einstellungen_an({"profil": profil, "score_regeln": regeln})
+    wende_einstellungen_an(daten)
+
+
+initialisiere_suche()
 SCORE_REGELN = praeferenzen.erzeuge_regeln(praeferenzen.lade_praeferenzen(), SCORE_REGELN)
 
 # ============================================================
@@ -815,6 +850,16 @@ trifft_ausschluss = begriffe.trifft_ausschluss
 _LEAD_FACHBEGRIFF = begriffe.LEAD_FACHBEGRIFF
 
 
+def alter_in_tagen(wert: str, jetzt: datetime | None = None) -> int | None:
+    """Datumswerte und Zeitangaben ohne Offset gelten in der lokalen Zeitzone."""
+    try:
+        datum = datetime.fromisoformat(wert.replace("Z", "+00:00"))
+        tag = datum.astimezone().date() if datum.tzinfo else datum.date()
+        return ((jetzt or datetime.now()).astimezone().date() - tag).days
+    except (ValueError, AttributeError, OSError, OverflowError):
+        return None
+
+
 def score_job(job: Job, regeln: dict | None = None) -> Job:
     """Bewertet einen Job nach den angegebenen oder aktiven Regeln (0–100, gekappt)."""
     regeln = SCORE_REGELN if regeln is None else regeln
@@ -912,7 +957,7 @@ def score_job(job: Job, regeln: dict | None = None) -> Job:
             gruende.append(f"Titel-Malus '{kw}' ({p})")
 
     # Remote
-    if (job.remote or enthaelt_wort("remote", voll_text)
+    if regeln["remote_bonus"] and (job.remote or enthaelt_wort("remote", voll_text)
             or "home office" in voll_text or "homeoffice" in voll_text):
         punkte += regeln["remote_bonus"]
         job.score_treffer["bonus", "remote_bonus"] = regeln["remote_bonus"]
@@ -924,29 +969,31 @@ def score_job(job: Job, regeln: dict | None = None) -> Job:
     ort_text = (job.ort or "").lower()
     lokal_treffer = next(
         (o for o in regeln["lokale_orte"] if o in ort_text), None)
-    if lokal_treffer:
+    if lokal_treffer and regeln["lokal_bonus"]:
         punkte += regeln["lokal_bonus"]
         job.score_treffer["bonus", "lokal_bonus"] = regeln["lokal_bonus"]
         job.score_beitraege["bonus", "lokal_bonus"] = regeln["lokal_bonus"]
         gruende.append(f"Lokal: {lokal_treffer.title()} (+{regeln['lokal_bonus']})")
 
-    # Frische
-    try:
-        datum = datetime.fromisoformat(job.veroeffentlicht.replace("Z", "+00:00"))
-        if datum.tzinfo is None:  # Datum ohne Zeitzone -> als UTC werten
-            datum = datum.replace(tzinfo=timezone.utc)
-        alter_tage = (datetime.now(timezone.utc) - datum).days
-        if alter_tage <= regeln["frische_tage"]:
-            bonus = round(regeln["frische_bonus_max"]
-                          * (1 - alter_tage / regeln["frische_tage"]))
-            if bonus > 0:
-                punkte += bonus
-                job.score_treffer["bonus", "frische_bonus_max"] = bonus
-                job.score_beitraege["bonus", "frische_bonus_max"] = bonus
-                gruende.append(f"Neu ({alter_tage} Tage, +{bonus})")
-    except (ValueError, AttributeError):
-        pass
+    # Kalenderdaten und Zeitstempel auf denselben lokalen Tag beziehen.
+    alter = alter_in_tagen(job.veroeffentlicht)
+    frist = regeln["frische_tage"]
+    if alter is None:
+        if job.quelle == "Eigene":
+            gruende.append("Veröffentlichung unbekannt, kein Frischebonus")
+    elif alter < 0:
+        gruende.append("Veröffentlichung in der Zukunft, bitte Datum prüfen")
+    elif alter < frist:
+        maximum = max(0, regeln["frische_bonus_max"])
+        bonus = min(maximum, round(maximum * (1 - alter / frist)))
+        if bonus > 0:
+            punkte += bonus
+            job.score_treffer["bonus", "frische_bonus_max"] = bonus
+            job.score_beitraege["bonus", "frische_bonus_max"] = bonus
+            gruende.append(f"Neu ({alter} Tage, +{bonus})")
 
+    if not regeln["titel_keywords"] and not regeln["text_keywords"]:
+        gruende.insert(0, "Vorläufige Bewertung – lege deine Wunschrollen fest.")
     job.score = max(min(punkte, 100), 0)
     job.score_gruende = gruende
     return job
@@ -1023,9 +1070,12 @@ def schreibe_html(jobs: list[Job], pfad: str | Path | None = None):
 
 def main():
     plattform.arbeits_ordner().mkdir(parents=True, exist_ok=True)
+    alle: dict[str, Job] = {ej.key: ej for ej in lade_eigene()}
+    hinweis = suchhinweis(PROFIL)
+    if hinweis and (any(PROFIL["quellen"].values()) or not alle):
+        raise SystemExit(hinweis)
     lade_env()
     print("Job Scout startet...\n")
-    alle: dict[str, Job] = {ej.key: ej for ej in lade_eigene()}
     q = PROFIL["quellen"]
     suchbegriffe = praeferenzen.suchbegriffe_zusammenfassen(PROFIL["suchbegriffe"])
     remote_gesperrt = bool(praeferenzen.remote_ausschluesse(SCORE_REGELN))
