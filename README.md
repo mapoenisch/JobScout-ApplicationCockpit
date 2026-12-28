@@ -117,6 +117,30 @@ geöffnet, solange du das Cockpit nutzt. Mit **Ctrl+C** beendest du den Server.
 
 ### Datenordner und Sicherungen
 
+**Vor einem Git-Update beim Start aus dem Projekt:** Beende JobScout und externe
+Workflows. Führe im bisherigen Projektordner `python3 datenverwaltung.py update-kopie`
+aus (Windows: `py -3 datenverwaltung.py update-kopie`). Dies kopiert die aktiven
+Projektdateien einschließlich des Trackers in einen neuen Nachbarordner. Die Kopie
+enthält auch persönliche Daten und ggf. Zugangsdaten. Prüfe Ziel und Dateianzahl.
+Bei getrenntem Datenordner verwende zusätzlich `--quelle "Pfad zum aktiven Ordner"`.
+Bei Platzmangel oder einem belegten Ziel wähle mit `--ziel` einen neuen, privaten
+Ordner außerhalb des Projekts. Aktualisiere erst nach erfolgreicher Prüfung.
+
+Auch beim Überspringen dieser Version zuerst den bisherigen Datenordner extern
+kopieren. Eine spätere Entfernung der CSV aus Git kann sie beim Update löschen.
+Bei lokalen Konflikten den alten Checkout behalten und die neue Version getrennt
+starten. Wähle die geprüfte Kopie über `JOBSCOUT_DATA_DIR` oder die Datenübernahme
+der Desktop-App. Bei zwei Beständen prüfe beide getrennt und wähle den richtigen.
+**Vor dem Wechsel auf eine ältere Version:** Sobald die CSV aus Git entfernt ist,
+überschreibt `git checkout` oder `git switch` auf einen älteren Stand den lokalen
+Tracker **ohne Warnung** mit der alten Fassung. Neuere Einträge gehen dabei verloren.
+Lege deshalb auch vor jedem Zurückwechseln eine `update-kopie` an oder starte die
+ältere Version in einem getrennten Ordner.
+
+Frühere Commits können weiterhin Tracker-Inhalte enthalten. Bis zur getrennten
+Freigabe der Entfernung bleibt die bisherige CSV versioniert. Vor einem Commit
+die vorgemerkten Dateien kontrollieren und nur Programmdateien aufnehmen.
+
 Beim Start aus dem Projekt bleiben die Daten im Projektordner. In den Einstellungen
 unter **Datensicherung** kannst du lokale Sicherungen erstellen und wiederherstellen.
 Vor der Wiederherstellung wird der aktuelle Datenstand zusätzlich gesichert.

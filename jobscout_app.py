@@ -154,6 +154,15 @@ def lade_tracker() -> list[dict]:
     return rows
 
 
+def tracker_anzahl() -> int | None:
+    """Anzahl für die Anzeige. None bei unlesbarem Tracker, damit die
+    Sicherungen trotzdem erreichbar bleiben."""
+    try:
+        return len(lade_tracker())
+    except (OSError, ValueError, csv.Error):
+        return None
+
+
 def speichere_tracker(rows: list[dict]):
     puffer = io.StringIO()
     w = csv.DictWriter(puffer, fieldnames=TRACKER_FELDER, delimiter=";",
@@ -539,6 +548,8 @@ def tracker_aktion(daten: dict) -> dict:
     with _tracker_lock:
         rows = lade_tracker()
         if aktion == "neu":
+            if datenverwaltung.tracker_unsicher(TRACKER_PFAD.parent):
+                raise ValueError("Tracker fehlt. Unter Einstellungen → Datensicherung zuerst die Sicherung prüfen und wiederherstellen.")
             firma = (daten.get("Firma") or "").strip()
             if not firma:
                 raise ValueError("Firma fehlt")
@@ -1541,6 +1552,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(einstellungen_api())
             if url.path == "/api/datensicherung":
                 return self._json({"datenordner": str(BASIS),
+                                   "projektstart": BASIS == plattform.programm_ordner(),
+                                   "eintraege": tracker_anzahl(),
+                                   "update_ziel": str(datenverwaltung.update_ziel(BASIS)),
                                    "sicherungen": datenverwaltung.liste(BASIS)})
             if url.path == "/api/ki/status":
                 return self._json(lokale_ki.status())
