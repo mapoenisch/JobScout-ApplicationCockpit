@@ -558,8 +558,8 @@ def tracker_aktion(daten: dict) -> dict:
     with _tracker_lock:
         rows = lade_tracker()
         if aktion == "neu":
-            if datenverwaltung.tracker_unsicher(TRACKER_PFAD.parent):
-                raise ValueError("Tracker fehlt. Unter Einstellungen → Datensicherung zuerst die Sicherung prüfen und wiederherstellen.")
+            if hinweis := datenverwaltung.tracker_hinweis(TRACKER_PFAD.parent):
+                raise ValueError(hinweis)
             firma = (daten.get("Firma") or "").strip()
             if not firma:
                 raise ValueError("Firma fehlt")
@@ -1590,6 +1590,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "projektstart": BASIS == plattform.programm_ordner(),
                                    "desktop": bool(os.environ.get("JOBSCOUT_DESKTOP_BASIS")),
                                    "eintraege": tracker_anzahl(),
+                                   "tracker_hinweis": datenverwaltung.tracker_hinweis(BASIS),
                                    "update_ziel": str(datenverwaltung.update_ziel(BASIS)),
                                    "sicherungen": datenverwaltung.liste(BASIS)})
             if url.path == "/api/ki/status":

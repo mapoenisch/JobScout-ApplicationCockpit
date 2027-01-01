@@ -132,6 +132,12 @@ Bei getrenntem Datenordner verwende zusätzlich `--quelle "Pfad zum aktiven Ordn
 Bei Platzmangel oder einem belegten Ziel wähle mit `--ziel` einen neuen, privaten
 Ordner außerhalb des Projekts. Aktualisiere erst nach erfolgreicher Prüfung.
 
+Enthält die Kopie einen Tracker, merkt sich JobScout den Zielpfad lokal in
+`.jobscout-sicherungen/.update-kopie` im bisherigen Datenordner. Fehlt dort
+später der Tracker, zeigt **Einstellungen → Datensicherung** den Pfad an und
+das Cockpit blockiert neue Einträge. Prüfe den Ordner vor der Übernahme.
+Verschobene und mit älteren Versionen erstellte Kopien musst du selbst lokalisieren.
+
 Auch beim Überspringen dieser Version zuerst den bisherigen Datenordner extern
 kopieren. Eine spätere Entfernung der CSV aus Git kann sie beim Update löschen.
 Bei lokalen Konflikten den alten Checkout behalten und die neue Version getrennt
