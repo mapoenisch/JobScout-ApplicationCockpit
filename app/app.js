@@ -1943,7 +1943,10 @@ function eintragDialog(r, vorschlag = null) {
       if (knopf.disabled) return;
       knopf.disabled = true;
       try {
-        if (neu && vorschlag) daten.fall_id = vorschlag.fall_id;
+        if (neu && vorschlag) {
+          daten.fall_id = vorschlag.fall_id;
+          if (vorschlag.separat === true) daten.separat = true;
+        }
         const ok = await trackerUpdate(neu ? { aktion: "neu", ...daten } : { aktion: "update", id: r.id, ...daten },
           neu ? "Bewerbung angelegt" : "Gespeichert");
         if (ok && knopf.isConnected) {

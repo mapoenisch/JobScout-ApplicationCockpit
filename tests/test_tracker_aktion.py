@@ -33,6 +33,37 @@ class TrackerAktionTest(unittest.TestCase):
             self.assertEqual(r["eintrag"]["Status"], "beworben")
             self.assertEqual(r["eintrag"]["Notizen"], "A;B")
 
+    def test_separate_bewerbung_mit_gleichem_link_bleibt_eindeutig(self):
+        with patch.object(app, "TRACKER_PFAD", Path(self._tmp.name) / "test.csv"):
+            basis = {"aktion": "neu", "Firma": "Test", "Link": "https://example.org/stelle"}
+            for position in ("Einkauf", "Verkauf"):
+                app.tracker_aktion({**basis, "Position": position})
+            vorher = app.lade_tracker()
+            neu = {**basis, "fall_id": "fall3", "Position": "Logistik", "Notizen": "Eigene Notiz"}
+            erstellt = app.tracker_aktion({**neu, "separat": True})
+            self.assertEqual(erstellt["id"], 2)
+            for separat in (True, False):
+                erneut = app.tracker_aktion({**neu, "separat": separat, "Notizen": "Anderer Text"})
+                self.assertTrue(erneut["vorhanden"])
+                self.assertEqual(erneut["id"], 2)
+            rows = app.lade_tracker()
+            # Die erste Verknüpfung ergänzt die optionale Spalte auch für alte Zeilen.
+            self.assertEqual(rows[:2], [{**r, "Analyse-ID": ""} for r in vorher])
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(rows[2]["Analyse-ID"], "fall3")
+            self.assertEqual(rows[2]["Position"], "Logistik")
+            self.assertEqual(rows[2]["Notizen"], "Eigene Notiz")
+
+    def test_ohne_explizite_auswahl_bleibt_linkschutz_aktiv(self):
+        with patch.object(app, "TRACKER_PFAD", Path(self._tmp.name) / "test.csv"):
+            basis = {"aktion": "neu", "Firma": "Test", "Link": "https://example.org/stelle"}
+            app.tracker_aktion(basis)
+            for optionen in ({}, {"separat": False}, {"separat": "false"}):
+                res = app.tracker_aktion({**basis, "fall_id": "fall2", **optionen})
+                self.assertTrue(res["vorhanden"])
+                self.assertEqual(res["id"], 0)
+            self.assertEqual(len(app.lade_tracker()), 1)
+
     def test_neu_beworben_respektiert_versanddatum(self):
         with tempfile.TemporaryDirectory() as tmp:
             tracker = Path(tmp) / "bewerbungen_tracker.csv"

@@ -1399,13 +1399,15 @@ function anPipeline() {
     location.hash = "#pipeline?id=" + treffer[0].id;
     return;
   }
-  const neu = () => eintragDialog(null, { ...AN.tracker, Firma: f.firma, Position: f.titel, fall_id: f.id });
+  const neu = (separat = false) => eintragDialog(null, {
+    ...AN.tracker, Firma: f.firma, Position: f.titel, fall_id: f.id, separat
+  });
   if (!treffer.length) return neu();
   dialog(`<div class="dialog-body"><h2>Welche Bewerbung gehört zur Stelle?</h2>
     ${treffer.map(r => `<a class="btn" data-schliessen href="#pipeline?id=${r.id}">${esc(r.Firma)} · ${esc(r.Position)} · ${esc(r.Status)} · ${esc(r["Erstellt am"])} · ${esc(r.Link || r.Notizen || "")}</a>`).join("")}
     </div><div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
     <button class="btn" id="an-separat">Separate Bewerbung anlegen</button></div>`, d => {
-    $("#an-separat", d).onclick = () => { d.close(); neu(); };
+    $("#an-separat", d).onclick = () => { d.close(); neu(true); };
   });
 }
 

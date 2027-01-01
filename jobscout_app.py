@@ -589,9 +589,12 @@ def tracker_aktion(daten: dict) -> dict:
                 if not isinstance(fall_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", fall_id):
                     raise ValueError("Ungültige Fallkennung")
                 link = neu_eintrag["Link"]
-                for zeile in rows:
-                    if zeile.get("Analyse-ID") == fall_id or (link and zeile.get("Link") == link):
-                        return {"ok": True, "eintrag": zeile, "vorhanden": True, "id": zeile["id"]}
+                # Die Fallkennung hat Vorrang, auch wenn eine frühere Zeile denselben Link hat.
+                treffer = next((r for r in rows if r.get("Analyse-ID") == fall_id), None)
+                if treffer is None and link and daten.get("separat") is not True:
+                    treffer = next((r for r in rows if r.get("Link") == link), None)
+                if treffer is not None:
+                    return {"ok": True, "eintrag": treffer, "vorhanden": True, "id": treffer["id"]}
                 neu_eintrag["Analyse-ID"] = fall_id
             rows.append(neu_eintrag)
             speichere_tracker(rows)
