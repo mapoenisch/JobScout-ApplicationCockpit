@@ -267,6 +267,7 @@ def fenster_starten(einzelinstanz):
     html = (plattform.programm_ordner() / "app" / "desktop-start.html").read_text(encoding="utf-8")
     fehler = []
     geladen = threading.Event()
+    gestartet = threading.Event()
     fertig = threading.Event()
     with contextlib.ExitStack() as stack:
         def starten(aktiv):
@@ -284,7 +285,10 @@ def fenster_starten(einzelinstanz):
         window.events.loaded += geladen.set
 
         def auf_aktivierung_warten():
+            gestartet.set()
             try:
+                if stop.is_set():
+                    return
                 if auswahl:
                     while not stop.is_set() and not geladen.wait(.3):
                         pass
@@ -312,7 +316,9 @@ def fenster_starten(einzelinstanz):
                           private_mode=False, storage_path=str(basis / ".jobscout-webview"))
         finally:
             stop.set()
-            fertig.wait()
+            # Bei einem GUI-Startfehler läuft der Callback möglicherweise nie.
+            if gestartet.is_set():
+                fertig.wait()
         if fehler:
             raise fehler[0]
 

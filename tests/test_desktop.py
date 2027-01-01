@@ -11,6 +11,35 @@ from desktop.start import Einzelinstanz
 
 
 class DesktopTest(unittest.TestCase):
+    def test_gui_startfehler_ohne_callback_meldet_fehler_und_gibt_sperre_frei(self):
+        import os
+        import subprocess
+        import sys
+
+        # Eigener Prozess mit Zeitlimit, damit ein blockierter Start die Tests nicht anhält.
+        code = """
+import sys
+from unittest.mock import MagicMock, patch
+from desktop import start
+
+webview = MagicMock()
+webview.start.side_effect = RuntimeError("GUI-Start fehlgeschlagen")
+with patch.dict(sys.modules, {"webview": webview}), patch.object(start.plattform, "desktop_fehler") as meldung:
+    ergebnis = start.main()
+    webview.start.assert_called_once()
+    meldung.assert_called_once()
+    if ergebnis != 1:
+        raise AssertionError(ergebnis)
+with start.Einzelinstanz(start.plattform.arbeits_ordner()) as erste:
+    if not erste:
+        raise AssertionError("Sperre nach GUI-Fehler noch belegt")
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).parents[1],
+                           env={**os.environ, "JOBSCOUT_DATA_DIR": tmp}, timeout=10, check=True)
+            log = Path(tmp) / ".cockpit" / "server.log"
+            self.assertIn("GUI-Start fehlgeschlagen", log.read_text(encoding="utf-8"))
+
     def test_zweitstart_signalisiert_und_sperre_wird_frei(self):
         with tempfile.TemporaryDirectory() as tmp:
             basis = Path(tmp)
