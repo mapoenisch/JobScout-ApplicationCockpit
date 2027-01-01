@@ -156,6 +156,38 @@ class DatensicherungTest(unittest.TestCase):
 
 
 class TrackerUmstiegTest(unittest.TestCase):
+    def test_externe_update_kopie_schuetzt_vor_leerstart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            basis = Path(tmp) / "Projekt"
+            basis.mkdir()
+            ziel = Path(tmp) / "Eigene Kopie ä"
+            tracker = basis / "bewerbungen_tracker.csv"
+            vor = 'Firma;Notizen\nTest;"Grüße; Test\nZeile 2"\n'.encode("utf-8-sig")
+            tracker.write_bytes(vor)
+            with patch.object(sys, "argv", ["datenverwaltung.py", "update-kopie",
+                                           "--quelle", str(basis), "--ziel", str(ziel)]), \
+                    patch("builtins.print"):
+                dv.main()
+            self.assertFalse(dv.tracker_unsicher(basis))
+            tracker.unlink()
+            self.assertTrue(dv.tracker_unsicher(basis))
+            self.assertIn(str(ziel.resolve()), dv.tracker_hinweis(basis))
+            code = """
+import jobscout_app as app
+try:
+    app.tracker_aktion({"aktion": "neu", "Firma": "Neu"})
+except ValueError as exc:
+    assert "Update-Kopie" in str(exc), exc
+else:
+    raise AssertionError("Leerer Tracker angelegt")
+"""
+            subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parents[1],
+                           env={**os.environ, "JOBSCOUT_DATA_DIR": str(basis)}, check=True)
+            self.assertFalse(tracker.exists())
+            self.assertEqual((ziel / tracker.name).read_bytes(), vor)
+            tracker.write_bytes(vor)
+            self.assertFalse(dv.tracker_hinweis(basis))
+
     def test_tracker_uebergang(self):
         with tempfile.TemporaryDirectory() as tmp:
             quelle = Path(tmp) / "Projekt"

@@ -247,7 +247,8 @@ async function ladeDatensicherung() {
   if (!daten) { bereich.textContent = "Sicherungen konnten nicht geladen werden."; return; }
   bereich.innerHTML = `<p class="small muted" style="overflow-wrap:anywhere">Datenordner: ${esc(daten.datenordner)}</p>
     ${daten.eintraege === null ? `<p class="hinweis">Der Bewerbungs-Tracker ist nicht lesbar. Wähle unten eine Sicherung und stelle die Daten wieder her. Der jetzige Stand wird vorher gesichert.</p>` : ""}
-    ${daten.projektstart ? `<p class="hinweis">Projektstart · ${daten.eintraege === null ? "Tracker nicht lesbar" : `${daten.eintraege} Bewerbungen`}. Vor dem Git-Update JobScout und externe Abläufe beenden. Im Projektordner mit <code>python3 datenverwaltung.py update-kopie</code> eine geprüfte Kopie außerhalb anlegen. Ziel mit aktueller Uhrzeit: ${esc(daten.update_ziel)}. Erst nach erfolgreicher Prüfung aktualisieren.</p>` : ""}
+    ${daten.tracker_hinweis ? `<p class="hinweis" role="alert" style="overflow-wrap:anywhere">${esc(daten.tracker_hinweis)}</p>` : ""}
+    ${daten.projektstart && !daten.tracker_hinweis ? `<p class="hinweis">Projektstart · ${daten.eintraege === null ? "Tracker nicht lesbar" : `${daten.eintraege} Bewerbungen`}. Vor dem Git-Update JobScout und externe Abläufe beenden. Im Projektordner mit <code>python3 datenverwaltung.py update-kopie</code> eine geprüfte Kopie außerhalb anlegen. Ziel mit aktueller Uhrzeit: ${esc(daten.update_ziel)}. Erst nach erfolgreicher Prüfung aktualisieren.</p>` : ""}
     ${daten.desktop ? '<button class="btn" type="button" id="daten-umzug">Datenübernahme beim nächsten Start öffnen</button>' : ""}
     <div class="einr-aktionen"><button class="btn" type="button" id="daten-sichern">Daten sichern</button>
     <label>Sicherung <select id="daten-auswahl" ${daten.sicherungen.length ? "" : "disabled"}>
