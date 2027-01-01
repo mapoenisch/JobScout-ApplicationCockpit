@@ -290,7 +290,7 @@ def _fall_info(f: dict) -> dict:
     return {"id": f["id"], "titel": f["titel"], "firma": f["firma"],
             "quelle": f["quelle"], "erstellt": f["erstellt"],
             "aktualisiert": f.get("aktualisiert", f["erstellt"]),
-            "schritt": f.get("schritt", 0), "fortschritt": _fortschritt(f),
+            "manuell": bool(f.get("manuell")), "schritt": f.get("schritt", 0), "fortschritt": _fortschritt(f),
             "analysiert": bool(f.get("analyse")),
             "posting_guard": f.get("posting_guard"),
             "score": (f.get("vergleich") or {}).get("bester_score")}
@@ -300,6 +300,8 @@ def _fortschritt(f: dict) -> int:
     teile = [bool(f.get("text")), bool(f.get("analyse")),
              bool(f.get("vergleich")), bool(f.get("cv")),
              bool(f.get("anschreiben")), bool(f.get("abschluss"))]
+    if f.get("manuell"):
+        teile = [bool(f.get("titel")), *teile[3:5], bool((f.get("abschluss") or {}).get("mappe"))]
     return round(100 * sum(teile) / len(teile))
 
 
@@ -734,10 +736,25 @@ def fall_vergleichen(daten: dict) -> dict:
 # 7. LEBENSLAUF: VORSCHLÄGE + MANUELLE BEARBEITUNG
 # ============================================================
 
+def fall_manuell(daten: dict) -> dict:
+    """Eigene Unterlagen bleiben unabhängig von Analyse und Vergleich editierbar."""
+    fall = _hole_fall(daten.get("id"))
+    fall["manuell"] = daten.get("manuell") is True
+    if fall["manuell"]:
+        fall["schritt"] = 4 if fall.get("anschreiben") and fall.get("cv") else 3
+    else:
+        fall["schritt"] = 0
+    _speichere_fall(fall)
+    return {"ok": True, "fall": fall}
+
+
 def fall_cv_waehlen(daten: dict) -> dict:
     """Übernimmt einen Bibliotheks-Lebenslauf als Arbeitskopie des Falls."""
     fall = _hole_fall(daten.get("id"))
-    c = next((c for c in _lade_cvs() if c["id"] == daten.get("cv_id")), None)
+    if daten.get("leer") is True and not fall.get("cv"):
+        c = {"id": "", "lebenslauf": _lebenslauf({})}
+    else:
+        c = next((c for c in _lade_cvs() if c["id"] == daten.get("cv_id")), None)
     if not c:
         raise ValueError("Lebenslauf nicht gefunden")
     fall["cv_id"] = c["id"]
@@ -746,7 +763,9 @@ def fall_cv_waehlen(daten: dict) -> dict:
                                 "beschreibung": ""}
     cv.wende_schema_an(fall["cv"])   # verbindliches Schema der Job-Coach
     fall["vorschlaege"] = []
-    fall["anschreiben"] = None
+    if not fall.get("manuell"):
+        fall["anschreiben"] = None
+    fall["abschluss"] = None
     fall["schritt"] = max(fall.get("schritt", 0), 3)
     _speichere_fall(fall)
     return {"ok": True, "fall": fall}
@@ -946,6 +965,9 @@ def fall_cv_speichern(daten: dict) -> dict:
     """Manuell bearbeiteten Lebenslauf (gesamter Inhalt) übernehmen."""
     fall = _hole_fall(daten.get("id"))
     fall["cv"] = _lebenslauf(daten.get("lebenslauf"))
+    if fall.get("abschluss"):
+        for feld in ("cv_pdf", "mappe"):
+            fall["abschluss"].pop(feld, None)
     # Ein angenommener Vorschlag, dessen Stelle manuell weiter verändert wurde,
     # lässt sich nicht mehr zurücknehmen (das würde die Handarbeit überschreiben).
     for v in fall.get("vorschlaege") or []:
@@ -1079,6 +1101,10 @@ def anschreiben_speichern(daten: dict) -> dict:
     text = str(daten.get("text") or "").strip()[:12000]
     if not text:
         raise ValueError("Das Anschreiben ist leer")
+    if fall.get("abschluss"):
+        for feld in ("anschreiben_pdf", "mappe"):
+            fall["abschluss"].pop(feld, None)
+    fall["schritt"] = 4
     fall["anschreiben"] = {**(fall.get("anschreiben") or {}), "text": text,
                            "bearbeitet": True}
     _speichere_fall(fall)
@@ -1210,7 +1236,7 @@ def als_stammdaten(daten: dict) -> dict:
 
 
 def tracker_vorschlag(fall: dict) -> dict:
-    return {"Firma": fall["firma"] or fall["titel"], "Position": fall["titel"],
+    return {"Firma": fall["firma"], "Position": fall["titel"],
             "Link": fall.get("link", ""), "Status": "vorbereitet"}
 
 
@@ -1251,6 +1277,7 @@ def download(rel: str) -> tuple[bytes, str]:
 AKTIONEN = {
     "cv/hinzufuegen": cv_hinzufuegen, "cv/loeschen": cv_loeschen,
     "cv/aendern": cv_aendern, "cv/lesen": cv_lesen,
+    "fall/manuell": fall_manuell,
     "fall/anlegen": fall_anlegen, "fall/text": fall_text_setzen,
     "fall/loeschen": fall_loeschen, "fall/analysieren": fall_analysieren,
     "fall/vergleichen": fall_vergleichen, "fall/cv_waehlen": fall_cv_waehlen,

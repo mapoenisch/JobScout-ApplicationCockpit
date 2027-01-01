@@ -252,3 +252,28 @@ class CvBibliothekWeicheTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManuelleBewerbungTest(unittest.TestCase):
+    def test_von_der_stelle_zum_abschluss_ohne_ki(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+                analyse, "FAELLE_DATEI", Path(tmp) / "faelle.json"), \
+                mock.patch.object(analyse.cv, "lade_lebenslauf", return_value=_cv()), \
+                mock.patch.object(analyse, "frage_ki", side_effect=AssertionError):
+            f = analyse._neuer_fall("Einkauf", "", "text", "Test " * 40)
+            analyse._speichere_fall(f)
+            d = {"id": f["id"]}
+            analyse.fall_manuell({**d, "manuell": True})
+            cv = analyse.fall_cv_waehlen({**d, "leer": True})["fall"]["cv"]
+            self.assertEqual(cv["erfahrung"], [])
+            analyse.fall_cv_speichern({**d, "lebenslauf": _cv()})
+            analyse.anschreiben_speichern({**d, "text": "Mein eigener Entwurf"})
+            analyse.abschluss_speichern({**d, "mappe": "bewerbungen/Test.pdf"})
+            alt = analyse._hole_fall(f["id"])
+            self.assertEqual(analyse._fortschritt(alt), 100)
+            self.assertIsNone(alt["analyse"])
+            self.assertIsNone(alt["vergleich"])
+            analyse.fall_manuell({**d, "manuell": False})
+            self.assertEqual(analyse._hole_fall(f["id"])["anschreiben"]["text"], "Mein eigener Entwurf")

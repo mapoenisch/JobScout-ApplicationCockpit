@@ -26,7 +26,7 @@ const anKiName = () => {
 function anKiHinweis() {
   const k = anKi();
   if (k.modus === "aus") {
-    return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>: Analyse, Vergleich, Vorschläge und Anschreiben sind deaktiviert. Die manuelle Bearbeitung bleibt möglich. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> lässt sich ein Modus wählen.</div></div>`;
+    return `<div class="hinweis">${ICON.bell}<div>Der KI-Modus ist <b>aus</b>: Wähle „Manuell vorbereiten“ bei der Stelle, um Lebenslauf und Anschreiben selbst zu bearbeiten. Unter <a href="#einstellungen?tab=ki">Einstellungen → KI</a> lässt sich ein Modus wählen.</div></div>`;
   }
   if (k.modus === "handoff") {
     return `<div class="hinweis info">${ICON.doc}<div>Der Übergabe-Modus ist aktiv: Bei KI-Aktionen erzeugt JobScout fertige Prompts unter <code>.cockpit/</code> für Antigravity oder andere IDE-Agenten.</div></div>`;
@@ -243,7 +243,7 @@ function zeichneFallListe() {
       <div class="an-bar"><i style="--wert:${f.fortschritt}"></i></div>
       <div class="an-fall-fuss">
         <span class="chip">${esc(AN_QUELLE[f.quelle] || f.quelle)}</span>
-        <span class="chip info">Schritt ${f.schritt + 1}: ${AN_SCHRITTE[f.schritt][1]}</span>
+        <span class="chip info">${f.manuell ? "Manuell" : "Schritt " + (f.schritt + 1)} · ${AN_SCHRITTE[f.schritt][1]}</span>
         ${f.score != null ? `<span class="chip ok">CV-Passung ${f.score}</span>` : ""}
         ${entwurfLaden(f.id) ? `<span class="chip warn">Lokaler Entwurf</span>` : ""}
         <span class="muted small" style="margin-left:auto">${anTage(f.aktualisiert)}</span>
@@ -479,6 +479,10 @@ async function renderFall(id, reqId = state.routeSeq, opts = {}) {
     AN.busy = aktivLauf?.text || "";
     AN.stelleBasis = { firma: AN.fall.firma || "", text: (AN.fall.text || "").trim() };
     AN.schritt = aktivLauf ? aktivLauf.schritt : (opts.schritt ?? Math.min(AN.fall.schritt || 0, 5));
+    if (anManuell(AN.fall) && !aktivLauf) {
+      AN.cvTab = "manuell";
+      if (!schrittFrei(AN.schritt)) AN.schritt = AN.fall.cv ? 3 : 0;
+    }
     AN.vorschauTab = AN.schritt === 4 ? "brief" : "cv";
     AN.vergleichWahl = new Set(AN.fall.vergleich?.cv_ids || []);
     const entwurf = entwurfLaden(id);
@@ -498,7 +502,8 @@ async function renderFall(id, reqId = state.routeSeq, opts = {}) {
         AN.schritt = 3;
         hatWiederherstellung = true;
       }
-      if (entwurf.anschreiben !== undefined && AN.fall.anschreiben) {
+      if (entwurf.anschreiben !== undefined && AN.fall.cv) {
+        AN.fall.anschreiben ||= { text: "", bearbeitet: true };
         AN.fall.anschreiben.text = entwurf.anschreiben;
         AN.briefDirty = true;
         AN.schritt = 4;
@@ -513,13 +518,29 @@ async function renderFall(id, reqId = state.routeSeq, opts = {}) {
   zeichneFall();
 }
 
+function anManuell(f) {
+  return f.manuell || anKi().modus === "aus";
+}
+
+function anWeg(f) {
+  return anManuell(f) ? [0, 3, 4, 5] : [0, 1, 2, 3, 4, 5];
+}
+
 function fallFortschritt() {
+  if (anManuell(AN.fall)) {
+    const f = AN.fall;
+    return [f.titel, f.cv, f.anschreiben?.text?.trim(), f.abschluss?.mappe].filter(Boolean).length * 25;
+  }
   const f = AN.fall;
   return Math.round(100 * [f.text || f.link, f.analyse, f.vergleich, f.cv, f.anschreiben, f.abschluss].filter(Boolean).length / 6);
 }
 
 function schrittFrei(i) {
   const f = AN.fall;
+  if (anManuell(f)) {
+    if (i === 4 || i === 5) return anCvBereit(f.cv) || !!f.anschreiben;
+    return i === 0 || i === 3;
+  }
   return [true, !!(f.text || f.link), !!f.analyse, !!f.analyse && !!f.cv || !!f.vergleich, !!f.cv, !!f.anschreiben][i];
 }
 
@@ -607,10 +628,11 @@ function zeichneFall({ fokusSchritt = null } = {}) {
           <span class="an-prozent">${p}% erledigt</span>
           <div class="an-bar gross"><i style="--wert:${p}"></i></div>
         </div>
-        <nav class="card an-schritte" aria-label="Analyseschritte">${AN_SCHRITTE.map(([k, l], i) => {
+        <nav class="card an-schritte" aria-label="Analyseschritte">${anWeg(f).map((i, nummer) => {
+          const l = AN_SCHRITTE[i][1];
           const aktiv = AN.schritt === i;
           const frei = schrittFrei(i);
-          return `<button type="button" class="an-schritt ${aktiv ? "aktiv" : ""} ${frei ? "" : "gesperrt"}" data-schritt="${i}"${aktiv ? ' aria-current="step"' : ""}${frei ? "" : ' aria-disabled="true" title="Wird nach den vorherigen Schritten frei"'}>${i + 1}. ${l}</button>`;
+          return `<button type="button" class="an-schritt ${aktiv ? "aktiv" : ""} ${frei ? "" : "gesperrt"}" data-schritt="${i}"${aktiv ? ' aria-current="step"' : ""}${frei ? "" : ' aria-disabled="true" title="Wird nach den vorherigen Schritten frei"'}>${nummer + 1}. ${l}</button>`;
         }).join("")}</nav>
         <div id="an-entwurf-slot"></div>
         <div class="card an-panel" id="an-panel"></div>
@@ -661,7 +683,7 @@ function zeichnePanel() {
   }
   const fehler = AN.fehler ? `<div class="hinweis">${ICON.bell}<div>${esc(AN.fehler)}</div></div>` : "";
   const render = [pStelle, pAnalyse, pVergleich, pLebenslauf, pAnschreiben, pAbschluss][AN.schritt];
-  el.innerHTML = panelKopf(schritt[1]) + anKiHinweis() + fehler + render(f);
+  el.innerHTML = panelKopf(schritt[1]) + (anManuell(f) && AN.schritt > 0 ? "" : anKiHinweis()) + fehler + render(f);
   [vStelle, vAnalyse, vVergleich, vLebenslauf, vAnschreiben, vAbschluss][AN.schritt](el, f);
 }
 
@@ -669,7 +691,12 @@ function panelKopf(titel) {
   const sub = ["Anzeige prüfen, bei Bedarf ergänzen.", "Rolle, Aufgaben, Anforderungen und Konditionen der Stelle.",
     "Stelle bis zu 3 eigenen Lebensläufen gegenüberstellen.", "Vorschläge prüfen oder den Text frei bearbeiten.",
     "Automatisch erzeugen, danach frei bearbeiten.", "Dokumente ablegen oder herunterladen."][AN.schritt];
-  return `<div class="an-panel-kopf"><h2>${titel} <small>Schritt ${AN.schritt + 1} von 6</small></h2><p class="muted">${sub}</p></div>`;
+  const weg = anWeg(AN.fall);
+  const hinweis = anManuell(AN.fall) ? {
+    3: "Wähle oder bearbeite deinen Lebenslauf.",
+    4: "Füge deinen eigenen Text ein oder schreibe direkt hier.",
+  }[AN.schritt] : null;
+  return `<div class="an-panel-kopf"><h2>${titel} <small>Schritt ${weg.indexOf(AN.schritt) + 1} von ${weg.length}</small></h2><p class="muted">${hinweis || sub}</p></div>`;
 }
 
 /* Hilfen für KI-Aufrufe im Panel */
@@ -746,8 +773,10 @@ function pStelle(f) {
       <textarea id="an-text-feld" data-fall-id="${esc(f.id)}" rows="${textLos ? 8 : 12}" placeholder="Text der Stellenanzeige …">${esc(f.text || "")}</textarea></label>
     <div class="an-fuss">
       <button class="btn" id="an-text-speichern">Text speichern</button>
-      <button class="btn btn-primary" id="an-weiter">${ICON.spark}${f.analyse ? "Neu analysieren" : "Stelle analysieren"}</button>
-      ${f.analyse ? `<button class="btn" id="an-weiter-ohne">Weiter zur Analyse</button>` : ""}
+      <button type="button" class="btn" id="an-direkt">In Pipeline übernehmen</button>
+      <button type="button" class="btn btn-primary" id="an-manuell">Manuell vorbereiten</button>
+      ${anKi().modus !== "aus" ? `<button class="btn" id="an-weiter">${ICON.spark}${f.analyse ? "Neu analysieren" : "Stelle analysieren"}</button>` : ""}
+      ${f.analyse && !anManuell(f) ? `<button class="btn" id="an-weiter-ohne">Weiter zur Analyse</button>` : ""}
     </div>`;
 }
 
@@ -821,11 +850,25 @@ function vStelle(el, f) {
     AN.fall.text = textEl.value;
     if (await stelleJetztSpeichern() && anIstAktiv(f.id, seq)) { toast("Gespeichert"); zeichneFall(); }
   });
-  $("#an-weiter", el).addEventListener("click", async () => {
+  $("#an-direkt", el).onclick = async () => {
+    if (await anFlushSpeichern() && anIstAktiv(f.id, seq)) anPipeline();
+  };
+  $("#an-manuell", el).onclick = async () => {
+    if (!(await anFlushSpeichern()) || !anIstAktiv(f.id, seq)) return;
+    if (AN.fall.manuell) { AN.cvTab = "manuell"; gehZu(3); return; }
+    lauf("Arbeitskopie vorbereiten …", () => api("/api/analyse/fall/manuell", {id:f.id, manuell:true}),
+      () => { AN.schritt = 3; AN.cvTab = "manuell"; });
+  };
+  $("#an-weiter", el)?.addEventListener("click", async () => {
     AN.stelleDirty = true;
     AN.fall.firma = firmaEl.value;
     AN.fall.text = textEl.value;
     if (!(await stelleJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
+    if (AN.fall.manuell) {
+      const r = await sicher(() => api("/api/analyse/fall/manuell", {id:f.id, manuell:false}));
+      if (!r || !anIstAktiv(f.id, seq)) return;
+      AN.fall = r.fall;
+    }
     lauf(`${anKiName()} analysiert die Stelle … das dauert meist 20–60 Sekunden.`,
       () => api("/api/analyse/fall/analysieren", { id: f.id }), () => { AN.schritt = 1; });
   });
@@ -990,10 +1033,24 @@ function pfadLabel(pfad, cvDaten) {
 
 function pLebenslauf(f) {
   if (!f.cv) {
+    if (anManuell(f)) {
+      return `<p>Wähle eine Arbeitskopie oder lege einen Lebenslauf für diese Stelle an.</p>
+        <div class="an-fuss">${(AN.cvListe || []).map(c =>
+          `<button type="button" class="btn" data-nimm="${esc(c.id)}">${esc(c.name)} übernehmen</button>`).join("")}
+          <button type="button" class="btn btn-primary" data-nimm="">Lebenslauf anlegen</button>
+          <a class="btn" href="#analyse?tab=cvs">Bibliothek öffnen</a></div>`;
+    }
     const best = f.vergleich?.bester;
     return `<div class="leer">Es ist noch kein Lebenslauf für diese Stelle gewählt.</div>
       <div class="an-fuss">${best ? `<button class="btn btn-primary" data-nimm="${best}">Besten Lebenslauf übernehmen</button>` : ""}
       <button class="btn" id="an-zum-vergleich">Zum Vergleich</button></div>`;
+  }
+  if (anManuell(f)) {
+    AN.cvTab = "manuell";
+    return `<p class="muted small">Du bearbeitest die Arbeitskopie dieser Stelle.</p>
+      ${cvEditor(f.cv)}
+      <div class="an-fuss"><button class="btn" id="an-einzel-cv">Lebenslauf als PDF</button>
+      <button class="btn btn-primary" id="an-weiter">Weiter: Anschreiben</button></div>`;
   }
   const v = f.vorschlaege || [];
   const offen = v.filter((x) => x.status === "offen").length;
@@ -1095,6 +1152,7 @@ async function cvJetztSpeichern() {
       if (!AN.cvDirty) entwurfLoeschen(fallId, "cv");
       if (AN.fall?.id === fallId && !AN.cvDirty) {
         AN.fall.vorschlaege = r.fall.vorschlaege;
+        AN.fall.abschluss = r.fall.abschluss;
         AN.saveFehler = false; AN.restoredDraft = false; AN.flushFehler = null;
         aktualisiereEntwurfBanner();
       }
@@ -1110,8 +1168,21 @@ async function cvJetztSpeichern() {
 
 function vLebenslauf(el, f) {
   const seq = AN.fallRouteSeq;
+  $("#an-einzel-cv", el)?.addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    if (!anCvBereit(AN.fall.cv)) {
+      toast("Ergänze zuerst eine Station oder deinen Bildungsweg.", true);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      if (await anFlushSpeichern() && await anPdfs(true, false, f.id, seq)) {
+        if (anIstAktiv(f.id, seq)) gehZu(5);
+      }
+    } finally { btn.disabled = false; }
+  });
   $$("[data-nimm]", el).forEach((b) => b.addEventListener("click", () => lauf("Lebenslauf wird übernommen …",
-    () => api("/api/analyse/fall/cv_waehlen", { id: f.id, cv_id: b.dataset.nimm }))));
+    () => api("/api/analyse/fall/cv_waehlen", { id: f.id, cv_id: b.dataset.nimm, leer: !b.dataset.nimm }))));
   $("#an-zum-vergleich", el)?.addEventListener("click", () => gehZu(2, { fokus: true }));
   $$("[data-cvtab]", el).forEach((b) => b.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq) || !(await cvJetztSpeichern()) || !anIstAktiv(f.id, seq)) return;
@@ -1121,6 +1192,11 @@ function vLebenslauf(el, f) {
   tabTastatur($("[data-cvtab]", el)?.closest(".tabs"), "[data-cvtab]");
   $("#an-weiter", el)?.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq)) return;
+    if (anManuell(f) && !anCvBereit(AN.fall.cv)) {
+      toast("Trage eine berufliche Station oder einen Abschluss ein.", true);
+      $("[data-p='erfahrung.0.rolle'], [data-p='bildung.0.abschluss'], [data-add]", el)?.focus();
+      return;
+    }
     if (!(await cvJetztSpeichern())) {
       if (anIstAktiv(f.id, seq)) zeichneFall();
       return;
@@ -1178,7 +1254,7 @@ function vLebenslauf(el, f) {
 /* ---------- 5. Anschreiben ---------- */
 function pAnschreiben(f) {
   if (!f.cv) return `<div class="leer">Bitte zuerst den Lebenslauf festlegen.</div>`;
-  const a = f.anschreiben;
+  const a = f.anschreiben || (anManuell(f) ? { text: "", bearbeitet: true } : null);
   if (!a) {
     return `<p>${anKiName()} schreibt ein Anschreiben (DIN 5008, Sie-Form, genau eine Seite) auf Basis der Stellenanalyse und deines angepassten Lebenslaufs. Länge, Absätze, Anrede und unbelegte Zahl-Angaben werden anschließend geprüft. Du kannst den gesamten Text frei ändern.</p>
       <div class="an-fuss"><button class="btn btn-primary" id="an-erzeugen">${ICON.spark}Anschreiben automatisch erstellen</button></div>`;
@@ -1201,7 +1277,7 @@ function pAnschreiben(f) {
       <li>Kopfdaten (Absender, Empfänger, Datum) setzt das Cockpit nach DIN 5008.</li>
       <li>Die erste Zeile mit „Betreff:“ wird fett gesetzt; Absätze mit Leerzeile trennen.</li>
     </ul>
-    <div class="an-fuss"><button class="btn" id="an-neu-erzeugen">${ICON.refresh}Neu erstellen</button>
+    <div class="an-fuss"><button class="btn" id="an-neu-erzeugen" ${anManuell(f) ? "hidden" : ""}>${ICON.refresh}Neu erstellen</button>
       <button class="btn btn-primary" id="an-weiter">Weiter: Abschluss</button></div>`;
 }
 
@@ -1234,6 +1310,7 @@ async function briefSpeichern() {
       if (AN.fall?.id === fallId) {
         if (!AN.briefDirty) {
           AN.fall.anschreiben = r.fall.anschreiben;
+          AN.fall.abschluss = r.fall.abschluss;
           AN.saveFehler = false; AN.restoredDraft = false; AN.flushFehler = null;
           aktualisiereEntwurfBanner();
         }
@@ -1269,6 +1346,7 @@ function vAnschreiben(el, f) {
   $("#an-brief", el)?.addEventListener("input", (e) => {
     if (!anIstAktiv(f.id, seq)) return;
     AN.briefDirty = true;
+    AN.fall.anschreiben ||= { text: "", bearbeitet: true };
     AN.fall.anschreiben.text = e.target.value;
     entwurfMerken(f.id, "anschreiben", e.target.value);
     $("#an-woerter", el).textContent = `${e.target.value.trim().split(/\s+/).filter(Boolean).length} Wörter`;
@@ -1281,6 +1359,11 @@ function vAnschreiben(el, f) {
   });
   $("#an-weiter", el)?.addEventListener("click", async () => {
     if (!anIstAktiv(f.id, seq)) return;
+    if (!$("#an-brief", el).value.trim()) {
+      toast("Trage zuerst dein Anschreiben ein.", true);
+      $("#an-brief", el).focus();
+      return;
+    }
     if (!(await briefSpeichern())) {
       if (anIstAktiv(f.id, seq)) zeichneFall();
       return;
@@ -1290,33 +1373,56 @@ function vAnschreiben(el, f) {
 }
 
 /* ---------- 6. Abschluss ---------- */
-function trackerVorhanden() {
-  const t = AN.tracker;
-  if (!t || !state.tracker?.length) return null;
-  const link = (t.Link || "").trim();
-  const firma = (t.Firma || "").trim().toLowerCase();
-  const pos = (t.Position || "").trim().toLowerCase();
-  return state.tracker.find((r) => {
-    const rLink = (r.Link || "").trim();
-    if (link && rLink) return rLink === link;
-    return (r.Firma || "").trim().toLowerCase() === firma
-      && (r.Position || "").trim().toLowerCase() === pos;
-  }) || null;
+function trackerTreffer() {
+  const t = AN.fall;
+  const rows = state.tracker || [];
+  const verknuepft = rows.filter(r => r["Analyse-ID"] === t.id);
+  if (verknuepft.length) return verknuepft;
+  const link = (t.link || "").trim();
+  const norm = wert => (wert || "").trim().toLowerCase();
+  return rows.filter(r => {
+    if (link && r.Link) return r.Link.trim() === link;
+    return norm(t.firma) && norm(r.Firma) === norm(t.firma) && norm(r.Position) === norm(t.titel);
+  });
+}
+
+function eindeutigerEintrag(treffer) {
+  if (treffer.length !== 1) return null;
+  const r = treffer[0];
+  return r["Analyse-ID"] === AN.fall.id || (AN.fall.link && r.Link === AN.fall.link) ? r : null;
+}
+
+function anPipeline() {
+  const f = AN.fall;
+  const treffer = trackerTreffer();
+  if (eindeutigerEintrag(treffer)) {
+    location.hash = "#pipeline?id=" + treffer[0].id;
+    return;
+  }
+  const neu = () => eintragDialog(null, { ...AN.tracker, Firma: f.firma, Position: f.titel, fall_id: f.id });
+  if (!treffer.length) return neu();
+  dialog(`<div class="dialog-body"><h2>Welche Bewerbung gehört zur Stelle?</h2>
+    ${treffer.map(r => `<a class="btn" data-schliessen href="#pipeline?id=${r.id}">${esc(r.Firma)} · ${esc(r.Position)} · ${esc(r.Status)} · ${esc(r["Erstellt am"])} · ${esc(r.Link || r.Notizen || "")}</a>`).join("")}
+    </div><div class="dialog-foot"><button class="btn" data-schliessen>Abbrechen</button>
+    <button class="btn" id="an-separat">Separate Bewerbung anlegen</button></div>`, d => {
+    $("#an-separat", d).onclick = () => { d.close(); neu(); };
+  });
 }
 
 function pAbschluss(f) {
-  if (!f.cv || !f.anschreiben) return `<div class="leer">Lebenslauf und Anschreiben müssen fertig sein.</div>`;
+  if (!f.cv) return `<div class="leer">Lebenslauf und Anschreiben müssen fertig sein.</div>`;
   const ab = f.abschluss || {};
   const q = (AN.mappeQuellen || []).filter((x) => /^unterlagen\//.test(x.pfad));
-  const tr = trackerVorhanden();
+  const tr = eindeutigerEintrag(trackerTreffer());
   const dl = (pfad) => pfad ? `<a class="btn btn-sm" href="${anUrl(pfad)}">${AN_ICON.dl}Herunterladen</a>
     <button type="button" class="btn btn-sm" data-oeffnen="${esc(pfad)}">Öffnen</button>` : "";
   return `
     <div class="an-abschluss">
       <div class="an-ab-gruppe">
         <div class="an-ab-label">Standardexport</div>
+        ${f.anschreiben?.text?.trim() ? "" : '<button type="button" class="btn" id="an-fehlt-brief">Für die Mappe zuerst Anschreiben ergänzen</button>'}
         <div class="an-ab-karte primaer mehrzeilig"><div class="an-ab-zeile"><div><b>Bewerbungsmappe</b><div class="muted small">${ab.mappe ? esc(ab.mappe) : "Deckblatt + Anschreiben + Lebenslauf + gewählte Nachweise in einer PDF"}</div></div>
-          <div class="an-ab-akt">${dl(ab.mappe)}<button type="button" class="btn btn-sm btn-primary" id="an-mappe">${ab.mappe ? "Mappe neu bauen" : "Mappe bauen"}</button></div></div>
+          <div class="an-ab-akt">${dl(ab.mappe)}<button type="button" class="btn btn-sm btn-primary" id="an-mappe" ${f.anschreiben?.text?.trim() ? "" : "disabled"}>${ab.mappe ? "Mappe neu bauen" : "Mappe bauen"}</button></div></div>
           ${q.length ? `<div class="vorschau-titel" style="margin-top:8px">Zertifikate &amp; Nachweise beilegen</div>
             <div class="imp-liste">${q.map((x) => `<label class="check"><input type="checkbox" data-beilage="${esc(x.pfad)}" ${AN.unterlagenWahl.has(x.pfad) ? "checked" : ""}> ${esc(x.name)}</label>`).join("")}</div>` : ""}</div>
       </div>
@@ -1326,7 +1432,7 @@ function pAbschluss(f) {
         <div class="an-ab-karte"><div><b>Lebenslauf</b><div class="muted small">${ab.cv_pdf ? esc(ab.cv_pdf) : "als PDF (ATS-lesbar) speichern"}</div></div>
           <div class="an-ab-akt">${dl(ab.cv_pdf)}<button type="button" class="btn btn-sm btn-soft" id="an-cv-pdf">${ab.cv_pdf ? "Neu erzeugen" : "PDF erzeugen"}</button></div></div>
         <div class="an-ab-karte"><div><b>Anschreiben</b><div class="muted small">${ab.anschreiben_pdf ? esc(ab.anschreiben_pdf) : "als PDF im Briefformat speichern"}</div></div>
-          <div class="an-ab-akt">${dl(ab.anschreiben_pdf)}<button type="button" class="btn btn-sm btn-soft" id="an-br-pdf">${ab.anschreiben_pdf ? "Neu erzeugen" : "PDF erzeugen"}</button></div></div>
+          <div class="an-ab-akt">${dl(ab.anschreiben_pdf)}<button type="button" class="btn btn-sm btn-soft" id="an-br-pdf" ${f.anschreiben?.text?.trim() ? "" : "disabled"}>${ab.anschreiben_pdf ? "Neu erzeugen" : "PDF erzeugen"}</button></div></div>
       </div>
 
       <div class="an-ab-gruppe">
@@ -1345,9 +1451,18 @@ function pAbschluss(f) {
     </div>`;
 }
 
+function anCvBereit(c) {
+  return c?.erfahrung?.some(r => r.rolle?.trim() || r.firma?.trim())
+    || c?.bildung?.some(r => r.abschluss?.trim() || r.institution?.trim());
+}
+
 async function anPdfs(brauchtCv, brauchtBrief, fallId, seq) {
   const f = AN.fall;
   if (!anIstAktiv(fallId, seq)) return null;
+  if (brauchtCv && anManuell(f) && !anCvBereit(f.cv)) {
+    toast("Ergänze zuerst eine Station oder deinen Bildungsweg.", true);
+    return null;
+  }
   const name = [CV.profil.persoenlich.vorname, CV.profil.persoenlich.nachname].filter(Boolean).join(" ");
   if (!name) { toast("Bitte zuerst im Profil deinen Namen eintragen", true); return null; }
   if (!CV.chrome) { toast("Für den PDF-Export wird Google Chrome gebraucht", true); return null; }
@@ -1369,6 +1484,7 @@ async function anPdfs(brauchtCv, brauchtBrief, fallId, seq) {
 }
 
 function vAbschluss(el, f) {
+  $("#an-fehlt-brief", el)?.addEventListener("click", () => gehZu(4));
   const seq = AN.fallRouteSeq;
   if (!AN.mappeQuellen) {
     api("/api/unterlagen").then((u) => {
@@ -1410,28 +1526,7 @@ function vAbschluss(el, f) {
       if (anIstAktiv(f.id, seq)) zeichnePanel();
     }
   });
-  let trackerLaeuft = false;
-  $("#an-tracker", el)?.addEventListener("click", async (e) => {
-    if (trackerLaeuft || trackerVorhanden()) return;
-    const btn = e.currentTarget;
-    trackerLaeuft = true;
-    btn.disabled = true;
-    btn.setAttribute("aria-busy", "true");
-    try {
-      const r = await sicher(() => api("/api/tracker", { aktion: "neu", ...AN.tracker }), "Im Tracker eingetragen (vorbereitet)");
-      if (r) {
-        await ladeAlles();
-        aktualisiereSidebar();
-        if (anIstAktiv(f.id, seq)) zeichnePanel();
-      }
-    } finally {
-      trackerLaeuft = false;
-      if (btn.isConnected) {
-        btn.disabled = false;
-        btn.removeAttribute("aria-busy");
-      }
-    }
-  });
+  $("#an-tracker", el)?.addEventListener("click", anPipeline);
   $("#an-stamm", el)?.addEventListener("click", async () => {
     if (!(await bestaetige("Den Master-Lebenslauf im Editor durch diese angepasste Version ersetzen? Der bisherige wird als lebenslauf.json.bak gesichert.", "Als Stammdaten übernehmen"))) return;
     if (await sicher(() => api("/api/analyse/fall/stammdaten", { id: f.id }), "Als Stammdaten übernommen")) await ladeCv(true);
