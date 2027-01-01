@@ -47,6 +47,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Installierte Anwendung fehlgeschlagen: $LASTEXITCODE" }
       - uses: actions/upload-artifact@v4
         with:
-          name: JobScout-${{ matrix.name }}
+          name: Testpaket-JobScout-${{ matrix.name }}-${{ github.sha }}
           path: dist/desktop/${{ matrix.paket }}
           if-no-files-found: error

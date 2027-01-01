@@ -133,7 +133,7 @@ async function speichereEinstellungen(neuBewerten) {
 }
 
 async function setzeZurueck() {
-  if (!(await bestaetige("Alle Einstellungen auf die Standardwerte aus job_scout.py zurücksetzen?\nDie bisherigen Dateien werden als .bak gesichert.", "Auf Standard zurücksetzen"))) return;
+  if (!(await bestaetige("Auf ein leeres Suchprofil ohne Branchenvorgaben zurücksetzen? Dabei werden auch deine übrigen Einstellungen zurückgesetzt.\nDie bisherigen Dateien werden als .bak gesichert.", "Auf Standard zurücksetzen"))) return;
   const ok = await sicher(() => api("/api/einstellungen/zuruecksetzen", {}), "Auf Standard zurückgesetzt");
   if (!ok) return;
   await ladeEinstellungen(true);
@@ -247,11 +247,17 @@ async function ladeDatensicherung() {
   if (!daten) { bereich.textContent = "Sicherungen konnten nicht geladen werden."; return; }
   bereich.innerHTML = `<p class="small muted" style="overflow-wrap:anywhere">Datenordner: ${esc(daten.datenordner)}</p>
     ${daten.eintraege === null ? `<p class="hinweis">Der Bewerbungs-Tracker ist nicht lesbar. Wähle unten eine Sicherung und stelle die Daten wieder her. Der jetzige Stand wird vorher gesichert.</p>` : ""}
-    ${daten.projektstart ? `<p class="hinweis">Projektstart · ${daten.eintraege === null ? "Tracker nicht lesbar" : `${daten.eintraege} Bewerbungen`}. Vor dem Git-Update JobScout und externe Abläufe beenden. Im Projektordner mit <code>python3 datenverwaltung.py update-kopie</code> eine geprüfte Kopie außerhalb anlegen. Ziel mit aktueller Uhrzeit: ${esc(daten.update_ziel)}. Erst nach erfolgreicher Prüfung aktualisieren.</p>` : ""}
+    ${daten.tracker_hinweis ? `<p class="hinweis" role="alert" style="overflow-wrap:anywhere">${esc(daten.tracker_hinweis)}</p>` : ""}
+    ${daten.projektstart && !daten.tracker_hinweis ? `<p class="hinweis">Projektstart · ${daten.eintraege === null ? "Tracker nicht lesbar" : `${daten.eintraege} Bewerbungen`}. Vor dem Git-Update JobScout und externe Abläufe beenden. Im Projektordner mit <code>python3 datenverwaltung.py update-kopie</code> eine geprüfte Kopie außerhalb anlegen. Ziel mit aktueller Uhrzeit: ${esc(daten.update_ziel)}. Erst nach erfolgreicher Prüfung aktualisieren.</p>` : ""}
+    ${daten.desktop ? '<button class="btn" type="button" id="daten-umzug">Datenübernahme beim nächsten Start öffnen</button>' : ""}
     <div class="einr-aktionen"><button class="btn" type="button" id="daten-sichern">Daten sichern</button>
     <label>Sicherung <select id="daten-auswahl" ${daten.sicherungen.length ? "" : "disabled"}>
       ${daten.sicherungen.length ? daten.sicherungen.map(s => `<option value="${esc(s.id)}">${esc(s.zeit.replace("T", " "))} · ${esc(s.grund)} · ${Number(s.dateien)} Dateien</option>`).join("") : '<option>Keine Sicherung vorhanden</option>'}
     </select></label><button class="btn" type="button" id="daten-wiederherstellen" ${daten.sicherungen.length ? "" : "disabled"}>Daten wiederherstellen</button></div>`;
+  bereich.querySelector("#daten-umzug")?.addEventListener("click", async () => {
+    await sicher(() => api("/api/datensicherung", {aktion: "umzug"}),
+      "Schließe JobScout und öffne es erneut, um die Datenquelle zu wählen.");
+  });
   const sichern = bereich.querySelector("#daten-sichern");
   const wiederherstellen = bereich.querySelector("#daten-wiederherstellen");
   const auswahl = bereich.querySelector("#daten-auswahl");
@@ -342,10 +348,12 @@ function schalter(pfad, titel, text) {
 function tabSuchprofil() {
   const p = EINST.daten.profil;
   return `<div class="einst-spalte" style="max-width:920px">
+    ${!p.suchbegriffe.length || (!p.ort && !p.remote_suche) ?
+      '<p class="hinweis">Für die externe Suche brauchst du eine Wunschrolle und einen Suchort oder die bundesweite Remote-Suche. Für eigene Anzeigen bleibt der Import verfügbar.</p>' : ""}
     ${abschnitt("Jobrollen & Suchbegriffe", "Fragt ab dem nächsten Suchlauf alle aktiven Quellen je Begriff ab. Mehr Begriffe erhöhen Trefferzahl und Laufzeit.",
-      tagEditor("profil.suchbegriffe", "Rolle hinzufügen, z. B. Inside Sales – Enter"))}
+      tagEditor("profil.suchbegriffe", "Wunschrolle hinzufügen – Enter"))}
     <section class="card" id="suchprofil-abgleich" aria-label="Abgleich mit Scoring" aria-live="polite"></section>
-    ${abschnitt("Standort", "Gilt ab dem nächsten Suchlauf für Vor-Ort- und Hybrid-Stellen.",
+    ${abschnitt("Standort", "Gib einen Suchort an oder aktiviere die bundesweite Suche. Ohne Suchbegriffe kannst du eigene Anzeigen importieren.",
       `<div class="form-grid">
         <label class="feld">Ort<input type="text" data-text="profil.ort" value="${esc(p.ort)}"></label>
         ${zahlFeld("profil.umkreis_km", "Umkreis in km", 0, 500)}

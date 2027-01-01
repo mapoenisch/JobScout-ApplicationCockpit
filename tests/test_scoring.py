@@ -129,7 +129,7 @@ class ImOrdner(MitStandardregeln):
                                  (js, "EIGENE_PFAD", str(self.ordner / "eigene_stellen.json")),
                                  (js, "LINKEDIN_TREFFER_PFAD", str(self.ordner / "linkedin_treffer.json")),
                                  (app, "_job_scout", lambda: js),
-                                 (app, "_gespeichert", lambda: {}),
+                                 (app, "_gespeichert", lambda: {"score_regeln": REGELN}),
                                  (js.time, "sleep", lambda s: None),
                                  (js, "macos_benachrichtigung", mock.Mock())):
             p = mock.patch.object(ziel, name, wert)
@@ -147,7 +147,7 @@ class ImOrdner(MitStandardregeln):
             job.remote = job.remote or job.titel in remote
             return bool(job.beschreibung)
 
-        profil = {**js.PROFIL, "suchbegriffe": [], "ba_details_top_n": top_n,
+        profil = {**js.PROFIL, "suchbegriffe": ["Test"], "ort": "Berlin", "ba_details_top_n": top_n,
                   "quellen": {"arbeitnow": True}}
         with mock.patch.object(js, "PROFIL", profil), \
                 mock.patch.object(js, "fetch_arbeitnow", lambda: jobs), \
@@ -278,6 +278,26 @@ class AussortiertTest(ImOrdner):
         con = sqlite3.connect(js.DB_PFAD)
         self.addCleanup(con.close)
         self.assertEqual(con.execute("SELECT score FROM gesehen").fetchall(), [(-1,)])
+
+
+class FrischeTest(unittest.TestCase):
+    def test_lokaler_tag_an_der_datumsgrenze(self):
+        from datetime import datetime
+        jetzt = datetime.fromisoformat("2026-12-24T00:20:00+01:00")
+        tag = jetzt.astimezone().date().isoformat()
+        self.assertEqual(js.alter_in_tagen(tag, jetzt), 0)
+        self.assertEqual(js.alter_in_tagen("2026-12-23T23:20:00Z", jetzt), 0)
+        self.assertEqual(js.alter_in_tagen("2026-06-11T00:20:00+02:00",
+                                          datetime.fromisoformat("2026-06-10T22:20:00Z")), 0)
+        for wert in ("", "unbekannt", "2026-02-31"):
+            self.assertIsNone(js.alter_in_tagen(wert, jetzt))
+
+    def test_bonus_begrenzt_und_erklaert(self):
+        for alter, erwartet in [(None, 0), (-1, 0), (0, 10), (1, 9), (14, 0), (15, 0)]:
+            with self.subTest(alter=alter), mock.patch.object(js, "alter_in_tagen", return_value=alter):
+                job = js.score_job(_job(quelle="Eigene"), REGELN)
+                self.assertEqual(job.score_beitraege.get(("bonus", "frische_bonus_max"), 0), erwartet)
+                self.assertNotIn("-1 Tage", " ".join(job.score_gruende))
 
 
 if __name__ == "__main__":

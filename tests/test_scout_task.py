@@ -15,7 +15,7 @@ class TestScoutTask(unittest.TestCase):
     def test_scout_task_runs_job_scout_directly_without_hardcoded_paths(self):
         cmd = jobscout_app.TASKS["scout"]["cmd"]
         self.assertEqual(cmd[0], jobscout_app.PYTHON_SCOUT)
-        self.assertEqual(Path(cmd[1]), jobscout_app.BASIS / "job_scout.py")
+        self.assertEqual(Path(cmd[1]), ROOT / "job_scout.py")
         for part in cmd:
             self.assertNotIn("run_job_scout.sh", part)
 
@@ -28,9 +28,9 @@ class TestScoutTask(unittest.TestCase):
 
     def test_find_python_scout_prefers_local_venv(self):
         if plattform.os_name() == "windows":
-            fake_venv = jobscout_app.BASIS / ".venv" / "Scripts" / "python.exe"
+            fake_venv = ROOT / ".venv" / "Scripts" / "python.exe"
         else:
-            fake_venv = jobscout_app.BASIS / ".venv" / "bin" / "python3"
+            fake_venv = ROOT / ".venv" / "bin" / "python3"
         orig_exists = Path.exists
 
         def fake_exists(p: Path):

@@ -101,6 +101,30 @@ def _statistik(inhalt: dict) -> dict:
     return {"dateien": len(dateien), "bytes": sum(v["bytes"] for v in dateien)}
 
 
+def vorschau(quelle: Path, ziel: Path) -> dict:
+    """Nur bekannte Daten zählen. Die Prüfsummen werden erst beim Kopieren berechnet."""
+    if not quelle.is_dir():
+        raise ValueError("Bitte den bisherigen JobScout-Datenordner auswählen.")
+    quelle, ziel = quelle.resolve(), ziel.resolve()
+    if quelle == ziel or quelle in ziel.parents or ziel in quelle.parents:
+        raise ValueError("Quell- und Zielordner müssen getrennt sein.")
+    if ziel.exists():
+        raise ValueError("Das Ziel ist belegt. Bitte einen anderen Ordner wählen.")
+    anzahl = umfang = 0
+    for pfad in _eintraege(quelle):
+        for datei in (pfad.rglob("*") if pfad.is_dir() else [pfad]):
+            if datei.is_symlink():
+                raise ValueError("Die Auswahl enthält Verknüpfungen.")
+            if datei.is_file():
+                anzahl += 1
+                umfang += datei.stat().st_size
+    if not anzahl:
+        raise ValueError("Keine JobScout-Daten gefunden. Bitte die Auswahl prüfen.")
+    if shutil.disk_usage(ziel.parent).free < umfang:
+        raise ValueError("Zu wenig Speicherplatz für die Übernahme.")
+    return {"dateien": anzahl, "bytes": umfang}
+
+
 def migriere(quelle: Path, ziel: Path) -> dict:
     """Kopiert in einen neuen Datenordner. Die Quelle bleibt erhalten."""
     if not quelle.is_dir():
@@ -264,12 +288,44 @@ def update_ziel(quelle: Path) -> Path:
                                       datetime.now().strftime("%Y%m%d-%H%M%S"))
 
 
-def tracker_unsicher(basis: Path) -> bool:
+def _merke_update_kopie(basis: Path, ziel: Path):
+    ordner = _sicherungsordner(basis)
+    ordner.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=ordner,
+                                     delete=False) as datei:
+        tmp = Path(datei.name)
+        datei.write(str(ziel.resolve()))
+    try:
+        tmp.replace(ordner / ".update-kopie")
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def tracker_hinweis(basis: Path) -> str:
     if (basis / "bewerbungen_tracker.csv").exists():
-        return False
+        return ""
+    # Der Verweis dient nur der Anzeige. Niemals das Ziel automatisch öffnen.
+    ordner = _sicherungsordner(basis)
+    marker = ordner / ".update-kopie"
+    if marker.is_symlink():
+        return "Tracker fehlt. Prüfe den Verweis auf die Update-Kopie im Sicherungsordner."
+    if marker.exists():
+        try:
+            ziel = plattform.pfad_in(marker, ordner).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            ziel = "(Verweis nicht lesbar)"
+        return (f"Tracker fehlt. Prüfe die letzte Update-Kopie unter {ziel}. "
+                "Starte JobScout mit dem geprüften Ordner über JOBSCOUT_DATA_DIR "
+                "oder nutze die Datenübernahme der Desktop-App.")
     # Die Datei selbst prüfen, damit auch ein unvollständiges Manifest warnt.
-    return any((_paket(basis, s["id"]) / "daten" / "bewerbungen_tracker.csv").is_file()
-               for s in liste(basis))
+    if any((_paket(basis, s["id"]) / "daten" / "bewerbungen_tracker.csv").is_file()
+           for s in liste(basis)):
+        return "Tracker fehlt. Unter Einstellungen → Datensicherung zuerst die Sicherung prüfen und wiederherstellen."
+    return ""
+
+
+def tracker_unsicher(basis: Path) -> bool:
+    return bool(tracker_hinweis(basis))
 
 
 def main():
@@ -284,6 +340,12 @@ def main():
         ergebnis = migriere(args.quelle, ziel)
     except (OSError, ValueError) as exc:
         parser.error(f"Kopie fehlgeschlagen: {exc}. Vor dem Update ein neues, beschreibbares Ziel wählen.")
+    if args.aktion == "update-kopie" and (ziel / "bewerbungen_tracker.csv").is_file():
+        try:
+            _merke_update_kopie(args.quelle, ziel)
+        except (OSError, ValueError) as exc:
+            parser.error(f"Kopie erstellt unter {ziel.resolve()}. Verweis konnte nicht gespeichert "
+                         f"werden ({exc}). Vor dem Update den Zielpfad separat sichern.")
     print(json.dumps({**ergebnis, "ziel": str(ziel.resolve())}, ensure_ascii=False))
 
 

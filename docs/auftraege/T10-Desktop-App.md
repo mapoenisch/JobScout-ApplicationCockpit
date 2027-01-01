@@ -18,13 +18,15 @@ Grundlage ist der [Gesamtplan](../Plan-Einrichtung-Scoring-Desktop.md#t10-deskto
 - Die Pakete sind lokal bzw. in GitHub Actions erstellt und nicht mit einem Apple-/Microsoft-Entwicklerzertifikat signiert. Beim ersten Start kann das Betriebssystem eine Sicherheitswarnung anzeigen. Für die Weitergabe ist eine signierte und auf dem Mac notarisiert ausgelieferte Fassung sinnvoll.
 - PDF-Export benötigt weiterhin Chrome oder Edge, der Import und die Bewerbungsmappe gegebenenfalls Poppler. KI-Werkzeuge werden separat eingerichtet. Interaktive Agenten-Workflows können weiterhin ein Terminal öffnen.
 
-Die Desktop-App arbeitet standardmäßig in `~/Library/Application Support/JobScout` (macOS) bzw. `%APPDATA%\JobScout` (Windows). Um vorhandene Daten aus einem Checkout zu übernehmen, beende zuerst das bisherige Cockpit und führe **vor dem ersten Desktop-Start** im Checkout aus:
+Die Desktop-App arbeitet standardmäßig in `~/Library/Application Support/JobScout` (macOS) bzw. `%APPDATA%\JobScout` (Windows). Beende das alte Cockpit und alle externen Abläufe. Wähle im ersten Fenster **Vorhandene Daten übernehmen** und öffne den bisherigen Datenordner. Auf dem Mac öffnet sich die Ordnerwahl mit dem Finder, unter Windows mit dem Explorer. Prüfe Quelle, Ziel und Umfang. Vergleiche nach dem Kopieren die angezeigte Anzahl mit dem bisherigen Stand. Nach der Bestätigung startet JobScout aus der geprüften Kopie.
 
-```sh
-python3 datenverwaltung.py umziehen
-```
+Über **Einstellungen → Datensicherung → Datenübernahme beim nächsten Start öffnen** kannst du den Ordner später wechseln. Beende die App vollständig und starte sie neu. Bei einem Wechsel bleiben die Bestände getrennt. Für die Rückkehr zur vorherigen Version wähle vor dem Wechsel den alten Ordner und stelle bei Bedarf die Sicherung vor dem Update wieder her. Beim Start aus Git beachte die [Update-Kopie](../../README.md#datenordner-und-sicherungen).
 
-Unter Windows entsprechend `python datenverwaltung.py umziehen`. Der Umzug prüft die Kopie gemäß [T9](T9-Datenordner.md). Ein Zielordner mit vorhandenen Daten wird abgelehnt. Die Sicherungen und der aktive Datenordner werden in den Einstellungen angezeigt.
+## Freigabekandidaten
+
+Die automatischen Pakete heißen **Testpaket**. Für einen freigabefähigen Kandidaten auf einem vorbereiteten Build-Rechner `python desktop/build.py --freigabekandidat` verwenden. Der Modus erzwingt Paketbau und Starttest. Der Entwicklerzugang muss lokal eingerichtet sein. Unter macOS stehen `JOBSCOUT_MAC_ID` für die Developer-ID-Identität und `JOBSCOUT_NOTAR_PROFIL` für das hinterlegte Schlüsselbundprofil. Unter Windows braucht es SignTool, `JOBSCOUT_WIN_ZERTIFIKAT` für die Zertifikatkennung und `JOBSCOUT_ZEITSTEMPEL` für den Zeitstempeldienst. Fehlende Angaben oder ein Fehler beim Signieren, Notarisieren oder Prüfen stoppen den Vorgang.
+
+Vor der Weitergabe das tatsächlich heruntergeladene Paket auf den [Zielgeräten nach R3](R3-Desktop-Auslieferung.md) abnehmen. Für jede Plattform Commit, Betriebssystemversion, Paketprüfsumme, Signaturergebnis, Erststart, Datenübernahme, Suche, PDF, Update und Wiederherstellung festhalten. Die allgemeine Freigabe setzt beide erfolgreichen Geräteprüfungen voraus.
 
 ## Eigener Build
 

@@ -117,6 +117,12 @@ geöffnet, solange du das Cockpit nutzt. Mit **Ctrl+C** beendest du den Server.
 
 ### Datenordner und Sicherungen
 
+In der Desktop-App kannst du beim ersten Start **Vorhandene Daten übernehmen**
+wählen. Unter **Einstellungen → Datensicherung** lässt sich die Auswahl für den
+nächsten Start erneut öffnen. Die App kopiert den gewählten alten Ordner geprüft
+in einen neuen Bestand und zeigt dir den aktiven Pfad. [Desktop-Anleitung](docs/auftraege/T10-Desktop-App.md)
+
+
 **Vor einem Git-Update beim Start aus dem Projekt:** Beende JobScout und externe
 Workflows. Führe im bisherigen Projektordner `python3 datenverwaltung.py update-kopie`
 aus (Windows: `py -3 datenverwaltung.py update-kopie`). Dies kopiert die aktiven
@@ -125,6 +131,12 @@ enthält auch persönliche Daten und ggf. Zugangsdaten. Prüfe Ziel und Dateianz
 Bei getrenntem Datenordner verwende zusätzlich `--quelle "Pfad zum aktiven Ordner"`.
 Bei Platzmangel oder einem belegten Ziel wähle mit `--ziel` einen neuen, privaten
 Ordner außerhalb des Projekts. Aktualisiere erst nach erfolgreicher Prüfung.
+
+Enthält die Kopie einen Tracker, merkt sich JobScout den Zielpfad lokal in
+`.jobscout-sicherungen/.update-kopie` im bisherigen Datenordner. Fehlt dort
+später der Tracker, zeigt **Einstellungen → Datensicherung** den Pfad an und
+das Cockpit blockiert neue Einträge. Prüfe den Ordner vor der Übernahme.
+Verschobene und mit älteren Versionen erstellte Kopien musst du selbst lokalisieren.
 
 Auch beim Überspringen dieser Version zuerst den bisherigen Datenordner extern
 kopieren. Eine spätere Entfernung der CSV aus Git kann sie beim Update löschen.
