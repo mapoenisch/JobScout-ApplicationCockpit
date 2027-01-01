@@ -19,6 +19,13 @@ class DesktopTest(unittest.TestCase):
                 self.assertTrue(startet)
                 with Einzelinstanz(basis) as zweitstart:
                     self.assertFalse(zweitstart)
+                # Simuliert eine grobe Systemuhr wie auf den Windows-Runnern.
+                import os
+                os.utime(erste.aktivierung, ns=(1000000000, 1000000000))
+                self.assertTrue(erste.fokus_angefordert())
+                with Einzelinstanz(basis) as dritter_start:
+                    self.assertFalse(dritter_start)
+                os.utime(erste.aktivierung, ns=(1000000000, 1000000000))
                 self.assertTrue(erste.fokus_angefordert())
                 self.assertFalse(erste.fokus_angefordert())
             with Einzelinstanz(basis) as startet:
