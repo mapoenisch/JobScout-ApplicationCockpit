@@ -490,8 +490,6 @@ def erkenne_metadaten_regeln(text: str, dateiname: str = "") -> dict:
             if d := _parse_datum(z):
                 datum = d
                 break
-    if not datum:
-        datum = date.today().isoformat()
 
     return {
         "titel": titel[:160],
@@ -687,7 +685,7 @@ def _bewerte_vorschau(eintrag: dict, js, regeln: dict) -> tuple[int, list[str], 
         titel=eintrag.get("titel") or "Eigene Stelle",
         firma=eintrag.get("firma") or "",
         ort=eintrag.get("ort") or "",
-        veroeffentlicht=eintrag.get("datum") or date.today().isoformat(),
+        veroeffentlicht=eintrag.get("datum") or "",
         url=eintrag.get("link") or "",
         quelle=QUELLE_EIGENE,
         remote=bool(eintrag.get("remote")),
@@ -722,7 +720,7 @@ def _baue_vorschau_eintrag(
             "art": art,
             "dateiname": dateiname,
             "fehler": str(roh_item.get("fehler") or "Kein Text vorhanden"),
-            "titel": "", "firma": "", "ort": "", "datum": date.today().isoformat(),
+            "titel": "", "firma": "", "ort": "", "datum": "",
             "remote": False, "link": "", "text": "", "text_laenge": 0,
             "score": 0, "gruende": [], "ausschluss_warnungen": [],
             "dublette": None, "posting_guard": befund,
@@ -736,7 +734,7 @@ def _baue_vorschau_eintrag(
         "titel": str(roh_item.get("titel") or "").strip()[:160],
         "firma": str(roh_item.get("firma") or "").strip()[:120],
         "ort": str(roh_item.get("ort") or "").strip()[:100],
-        "datum": _parse_datum(str(roh_item.get("datum") or "")) or date.today().isoformat(),
+        "datum": _parse_datum(str(roh_item.get("datum") or "")) or "",
         "remote": bool(roh_item.get("remote")),
         "link": str(roh_item.get("link") or "").strip()[:400],
     }
@@ -779,6 +777,7 @@ def _baue_vorschau_eintrag(
         "firma": meta["firma"],
         "ort": meta["ort"],
         "datum": meta["datum"],
+        "erfasst_am": date.today().isoformat(),
         "remote": meta["remote"],
         "link": meta["link"],
         "text": sauber_text,
@@ -961,7 +960,7 @@ def speichere_stellen(daten: dict) -> dict:
             sauber, befund = bereinige_anzeigentext(roh_text)
             firma = str(e.get("firma") or "").strip()[:120]
             ort = str(e.get("ort") or "").strip()[:100]
-            datum = _parse_datum(str(e.get("datum") or "")) or date.today().isoformat()
+            datum = _parse_datum(str(e.get("datum") or "")) or ""
             link = str(e.get("link") or "").strip()[:400]
             remote = bool(e.get("remote"))
             key = _job_key(titel, firma)
@@ -972,6 +971,7 @@ def speichere_stellen(daten: dict) -> dict:
                 "firma": firma,
                 "ort": ort,
                 "datum": datum,
+                "erfasst_am": date.today().isoformat(),
                 "link": link,
                 "quelle": QUELLE_EIGENE,
                 "remote": remote,

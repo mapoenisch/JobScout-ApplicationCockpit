@@ -133,7 +133,7 @@ async function speichereEinstellungen(neuBewerten) {
 }
 
 async function setzeZurueck() {
-  if (!(await bestaetige("Alle Einstellungen auf die Standardwerte aus job_scout.py zurücksetzen?\nDie bisherigen Dateien werden als .bak gesichert.", "Auf Standard zurücksetzen"))) return;
+  if (!(await bestaetige("Auf ein leeres Suchprofil ohne Branchenvorgaben zurücksetzen? Dabei werden auch deine übrigen Einstellungen zurückgesetzt.\nDie bisherigen Dateien werden als .bak gesichert.", "Auf Standard zurücksetzen"))) return;
   const ok = await sicher(() => api("/api/einstellungen/zuruecksetzen", {}), "Auf Standard zurückgesetzt");
   if (!ok) return;
   await ladeEinstellungen(true);
@@ -347,10 +347,12 @@ function schalter(pfad, titel, text) {
 function tabSuchprofil() {
   const p = EINST.daten.profil;
   return `<div class="einst-spalte" style="max-width:920px">
+    ${!p.suchbegriffe.length || (!p.ort && !p.remote_suche) ?
+      '<p class="hinweis">Für die externe Suche brauchst du eine Wunschrolle und einen Suchort oder die bundesweite Remote-Suche. Für eigene Anzeigen bleibt der Import verfügbar.</p>' : ""}
     ${abschnitt("Jobrollen & Suchbegriffe", "Fragt ab dem nächsten Suchlauf alle aktiven Quellen je Begriff ab. Mehr Begriffe erhöhen Trefferzahl und Laufzeit.",
-      tagEditor("profil.suchbegriffe", "Rolle hinzufügen, z. B. Inside Sales – Enter"))}
+      tagEditor("profil.suchbegriffe", "Wunschrolle hinzufügen – Enter"))}
     <section class="card" id="suchprofil-abgleich" aria-label="Abgleich mit Scoring" aria-live="polite"></section>
-    ${abschnitt("Standort", "Gilt ab dem nächsten Suchlauf für Vor-Ort- und Hybrid-Stellen.",
+    ${abschnitt("Standort", "Gib einen Suchort an oder aktiviere die bundesweite Suche. Ohne Suchbegriffe kannst du eigene Anzeigen importieren.",
       `<div class="form-grid">
         <label class="feld">Ort<input type="text" data-text="profil.ort" value="${esc(p.ort)}"></label>
         ${zahlFeld("profil.umkreis_km", "Umkreis in km", 0, 500)}

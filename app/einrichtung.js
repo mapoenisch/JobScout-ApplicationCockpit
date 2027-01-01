@@ -102,7 +102,7 @@ async function renderEinrichtung(reqId) {
       $("#einr-neu").onclick = einrichtungNeustart;
       return;
     }
-    if (s.schritt >= 2 && s.schritt <= 5) {
+    if (s.schritt >= 2 && s.schritt <= 6) {
       const [e, cv] = await Promise.all([api("/api/einstellungen"), api("/api/cv")]);
       if (reqId !== state.routeSeq) return;
       EINR.e = e; EINR.profil = cv.profil;
@@ -131,7 +131,7 @@ function einrSchrittHtml(n, w) {
     ${einrTextfeld("titel","Wunschrollen (durch Kommas getrennt)",einrText(w.titel))}${einrTextfeld("orte","Wunschorte (durch Kommas getrennt)",einrText(w.orte))}
     ${einrFeld("umkreis_km","Umkreis (km)",w.umkreis_km,"number",'min="0" max="500" required')}${einrFeld("gehalt_wunsch","Wunschgehalt (EUR brutto/Jahr)",w.gehalt_wunsch || "","number",'min="0" max="1000000"')}
     ${["Vor Ort","Hybrid","100 % Remote"].map((m,i)=>`<label class="feld">${m}<select name="modell${i}">${einrOptionen(w.arbeitsmodell?.[m] ?? 0)}</select></label>`).join("")}${einrTextfeld("no_gos","No-Gos (durch Kommas getrennt)",einrText(w.no_gos))}</div>`;
-  if (n === 4) return `<h2>Wo und wonach suchen?</h2><p>Deine Angaben aus dem Scoring dienen als Ausgangspunkt. Passe die Suchbegriffe und Quellen an.</p><div class="form-grid">
+  if (n === 4) return `<h2>Wo und wonach suchen?</h2><p>Prüfe Rollen und Suchort. Für eine Suche ohne festen Ort aktiviere die bundesweite Remote-Suche. Passe die Suchbegriffe und Quellen an.</p><div class="form-grid">
     ${einrTextfeld("suchbegriffe","Suchbegriffe (durch Kommas getrennt)",einrText(w.suchbegriffe))}${einrFeld("ort","Suchort",w.ort)}${einrFeld("umkreis_km","Umkreis (km)",w.umkreis_km,"number",'min="0" max="500" required')}
     <div class="voll">${einrCheck("remote_suche","Bundesweit nach Remote-Stellen suchen",w.remote_suche)}</div><fieldset class="einr-quellen voll"><legend>Quellen</legend>${Object.entries(EINR_QUELLEN).map(([k,v])=>einrCheck(`quelle_${k}`,v,w.quellen?.[k])).join("")}</fieldset></div><div id="einr-abgleich" aria-live="polite"></div>`;
   if (n === 5) return `<h2>KI nach Bedarf wählen</h2><p>Stellensuche, Scoring, Pipeline und manuelle Unterlagen funktionieren ohne KI. Automatisches Auslesen, Analyse und Textentwürfe nutzen das ausgewählte Werkzeug.</p><fieldset class="einr-ki"><legend>Verfügbare Modi</legend>${EINR.agenten.map(a=>{
@@ -140,7 +140,11 @@ function einrSchrittHtml(n, w) {
       return `<label class="einr-ki-option"><input type="radio" name="modus" value="${esc(a.id)}" ${w.modus === a.id ? "checked" : ""} ${bereit || a.id === "handoff" || a.id === "aus" ? "" : "disabled"}><span><b>${esc(a.name)}</b><small>${esc(hinweis)}</small></span></label>`;
     }).join("")}</fieldset><p class="small muted">Ein Werkzeug lässt sich später unter <a href="#einstellungen?tab=ki" data-einr-pause-link>KI-Einstellungen</a> einrichten.</p>
     ${EINR.stand.upload ? `<div class="einr-notiz"><b>${esc(EINR.stand.upload)}</b><span>Die Datei ist lokal bereit. Wenn du sie auslesen lässt, verarbeitet das gewählte Werkzeug ihren Inhalt. Anschließend prüfst du die gefundenen Angaben vor der Übernahme.</span><button type="button" class="btn" id="einr-cv-import">Mit gewählter KI auslesen</button><button type="button" class="btn btn-sm" id="einr-datei-weg">Datei entfernen</button></div>` : ""}`;
-  return `<h2>Deine erste Stellensuche</h2><p>JobScout fragt die ausgewählten Quellen ab und bewertet die gefundenen Anzeigen mit deinen Einstellungen.</p><div id="einr-suchfortschritt" aria-live="polite"></div><button type="button" class="btn btn-primary" data-task="scout"><span aria-hidden="true">${ICON.refresh}</span>Suche starten</button><div id="einr-erste-treffer"></div>`;
+  const profil = EINR.e.profil;
+  if (!profil.suchbegriffe.length || (!profil.ort && !profil.remote_suche) || !Object.values(profil.quellen).some(Boolean)) {
+    return `<h2>Deine erste Stellensuche</h2><p>Gehe mit „Zurück“ zum Suchprofil. Wähle eine Rolle, mindestens eine Quelle und einen Ort oder die bundesweite Remote-Suche.</p><p>Mit „Suche später“ kannst du direkt eigene Anzeigen aufnehmen und Bewerbungen verwalten.</p>`;
+  }
+  return `<h2>Deine erste Stellensuche</h2><p>Suche nach ${esc(profil.suchbegriffe.join(", "))} · ${esc(profil.ort || "bundesweit")}${profil.ort && profil.remote_suche ? " und bundesweit remote" : ""}.</p><div id="einr-suchfortschritt" aria-live="polite"></div><button type="button" class="btn btn-primary" data-task="scout"><span aria-hidden="true">${ICON.refresh}</span>Suche starten</button><div id="einr-erste-treffer"></div>`;
 }
 
 function einrSammle() {
