@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import csv
 import json
 import os
 import runpy
@@ -19,6 +20,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import plattform
+import datenverwaltung
 
 
 class Einzelinstanz:
@@ -113,33 +115,206 @@ def cockpit():
         app.tasks_abwarten()
 
 
+def bestand(basis: Path, name: str) -> Path:
+    if name == "standard":
+        return basis
+    if not name.startswith("bestand-") or len(name) != 40 or not name[8:].isalnum():
+        raise ValueError("Ungültige Ordnerwahl. Bitte die letzte Sicherung prüfen.")
+    if (basis / name).is_symlink():
+        raise ValueError("Verknüpfungen sind als Datenbestand nicht zulässig.")
+    ziel = plattform.pfad_in(basis / name, basis)
+    if not ziel.is_dir():
+        raise ValueError("Der gewählte Bestand fehlt. Bitte den Datenordner wiederherstellen.")
+    return ziel
+
+
+def datenwahl(basis: Path) -> Path:
+    datei = plattform.pfad_in(basis / ".datenwahl", basis)
+    if not datei.exists():
+        return basis
+    return bestand(basis, datei.read_text(encoding="utf-8").strip())
+
+
+def merke_ordner(basis: Path, ziel: Path):
+    datei = plattform.pfad_in(basis / ".datenwahl", basis)
+    tmp = plattform.pfad_in(basis / ".datenwahl.tmp", basis)
+    tmp.write_text("standard" if basis == ziel else ziel.name, encoding="utf-8")
+    os.replace(tmp, datei)
+
+
+def uebernahme(basis, bisher, quelle, bestaetigen):
+    """Erst nach Prüfung und Bestätigung auf eine neue Kopie umschalten."""
+    ziel = plattform.pfad_in(basis / ("bestand-" + uuid.uuid4().hex), basis)
+    if quelle == bisher or not any((quelle / f).is_file() for f in
+            ("profil.json", "bewerbungen_tracker.csv", "einstellungen.json",
+             "lebenslauf.json", "eigene_stellen.json", "termine.json", "jobs_gesehen.db",
+             "analyse/faelle.json", ".cockpit/einrichtung.json")):
+        raise ValueError("Bitte einen anderen JobScout-Datenordner wählen.")
+    info = datenverwaltung.vorschau(quelle, ziel)
+    if not bestaetigen(f"Von: {quelle}\nNach: {ziel}\n"
+                       f"{info['dateien']} Dateien · {info['bytes']:,} Bytes\n"
+                       "Auch persönliche Unterlagen und ggf. Zugangsdaten werden kopiert. "
+                       "Sind das alte Cockpit und externe Abläufe beendet?"):
+        return None
+    if any(datenverwaltung._eintraege(bisher)):
+        datenverwaltung.sichern(bisher, "vor Datenübernahme")
+    datenverwaltung.migriere(quelle, ziel)
+    return ziel
+
+
+def auswahlfenster(window, webview, basis, bisher, stop):
+    """Der Startdialog läuft vor dem Server. Pfade kommen nur vom nativen Ordnerdialog."""
+    vorhanden = any(datenverwaltung._eintraege(bisher))
+    def auswahl_laden():
+        optionen = {"standard": basis}
+        for p in sorted(basis.glob("bestand-*")):
+            if p.is_dir() and not p.is_symlink() and len(p.name) == 40 and p.name[8:].isalnum():
+                optionen[p.name] = bestand(basis, p.name)
+        return optionen
+
+    def anzeigen(meldung=""):
+        wahl = [[name, str(pfad)] for name, pfad in auswahl_laden().items() if pfad != bisher]
+        werte = json.dumps([wahl, str(bisher), "Bisherige Daten öffnen" if vorhanden else
+                            "Mit leerer Pipeline beginnen", meldung], ensure_ascii=True)
+        window.evaluate_js(r"""
+          (() => {
+            const [ordner, pfad, aktion, fehler] = %s;
+            document.getElementById('info').textContent = 'Datenordner: ' + pfad +
+              '\n\nDu kannst einen früheren Bestand in einen eigenen Ordner kopieren. Die Originaldaten bleiben erhalten.';
+            document.getElementById('meldung').textContent = fehler;
+            document.getElementById('weiter').textContent = aktion;
+            const wechsel = document.getElementById('bestaende');
+            wechsel.replaceChildren();
+            for (const [id, ziel] of ordner) {
+              const b = document.createElement('button');
+              b.id = id;
+              b.textContent = 'Anderen Bestand öffnen: ' + ziel;
+              wechsel.append(b);
+            }
+            for (const b of document.querySelectorAll('button')) {
+              b.disabled = false;
+              b.onclick = () => {
+                document.body.dataset.wahl = b.id;
+                for (const x of document.querySelectorAll('button')) x.disabled = true;
+              };
+            }
+            document.getElementById('weiter').focus();
+          })()
+        """ % werte)
+    anzeigen()
+    while not stop.is_set():
+        aktion = window.evaluate_js("document.body.dataset.wahl || ''")
+        if not aktion:
+            time.sleep(.15)
+            continue
+        window.evaluate_js("delete document.body.dataset.wahl")
+        try:
+            if aktion == "weiter":
+                ziel = bisher
+            elif aktion in auswahl_laden():
+                ziel = bestand(basis, aktion)
+                if not window.create_confirmation_dialog("Bestand wechseln",
+                        f"{ziel} öffnen? Der bisherige Datenstand bleibt separat erhalten."):
+                    anzeigen()
+                    continue
+                if vorhanden:
+                    datenverwaltung.sichern(bisher, "vor Ordnerwechsel")
+            else:
+                auswahl = window.create_file_dialog(webview.FileDialog.FOLDER)
+                if not auswahl:
+                    anzeigen()
+                    continue
+                quelle = Path(auswahl[0]).resolve()
+                window.evaluate_js("document.getElementById('info').textContent='Daten werden geprüft …'")
+                def bestaetigen(text):
+                    ok = window.create_confirmation_dialog("Daten übernehmen", text)
+                    if ok:
+                        window.evaluate_js("document.getElementById('info').textContent='Kopiere und prüfe die Dateien …'")
+                    return ok
+                ziel = uebernahme(basis, bisher, quelle, bestaetigen)
+                if not ziel:
+                    anzeigen()
+                    continue
+            if ziel != bisher:
+                inhalt = datenverwaltung._inhalt(ziel)
+                tracker = plattform.pfad_in(ziel / "bewerbungen_tracker.csv", ziel)
+                with tracker.open(encoding="utf-8-sig", newline="") if tracker.is_file() else contextlib.nullcontext([]) as f:
+                    anzahl = sum(1 for _ in csv.DictReader(f, delimiter=";"))
+                if not window.create_confirmation_dialog("Datenordner verwenden?",
+                        f"{ziel}\n{anzahl} Bewerbungen · {sum(k.startswith('lebenslauf') or k == 'analyse/lebenslaeufe.json' for k in inhalt)} Lebenslaufdateien"
+                        f" · {'Termine vorhanden' if 'termine.json' in inhalt else 'Keine Termindatei'}\nJetzt öffnen?"):
+                    anzeigen("Die Kopie bleibt separat erhalten. Wähle den gewünschten Ordner.")
+                    continue
+            if stop.is_set():
+                return bisher
+            merke_ordner(basis, ziel)
+            (basis / ".umzug-anfordern").unlink(missing_ok=True)
+            return ziel
+        except (ValueError, OSError) as exc:
+            anzeigen(f"Übernahme abgebrochen. {exc} Bitte Ordner und freien Platz prüfen.")
+
+
 def fenster_starten(einzelinstanz):
     import webview
 
     stop = threading.Event()
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    with cockpit() as url:
-        window = webview.create_window("JobScout", url, width=1280, height=850,
-                                      min_size=(820, 600), text_select=True)
+    basis = plattform.arbeits_ordner()
+    bisher = datenwahl(basis)
+    auswahl = (basis / ".umzug-anfordern").exists() or (
+        not (basis / ".datenwahl").exists() and not any(datenverwaltung._eintraege(basis)))
+    html = (plattform.programm_ordner() / "app" / "desktop-start.html").read_text(encoding="utf-8")
+    fehler = []
+    geladen = threading.Event()
+    fertig = threading.Event()
+    with contextlib.ExitStack() as stack:
+        def starten(aktiv):
+            os.environ["JOBSCOUT_DATA_DIR"] = str(aktiv)
+            os.environ["JOBSCOUT_DESKTOP_BASIS"] = str(basis)
+            return stack.enter_context(cockpit())
+
+        window = webview.create_window("JobScout", None if auswahl else starten(bisher),
+                                       html=html if auswahl else None, width=1280, height=850,
+                                       min_size=(820, 600), text_select=True)
         minimiert = threading.Event()
         window.events.minimized += minimiert.set
         window.events.restored += minimiert.clear
+        window.events.closed += stop.set
+        window.events.loaded += geladen.set
 
         def auf_aktivierung_warten():
-            while not stop.wait(0.3):
-                if einzelinstanz.fokus_angefordert():
-                    if minimiert.is_set():
-                        window.restore()
-                    window.show()
+            try:
+                if auswahl:
+                    while not stop.is_set() and not geladen.wait(.3):
+                        pass
+                    if stop.is_set():
+                        return
+                    aktiv = auswahlfenster(window, webview, basis, bisher, stop)
+                    if stop.is_set():
+                        return
+                    window.load_url(starten(aktiv))
+                while not stop.wait(0.3):
+                    if einzelinstanz.fokus_angefordert():
+                        if minimiert.is_set():
+                            window.restore()
+                        window.show()
+            except Exception as exc:
+                if not stop.is_set():
+                    fehler.append(exc)
+                    window.destroy()
+            finally:
+                fertig.set()
 
         try:
             webview.start(auf_aktivierung_warten,
                           gui="edgechromium" if plattform.os_name() == "windows" else None,
-                          private_mode=False,
-                          storage_path=str(plattform.arbeits_ordner() / ".jobscout-webview"))
+                          private_mode=False, storage_path=str(basis / ".jobscout-webview"))
         finally:
             stop.set()
+            fertig.wait()
+        if fehler:
+            raise fehler[0]
 
 
 def smoke_test() -> int:
