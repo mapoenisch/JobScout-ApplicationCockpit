@@ -12,6 +12,7 @@ import threading
 import time
 import traceback
 import urllib.request
+import uuid
 from pathlib import Path
 
 if not getattr(sys, "frozen", False):
@@ -27,9 +28,8 @@ class Einzelinstanz:
         basis.mkdir(parents=True, exist_ok=True)
         self.sperre = plattform.pfad_in(basis / ".jobscout-desktop.lock", basis)
         self.aktivierung = plattform.pfad_in(basis / ".jobscout-desktop.focus", basis)
-        if not self.aktivierung.exists():
-            self.aktivierung.touch()
-        self.letzte_aktivierung = self.aktivierung.stat().st_mtime_ns
+        self.aktivierung.touch(exist_ok=True)
+        self.letzte_aktivierung = self._signal()
         self.datei = None
 
     def __enter__(self):
@@ -45,7 +45,8 @@ class Einzelinstanz:
         except OSError:
             self.datei.close()
             self.datei = None
-            self.aktivierung.touch()
+            # Die Windows-Uhr kann in beiden Instanzen denselben Zeitstempel liefern.
+            self.aktivierung.write_bytes(uuid.uuid4().bytes)
             return False
         return True
 
@@ -53,8 +54,14 @@ class Einzelinstanz:
         if self.datei is not None:
             self.datei.close()
 
+    def _signal(self):
+        with self.aktivierung.open("rb") as f:
+            return f.read(16)
+
     def fokus_angefordert(self):
-        aktuell = self.aktivierung.stat().st_mtime_ns
+        aktuell = self._signal()
+        if len(aktuell) != 16:  # während des Schreibens beim nächsten Abruf erneut prüfen
+            return False
         angefordert = aktuell != self.letzte_aktivierung
         self.letzte_aktivierung = aktuell
         return angefordert
