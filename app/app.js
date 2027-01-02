@@ -94,7 +94,9 @@ async function api(pfad, daten) {
       e.handoff = true;
       throw e;
     }
-    throw new Error(json.fehler || `Fehler ${res.status}`);
+    const e = new Error(json.fehler || `Fehler ${res.status}`);
+    e.konflikt = json.konflikt || null;
+    throw e;
   }
   return json;
 }
@@ -195,6 +197,7 @@ async function ladeAlles() {
   }
   if (tracker) {
     state.tracker = tracker.eintraege;
+    state.trackerStand = tracker.stand;
     state.statuswerte = tracker.statuswerte;
     state.statuslabels = tracker.statuslabels;
     state.kalender = tracker.kalender;
@@ -1599,14 +1602,22 @@ async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung 
     aktion = "nachgefasst";
     meldung ??= (eintrag) => `${r.Firma} → Heute nachgefasst (${fmtDatum(eintrag["Follow-up am"] || isoDatum())})`;
   }
-  const pruefen = { Firma: r.Firma, Position: r.Position, Link: r.Link, "Erstellt am": r["Erstellt am"], Status: r.Status };
-  const payload = aktion === "update" ? { aktion: "update", id: r.id, Status: zielStatus, pruefen } : { aktion, id: r.id, pruefen };
+  const payload = { aktion, ...trackerBasis(r) };
+  if (aktion === "update") payload.Status = zielStatus;
   const altIdx = $$("#view [data-id]").findIndex((el) => +el.dataset.id === r.id);
   let res;
   try {
     res = await api("/api/tracker", payload);
   } catch (e) {
     aufFehler?.(e);
+    if (e.konflikt) {
+      // Kein „Wiederholen“: Erst den aktuellen Stand zeigen, dann neu entscheiden.
+      toast(`${r.Firma}: nicht gespeichert. ${e.message} Die Ansicht zeigt jetzt den aktuellen Stand.`, true);
+      await ladeAlles();
+      await route();
+      $(`[data-status-id="${r.id}"]`)?.focus({ preventScroll: true });
+      return null;
+    }
     zeigePipelineFehler(r.id, e.message, () => trackerStatusAendern(r, zielStatus, { aktion, meldung, aufFehler, fokusTyp }));
     toast(e.message, true);
     return null;
@@ -1635,8 +1646,7 @@ async function trackerStatusAendern(r, zielStatus, { aktion = "update", meldung 
   toast(text, false, {
     label: "Rückgängig",
     fn: () => trackerUpdate({
-      aktion: "update", id: r.id, ...vorher, rueckgaengig: true,
-      pruefen: { Firma: r.Firma, Position: r.Position, Link: r.Link, "Erstellt am": r["Erstellt am"] },
+      aktion: "update", ...trackerBasis(neu, res.stand), ...vorher, rueckgaengig: true,
     }, `${r.Firma}: zurückgesetzt`),
   });
   return res;
@@ -1858,9 +1868,24 @@ function pipelineZeile(r) {
   </div>`;
 }
 
-async function trackerUpdate(daten, meldung) {
-  const r = await sicher(() => api("/api/tracker", daten), meldung);
-  if (r) { await ladeAlles(); await route(); }
+/* Ausgangsstand eines Eintrags: Damit erkennt der Server Änderungen aus einem
+   anderen Fenster und verschobene Zeilen. */
+function trackerBasis(r, stand = state.trackerStand) {
+  const { dokumente, faellig, ...basis } = r;
+  return { id: r.id, basis, stand };
+}
+
+async function trackerUpdate(daten, meldung, aufKonflikt = null) {
+  let r = null, konflikt = null;
+  try {
+    r = await api("/api/tracker", daten);
+    if (meldung) toast(meldung);
+  } catch (e) {
+    konflikt = e.konflikt;
+    if (!e.handoff && !(konflikt && aufKonflikt)) toast(e.message, true);
+  }
+  if (r || konflikt) { await ladeAlles(); await route(); }
+  if (konflikt) aufKonflikt?.(konflikt);
   return r;
 }
 
@@ -1881,6 +1906,7 @@ function eintragDialog(r, vorschlag = null) {
   const fuLabel = r.Status === "follow-up" ? "Follow-up / Kontakt am" : "Wiedervorlage (Follow-up ab)";
   dialog(`
     <form class="dialog-body" id="eintrag-form">
+      <div id="eintrag-konflikt" class="konflikt" tabindex="-1" role="group" aria-labelledby="konflikt-titel" hidden></div>
       <h2>${neu ? "Bewerbung hinzufügen" : esc(r.Firma)}</h2>
       <div class="form-grid">
         <label class="feld">Firma<input name="Firma" required value="${esc(r.Firma)}"></label>
@@ -1909,12 +1935,15 @@ function eintragDialog(r, vorschlag = null) {
     const fuLabelEl = $("#eintrag-fu-label", form);
     if (neu && !fuIn.value) fuIn.dataset.auto = "1";
 
-    const syncStatusFelder = () => {
+    const syncAnzeige = () => {
       const st = statusSel.value;
-      const zeigen = !neu || st !== "vorbereitet";
-      datenWrap.hidden = !zeigen;
+      datenWrap.hidden = neu && st === "vorbereitet";
       beworbenIn.required = (st === "beworben");
       fuLabelEl.textContent = st === "follow-up" ? "Follow-up / Kontakt am" : "Wiedervorlage (Follow-up ab)";
+    };
+    const syncStatusFelder = () => {
+      const st = statusSel.value;
+      syncAnzeige();
       if (st === "beworben") {
         if (!beworbenIn.value) beworbenIn.value = isoDatum();
         if (!fuIn.value || fuIn.dataset.auto === "1") {
@@ -1936,28 +1965,97 @@ function eintragDialog(r, vorschlag = null) {
     });
     fuIn.addEventListener("input", () => { fuIn.dataset.auto = ""; });
 
-    $("#speichern", d).addEventListener("click", async () => {
+    // Formularwerte beim Öffnen: Gesendet wird nur, was davon abweicht.
+    const formWerte = () => Object.fromEntries([...form.elements]
+      .filter((el) => el.name in r).map((el) => [el.name, el.value]));
+    let start = formWerte();
+    let basis = neu ? null : trackerBasis(r);
+    const knopf = $("#speichern", d);
+
+    const zeigeKonflikt = (k, titel) => {
+      const box = $("#eintrag-konflikt", d);
+      box.hidden = false;
+      const aktuell = k.eintrag;
+      if (!aktuell) {
+        // Gelöscht oder nicht eindeutig: Der Entwurf bleibt zum Kopieren stehen.
+        knopf.disabled = true;
+        const loeschen = $("#loeschen", d);
+        if (loeschen) loeschen.disabled = true;
+        box.innerHTML = `<h3 id="konflikt-titel">${esc(titel)}</h3>
+          <p>${k.grund === "mehrdeutig"
+            ? "Es gibt mehrere gleiche Einträge, und der Tracker wurde in einem anderen Fenster geändert."
+            : "Der Eintrag wurde in einem anderen Fenster gelöscht oder umbenannt."}
+            Kopiere bei Bedarf deine Eingaben, schließe den Dialog und öffne den Eintrag neu.</p>`;
+        box.focus();
+        return;
+      }
+      const entwurf = formWerte();
+      const gruppe = ["Status", "Beworben am", "Follow-up am"];
+      const gruppen = [gruppe, ...Object.keys(entwurf).filter((f) => !gruppe.includes(f)).map((f) => [f])];
+      const offen = [], info = [];
+      const setze = (werte, felder) => felder.forEach((f) => { form.elements[f].value = werte[f]; });
+      // Die Anzeige kann vom gespeicherten Wert abweichen (Zeilenumbrüche, ungültiges Datum).
+      setze(aktuell, Object.keys(entwurf));
+      const jetzt = formWerte();
+      for (const felder of gruppen) {
+        const geaendert = felder.some((f) => entwurf[f] !== start[f]);
+        const betroffen = felder.some((f) => k.felder.includes(f));
+        if (geaendert) setze(entwurf, felder);
+        if (geaendert && betroffen) offen.push(felder);
+        else if (betroffen) info.push(...felder.filter((f) => k.felder.includes(f)));
+      }
+      start = jetzt;
+      basis = trackerBasis(aktuell, k.stand);
+      fuIn.dataset.auto = "";
+      syncAnzeige();
+      const lesbar = (f, w) => esc(!w ? "(leer)" : f === "Status" ? pipelineStatusLabel(w) : f.endsWith(" am") ? fmtDatum(w) : w);
+      const liste = (felder, werte) => felder.map((f) =>
+        `<span class="konflikt-wert">${felder.length > 1 ? `<b>${esc(f)}:</b> ` : ""}${lesbar(f, werte[f])}</span>`).join("");
+      box.innerHTML = `<h3 id="konflikt-titel">${esc(titel)}</h3>
+        <p>Der Eintrag wurde in einem anderen Fenster geändert.${offen.length ? " Entscheide, welcher Wert gelten soll, und speichere dann." : " Prüfe den aktuellen Stand, bevor du weitermachst."}</p>
+        ${info.map((f) => `<p><b>${esc(f)}</b> ist jetzt: <span class="konflikt-wert">${lesbar(f, aktuell[f])}</span></p>`).join("")}
+        ${offen.map((felder, i) => `<fieldset><legend>${felder.length > 1 ? "Status und Termine" : esc(felder[0])}</legend>
+          <label><input type="radio" name="konflikt-${i}" value="aktuell"><span><span class="muted small">Gespeicherten Wert behalten</span>${liste(felder, jetzt)}</span></label>
+          <label><input type="radio" name="konflikt-${i}" value="entwurf"><span><span class="muted small">Meinen Wert übernehmen</span>${liste(felder, entwurf)}</span></label>
+        </fieldset>`).join("")}`;
+      const pruefeAuswahl = () => { knopf.disabled = offen.some((_, i) => !$(`[name="konflikt-${i}"]:checked`, box)); };
+      offen.forEach((felder, i) => $$(`[name="konflikt-${i}"]`, box).forEach((wahl) => wahl.addEventListener("change", () => {
+        setze(wahl.value === "aktuell" ? jetzt : entwurf, felder);
+        syncAnzeige();
+        pruefeAuswahl();
+      })));
+      pruefeAuswahl();
+      box.focus();
+    };
+
+    knopf.addEventListener("click", async () => {
       if (!form.reportValidity()) return;
-      const daten = Object.fromEntries(new FormData(form));
-      const knopf = $("#speichern", d);
       if (knopf.disabled) return;
+      let daten = formWerte();
+      if (!neu) {
+        daten = Object.fromEntries(Object.entries(daten).filter(([f, w]) => w !== start[f]));
+        if (!Object.keys(daten).length) { d.close(); toast("Keine Änderungen zu speichern"); return; }
+      }
+      let konflikt = null;
       knopf.disabled = true;
       try {
         if (neu && vorschlag) {
           daten.fall_id = vorschlag.fall_id;
           if (vorschlag.separat === true) daten.separat = true;
         }
-        const ok = await trackerUpdate(neu ? { aktion: "neu", ...daten } : { aktion: "update", id: r.id, ...daten },
-          neu ? "Bewerbung angelegt" : "Gespeichert");
+        const ok = await trackerUpdate(neu ? { aktion: "neu", ...daten } : { aktion: "update", ...basis, ...daten },
+          neu ? "Bewerbung angelegt" : "Gespeichert", (k) => { konflikt = k; });
         if (ok && knopf.isConnected) {
           d.close();
           if (vorschlag && location.hash.startsWith("#analyse?")) location.hash = "#pipeline?id=" + ok.id;
         }
       } finally { knopf.disabled = false; }
+      if (konflikt && knopf.isConnected) zeigeKonflikt(konflikt, "Noch nicht gespeichert");
     });
     $("#loeschen", d)?.addEventListener("click", async () => {
       if (!(await bestaetige(`Eintrag „${r.Firma}“ wirklich aus dem Tracker löschen? Die Dokumente bleiben erhalten.`, "Eintrag löschen", "Löschen"))) return;
-      const ok = await trackerUpdate({ aktion: "loeschen", id: r.id }, "Eintrag gelöscht");
+      const ok = await trackerUpdate({ aktion: "loeschen", ...basis }, "Eintrag gelöscht",
+        (k) => { if (knopf.isConnected) zeigeKonflikt(k, "Nicht gelöscht"); });
       if (ok) d.close();
     });
   });

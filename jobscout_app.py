@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import csv
 import errno
+import hashlib
 import io
 import json
 import os
@@ -34,6 +35,7 @@ import sqlite3
 import time
 import types
 import webbrowser
+from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -235,12 +237,15 @@ def _datei_info(p: Path) -> dict:
 
 def tracker_api() -> dict:
     with _tracker_lock:
-        rows = [r for r in lade_tracker() if not ist_beispielzeile(r)]
+        alle = lade_tracker()
+        stand = tracker_stand()
+        _markiere_mehrfache(alle)
+        rows = [r for r in alle if not ist_beispielzeile(r)]
         kalender = kalender_api(rows)
     for r in rows:
         r["faellig"] = followup_faellig(r)
         r["dokumente"] = dokumente_fuer(r["Firma"])
-    return {"eintraege": rows, "statuswerte": STATUSWERTE, "statuslabels": STATUS_LABEL,
+    return {"eintraege": rows, "stand": stand, "statuswerte": STATUSWERTE, "statuslabels": STATUS_LABEL,
             "kalender": kalender,
             "followup_tage": followup_tage(),
             "kalibrierung": pipeline_log.kalibrierung()}
@@ -552,7 +557,86 @@ def _pruefe_datum(wert: str, feld: str) -> str:
         raise ValueError(f"{feld}: ungültiges Datum") from e
 
 
+TRACKER_IDENTITAET = ("Firma", "Position", "Link", "Erstellt am")
+# Ein Statuswechsel verändert die Bedeutung der Termine und umgekehrt.
+TRACKER_STATUSGRUPPE = {"Status", "Beworben am", "Follow-up am"}
+
+
+class TrackerKonflikt(ValueError):
+    """Der Eintrag passt nicht mehr zu dem Stand, den das Fenster kennt.
+    "details" geht an die Oberfläche: grund, felder, eintrag und stand."""
+
+    def __init__(self, text: str, grund: str, felder=(), eintrag=None):
+        super().__init__(text)
+        self.details = {"grund": grund, "felder": list(felder), "eintrag": eintrag,
+                        "stand": tracker_stand()}
+
+
+def tracker_stand() -> str:
+    """Prüfsumme der CSV. Ist sie unverändert, gelten auch die Zeilennummern."""
+    try:
+        return hashlib.sha256(TRACKER_PFAD.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return ""
+
+
+def _identitaet(r: dict) -> tuple:
+    """Die Analyse-ID ist eindeutig, auch nach einer Umbenennung."""
+    if r.get("Analyse-ID"):
+        return (r["Analyse-ID"],)
+    return tuple(r.get(feld) or "" for feld in TRACKER_IDENTITAET)
+
+
+def _markiere_mehrfache(rows: list[dict]):
+    """Nicht unterscheidbare Einträge kennzeichnen, damit ein altes Fenster
+    nicht den übrig gebliebenen Zwilling eines gelöschten Eintrags ändert."""
+    anzahl = Counter(map(_identitaet, rows))
+    for r in rows:
+        r["mehrfach"] = anzahl[_identitaet(r)] > 1
+
+
+def _finde_eintrag(rows: list[dict], daten: dict) -> int:
+    """Zeile zum Ausgangsstand "basis" suchen. IDs sind Zeilenpositionen und
+    können sich seit dem Laden verschoben haben."""
+    basis = daten["basis"]
+    treffer = [i for i, r in enumerate(rows) if _identitaet(r) == _identitaet(basis)]
+    if len(treffer) > 1 or basis.get("mehrfach"):
+        idx = int(daten.get("id", -1))
+        if idx in treffer and daten.get("stand") == tracker_stand():
+            return idx
+        raise TrackerKonflikt(
+            "Es gibt mehrere gleiche Einträge und der Tracker wurde inzwischen geändert. "
+            "Bitte den Eintrag neu öffnen.", "mehrdeutig")
+    if not treffer:
+        raise TrackerKonflikt("Der Eintrag wurde inzwischen gelöscht oder umbenannt.", "weg")
+    return treffer[0]
+
+
+def _pruefe_basis(r: dict, daten: dict):
+    """Alle Felder, die diese Aktion betrifft, müssen noch dem Ausgangsstand
+    entsprechen. Haben beide Fenster denselben Wert gesetzt, ist das kein Konflikt."""
+    aktion, basis = daten.get("aktion"), daten["basis"]
+    neu = {}
+    if aktion == "loeschen":
+        felder = set(TRACKER_FELDER)
+    elif aktion == "update":
+        neu = {f: str(daten[f]).strip() for f in TRACKER_FELDER if f in daten}
+        felder = set(neu)
+        if felder & TRACKER_STATUSGRUPPE:
+            felder |= TRACKER_STATUSGRUPPE
+    else:
+        felder = TRACKER_STATUSGRUPPE
+    konflikte = [f for f in TRACKER_FELDER if f in felder
+                 and r[f] != str(basis.get(f) or "").strip() and r[f] != neu.get(f)]
+    if konflikte:
+        raise TrackerKonflikt("Der Eintrag wurde inzwischen geändert: " + ", ".join(konflikte),
+                              "geaendert", konflikte, r)
+
+
 def tracker_aktion(daten: dict) -> dict:
+    """"basis" ist der vollständige Eintrag, wie ihn das Fenster geladen hat,
+    "stand" die zugehörige Prüfsumme. Beides schützt vor dem Überschreiben
+    fremder Änderungen. Aufrufe ohne "basis" arbeiten wie bisher über die ID."""
     aktion = daten.get("aktion")
     heute = date.today().isoformat()
     with _tracker_lock:
@@ -603,15 +687,18 @@ def tracker_aktion(daten: dict) -> dict:
             return {"ok": True, "eintrag": neu_eintrag, "id": len(rows) - 1,
                     "followup_tage": followup_tage()}
 
-        idx = int(daten.get("id", -1))
+        geprueft = isinstance(daten.get("basis"), dict)
+        if geprueft:
+            _markiere_mehrfache(rows)
+        idx = _finde_eintrag(rows, daten) if geprueft else int(daten.get("id", -1))
         if not 0 <= idx < len(rows):
             raise ValueError("Eintrag nicht gefunden")
         r = rows[idx]
+        if geprueft:
+            _pruefe_basis(r, daten)
         alt_status = r.get("Status", "")
         alt_schluessel = termine.schluessel(r)
-        # IDs sind Zeilenpositionen: Nach einem Löschen kann dieselbe ID auf
-        # einen anderen Eintrag zeigen. Wer "pruefen" mitschickt (z. B. das
-        # Rückgängig im Toast), bekommt einen Fehler statt einer Fremdänderung.
+        # Ältere, noch offene Fenster schicken "pruefen" statt "basis".
         pruefen = daten.get("pruefen") or {}
         if any(r.get(feld, "") != str(wert).strip()
                for feld, wert in pruefen.items() if feld in TRACKER_FELDER):
@@ -649,7 +736,9 @@ def tracker_aktion(daten: dict) -> dict:
                 r["Firma"], r["Position"], alt_status, r["Status"],
                 link=r.get("Link", ""),
                 quelle="rueckgaengig" if daten.get("rueckgaengig") else "cockpit")
-    return {"ok": True, "eintrag": r, "followup_tage": followup_tage()}
+        _markiere_mehrfache(rows)
+        stand = tracker_stand()
+    return {"ok": True, "eintrag": r, "stand": stand, "followup_tage": followup_tage()}
 
 
 def _kalender_pfad():
@@ -708,7 +797,8 @@ def _kalender_wechsel(daten, rows, v, automatisch=False):
     pipeline_log.log_uebergang(row["Firma"], row["Position"], vorher["Status"], row["Status"],
                                link=row.get("Link", ""), quelle="automatisch" if automatisch else "kalender")
     if automatisch:
-        daten["meldungen"].append({**v, "vorher": vorher, "id": os.urandom(12).hex()})
+        daten["meldungen"].append({**v, "vorher": vorher, "id": os.urandom(12).hex(),
+                                   "wiedervorlage": row["Follow-up am"]})
 
 
 def kalender_pruefen():
@@ -790,7 +880,9 @@ def kalender_aktion(d):
                 raise ValueError("Meldung nicht gefunden")
             if aktion == "rueckgaengig":
                 row = termine.bewerbung(m, rows)
-                if row is None or row["Status"] != m["neu"]:
+                # Ältere Meldungen kennen die Wiedervorlage nach dem Wechsel nicht.
+                if (row is None or row["Status"] != m["neu"]
+                        or row["Follow-up am"] != m.get("wiedervorlage", row["Follow-up am"])):
                     raise ValueError("Die Bewerbung wurde inzwischen geändert")
                 row.update(m["vorher"])
                 for t in daten["termine"]:
@@ -1793,6 +1885,8 @@ class Handler(BaseHTTPRequestHandler):
                 "prompt_datei": rel_prompt_datei,
                 "prompt": e.prompt,
             }, 409)
+        except TrackerKonflikt as e:
+            self._json({"fehler": str(e), "konflikt": e.details}, 409)
         except subprocess.CalledProcessError as e:
             msg = (e.stderr or b"").decode("utf-8", "replace").strip()
             self._json({"fehler": f"Start fehlgeschlagen: {msg or e}"}, 500)
