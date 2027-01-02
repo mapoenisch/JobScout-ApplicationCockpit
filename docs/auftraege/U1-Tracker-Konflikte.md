@@ -26,3 +26,11 @@
 Zwei echte Browserfenster gegen denselben lokalen Testserver verwenden. Ein paralleler externer CSV-Editor liegt außerhalb der Prozesssperre und braucht eine eigene Bewertung.
 
 **Rückweg** bei Problemen mit Teiländerungen den vollständigen Ausgangsstand prüfen und jede Abweichung zur erneuten Bearbeitung melden. Keine Rückmigration der CSV erforderlich.
+
+## Umsetzungsstand (2. Januar 2027)
+
+- Der Dialog sendet nur geänderte Felder, dazu `basis` (vollständiger Ausgangsstand) und `stand` (Prüfsumme der CSV). Diese Angaben ersetzen `pruefen`. Der Server sucht den Eintrag über Analyse-ID oder Firma, Position, Link und Erstelldatum.
+- Bei einem Konflikt antwortet der Server mit 409 und schreibt nichts. Der Dialog stellt gespeicherten und eigenen Wert gegenüber. Speichern geht erst nach einer Auswahl.
+- Nicht unterscheidbare Einträge lassen sich nur ändern, solange die CSV seit dem Laden unverändert ist.
+- Aufrufe ohne `basis` funktionieren wie bisher und sind weiterhin ungeschützt. Das betrifft Fenster, die vor dem Update geöffnet wurden. Die Oberfläche selbst nutzt diesen Weg nicht mehr.
+- Zusätzlich: „Rückgängig“ bei automatischen Kalenderwechseln überschreibt keine später geänderte Wiedervorlage mehr.
